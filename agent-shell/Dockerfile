@@ -1,0 +1,78 @@
+# syntax=docker/dockerfile:1
+
+# Base image for a `shell` sandbox kit:
+# the sandbox toolchain and the non-root `agent` user. 
+
+ARG BASE_IMAGE=dhi.io/debian-base:trixie-dev
+
+FROM ${BASE_IMAGE} AS base
+
+ARG BASE_IMAGE
+
+LABEL org.opencontainers.image.title="agent-shell" \
+      org.opencontainers.image.description="Minimal Docker Sandboxes base image for agent harnesses" \
+      org.opencontainers.image.base.name="${BASE_IMAGE}"
+
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+
+USER root
+
+# Layer 1: OS packages (changes only when the base digest or package list changes)
+# !!-- will this cache if the underlying image in the trixie-dev tag changes?
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        bash \
+        ca-certificates \
+        curl \
+        git \
+        openssh-client \
+        passwd \
+        sudo \
+        tini \
+    && update-ca-certificates \
+    && rm -rf /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
+
+# Layer 2: agent account, sudo, and writable directories
+RUN groupadd --gid 1000 agent \
+    && useradd --uid 1000 --gid 1000 --no-log-init --create-home \
+        --home-dir /home/agent --shell /bin/bash agent \
+    && printf '%s\n' 'agent ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/agent \
+    && printf '%s\n' 'Defaults:agent env_keep += "http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY SSL_CERT_FILE CURL_CA_BUNDLE REQUESTS_CA_BUNDLE GIT_SSL_CAINFO NODE_EXTRA_CA_CERTS"' > /etc/sudoers.d/proxyconfig \
+    && chmod 0440 /etc/sudoers.d/agent /etc/sudoers.d/proxyconfig \
+    && visudo -c \
+    && mkdir -p \
+        /home/agent/workspace \
+        /home/agent/.local/bin \
+        /home/agent/.local/share \
+        /home/agent/.local/state \
+        /home/agent/.config \
+        /home/agent/.cache \
+        /home/agent/.docker/sandbox/locks \
+    && touch /etc/sandbox-persistent.sh \
+    && chown agent:agent /etc/sandbox-persistent.sh \
+    && chmod 0644 /etc/sandbox-persistent.sh \
+    && printf '%s\n' '. /etc/sandbox-persistent.sh' > /etc/profile.d/sandbox-persistent.sh \
+    && printf '%s\n' '. /etc/sandbox-persistent.sh' >> /home/agent/.bashrc \
+    && chown -R agent:agent /home/agent \
+    && chmod 0750 /home/agent
+
+# Layer 3: environment (metadata only, no filesystem cost)
+ENV HOME=/home/agent \
+    USER=agent \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    PATH=/home/agent/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    BASH_ENV=/etc/sandbox-persistent.sh \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt \
+    NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
+
+USER agent
+WORKDIR /home/agent/workspace
+
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["/bin/bash"]
