@@ -11,14 +11,15 @@ ARG BASE_IMAGE
 
 LABEL org.opencontainers.image.title="agent-shell" \
       org.opencontainers.image.description="Minimal Docker Sandboxes base image for agent harnesses" \
-      org.opencontainers.image.base.name="${BASE_IMAGE}"
+      org.opencontainers.image.base.name="${BASE_IMAGE}" \
+      com.docker.sandboxes.flavor="shell" \
+      com.docker.sandboxes.base="${BASE_IMAGE}"
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
 USER root
 
 # Layer 1: OS packages (changes only when the base digest or package list changes)
-# !!-- will this cache if the underlying image in the trixie-dev tag changes?
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update \
@@ -53,8 +54,8 @@ RUN groupadd --gid 1000 agent \
     && touch /etc/sandbox-persistent.sh \
     && chown agent:agent /etc/sandbox-persistent.sh \
     && chmod 0644 /etc/sandbox-persistent.sh \
-    && printf '%s\n' '. /etc/sandbox-persistent.sh' > /etc/profile.d/sandbox-persistent.sh \
-    && printf '%s\n' '. /etc/sandbox-persistent.sh' >> /home/agent/.bashrc \
+    && printf '%s\n' 'if [ -f /etc/sandbox-persistent.sh ]; then . /etc/sandbox-persistent.sh; fi' > /etc/profile.d/sandbox-persistent.sh \
+    && printf '%s\n' 'if [ -f /etc/sandbox-persistent.sh ]; then . /etc/sandbox-persistent.sh; fi' >> /home/agent/.bashrc \
     && chown -R agent:agent /home/agent \
     && chmod 0750 /home/agent
 
