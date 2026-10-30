@@ -59,9 +59,16 @@ RUN groupadd --gid 1000 agent \
     && chown agent:agent /etc/sandbox-persistent.sh \
     && chmod 0644 /etc/sandbox-persistent.sh \
     && printf '%s\n' 'if [ -f /etc/sandbox-persistent.sh ]; then . /etc/sandbox-persistent.sh; fi' >> /home/agent/.bashrc \
-    && printf '%s\n' "alias ls='ls --color=auto'" "PS1='\\u@\\h:\\W\\\$ '" >> /home/agent/.bashrc \
+    && printf '%s\n' "alias ls='ls --color=auto'" >> /home/agent/.bashrc \
     && chown -R agent:agent /home/agent \
-    && chmod 0750 /home/agent
+    && chmod 0750 /home/agent \
+    && cat >> /home/agent/.bashrc <<'EOF'
+if [ -f /usr/lib/git-core/git-sh-prompt ]; then . /usr/lib/git-core/git-sh-prompt; fi
+type __git_ps1 >/dev/null 2>&1 || __git_ps1() { :; }
+__sbx_status() { if [ $? -eq 0 ]; then __sbx_c=32; else __sbx_c=31; fi; __sbx_g=$(__git_ps1 "%s"); }
+PROMPT_COMMAND=__sbx_status
+PS1='\[\e[2m\]\A\[\e[0m\].\[\e[32m\]\u\[\e[0m\]:\[\e[34m\]\w${__sbx_g:+(}\[\e[33m\]${__sbx_g}\[\e[34m\]${__sbx_g:+)}\[\e[0m\] \[\e[${__sbx_c}m\]\$\[\e[0m\] '
+EOF
 
 # Layer 3: environment (metadata only, no filesystem cost)
 ENV HOME=/home/agent \
