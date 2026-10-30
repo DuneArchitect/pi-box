@@ -1,25 +1,28 @@
 # syntax=docker/dockerfile:1
 
-# Base image for a `shell` sandbox kit:
-# the sandbox toolchain and the non-root `agent` user. 
+# Base image for a minimal `shell` docker sandbox kit:
+# Includes the the non-root `agent` user and some basic tools.
 
 ARG BASE_IMAGE=dhi.io/debian-base:trixie-dev
 
 FROM ${BASE_IMAGE} AS base
 
+# Redeclare ARGs for use in this STAGE
 ARG BASE_IMAGE
 
 LABEL org.opencontainers.image.title="agent-shell" \
-      org.opencontainers.image.description="Minimal Docker Sandboxes base image for agent harnesses" \
+      org.opencontainers.image.description="Minimal base image for sbx agent harnesses" \
       org.opencontainers.image.base.name="${BASE_IMAGE}" \
       com.docker.sandboxes.flavor="shell" \
       com.docker.sandboxes.base="${BASE_IMAGE}"
 
+# Strict bash for RUN steps: stop on errors, unset variables, and pipe failures
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
 USER root
 
-# Layer 1: OS packages (changes only when the base digest or package list changes)
+# Debian Packages. Rebuilds only when the base image or this command changes
+# (apt requires "locked" build cache, it cannot handle concurrent builds)
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update \
@@ -40,7 +43,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && update-ca-certificates \
     && rm -rf /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
 
-# Layer 2: agent account, sudo, and writable directories
+# Adds agent account with passwordless sudo, writable dirs, and a custom shell prompt
 RUN groupadd --gid 1000 agent \
     && useradd --uid 1000 --gid 1000 --no-log-init --create-home \
         --home-dir /home/agent --shell /bin/bash agent \
@@ -71,7 +74,7 @@ PROMPT_COMMAND=__sbx_status
 PS1='\[\e[2m\]\A\[\e[0m\].\[\e[32m\]\u\[\e[0m\]:\[\e[34m\]\w${__sbx_g:+(}\[\e[33m\]${__sbx_g}\[\e[34m\]${__sbx_g:+)}\[\e[0m\] \[\e[${__sbx_c}m\]\$\[\e[0m\] '
 EOF
 
-# Layer 3: environment (metadata only, no filesystem cost)
+# Environment Variables
 ENV HOME=/home/agent \
     USER=agent \
     LANG=C.UTF-8 \
@@ -91,5 +94,8 @@ ENV HOME=/home/agent \
 USER agent
 WORKDIR /home/agent/workspace
 
+# tini: a tiny init that runs as PID 1 and launches CMD as its child.
+# Reaps orphaned zombie processes and forwards signals to CMD
+# (lets `docker stop` shut the container down cleanly)
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["/bin/bash"]
