@@ -32,6 +32,8 @@ USER root
 
 # Debian Packages. Rebuilds only when the base image or this command changes
 # (apt requires "locked" build cache, it cannot handle concurrent builds)
+# - 'set tags=' in vimrc.tiny mitigates CVE-2026-41411 by disabling tag lookup.
+#   Remove once Debian's security tracker marks it fixed for trixie.
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update \
@@ -50,7 +52,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         tini \
         vim-tiny \
     && update-ca-certificates \
+    && printf '%s\n' 'set tags=' >> /etc/vim/vimrc.tiny \
     && rm -rf /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
+
 
 # Adds agent account with passwordless sudo, writable dirs, and a custom shell prompt
 RUN groupadd --gid 1000 agent \
