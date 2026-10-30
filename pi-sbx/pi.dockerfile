@@ -1,5 +1,15 @@
 # syntax=docker/dockerfile:1
 
+# !!--Add the following:
+# The ARG and RUN go after the pi install.  The labels and CMD don't create layers, so their position doesn't matter.
+# 
+# ARG APT_LISTS_UPDATED=""
+# USER root
+# RUN apt-get update -qq
+# USER agent
+# 
+# CI then passes something that changes on each scheduled run, e.g. --build-arg APT_LISTS_UPDATED=$(date -u +%F).
+
 FROM --platform=$BUILDPLATFORM dhi.io/node:24-debian13-dev AS deps
 WORKDIR /out/opt/pi
 COPY package.json package-lock.json ./
