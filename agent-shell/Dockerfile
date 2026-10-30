@@ -36,6 +36,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         ripgrep \
         sudo \
         tini \
+        vim-tiny \
     && update-ca-certificates \
     && rm -rf /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
 
@@ -83,7 +84,9 @@ ENV HOME=/home/agent \
     GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt \
     NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt \
     NO_PROXY=localhost,127.0.0.1,::1 \
-    no_proxy=localhost,127.0.0.1,::1
+    no_proxy=localhost,127.0.0.1,::1 \
+    EDITOR=vi \
+    VISUAL=vi
 
 USER agent
 WORKDIR /home/agent/workspace
