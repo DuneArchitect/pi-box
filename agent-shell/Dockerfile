@@ -8,7 +8,7 @@
 #     --platform linux/amd64,linux/arm64 \
 #     --sbom=true --provenance=mode=max \
 #     -t dunearchitect/pi-box:agent-shell \
-#     -t dunearchitect/pi-ll-tagsbox:agent-shell_<version> .
+#     -t dunearchitect/pi-box:agent-shell_<version> .
 #
 #   docker push -a dunearchitect/pi-box
 
