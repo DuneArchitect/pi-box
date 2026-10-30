@@ -58,7 +58,6 @@ RUN groupadd --gid 1000 agent \
     && touch /etc/sandbox-persistent.sh \
     && chown agent:agent /etc/sandbox-persistent.sh \
     && chmod 0644 /etc/sandbox-persistent.sh \
-    && printf '%s\n' 'if [ -f /etc/sandbox-persistent.sh ]; then . /etc/sandbox-persistent.sh; fi' > /etc/profile.d/sandbox-persistent.sh \
     && printf '%s\n' 'if [ -f /etc/sandbox-persistent.sh ]; then . /etc/sandbox-persistent.sh; fi' >> /home/agent/.bashrc \
     && chown -R agent:agent /home/agent \
     && chmod 0750 /home/agent
