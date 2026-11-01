@@ -4,7 +4,7 @@ Every change that reaches `main` arrives as a finished Release. You cut it yours
 
 ## Prerequisites
 
-To cut a Release you need only POSIX `sh`, `awk`, and `git`. `shellcheck` is optional locally: CI runs it on your PR.
+To cut a Release you need only POSIX `sh`, `awk`, and `git`. `shellcheck` is optional locally: CI runs `bin/lint` on your PR, and you can run it yourself.
 
 ## Add a changeset
 

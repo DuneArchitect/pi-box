@@ -30,14 +30,4 @@ jobs:
 
       - name: shellcheck
         if: ${{ !cancelled() }}
-        run: |
-          shebang='^#!.*[/ ](ba|da|k)?sh([[:space:]]|$)'
-          scripts=()
-          while IFS= read -r -d '' f; do
-            first=
-            IFS= read -r first < "$f" || true
-            if [[ $f == *.sh || $first =~ $shebang ]]; then
-              scripts+=("$f")
-            fi
-          done < <(git ls-files -z)
-          shellcheck -- "${scripts[@]}"
+        run: bin/lint

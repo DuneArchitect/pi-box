@@ -1,0 +1,49 @@
+#!/bin/sh
+set -eu
+
+usage() {
+	cat <<EOF
+usage: bin/lint
+
+Runs shellcheck on every shell script tracked by git: files named *.sh
+and files whose first line is a sh, bash, dash, or ksh shebang. Exits
+non-zero if shellcheck reports anything.
+EOF
+}
+
+case ${1:-} in
+-h | --help)
+	usage
+	exit 0
+	;;
+esac
+if [ $# -ne 0 ]; then
+	usage >&2
+	exit 2
+fi
+
+cd "$(git rev-parse --show-toplevel)"
+
+set -f
+IFS='
+'
+set --
+for file in $(git -c core.quotePath=false ls-files); do
+	[ -f "$file" ] || continue
+	case $file in
+	*.sh)
+		set -- "$@" "$file"
+		continue
+		;;
+	esac
+	first=
+	IFS= read -r first <"$file" || :
+	if printf '%s\n' "$first" | grep -Eq '^#!.*[/ ](ba|da|k)?sh([[:space:]]|$)'; then
+		set -- "$@" "$file"
+	fi
+done
+[ $# -gt 0 ] || {
+	printf 'lint: no shell scripts found\n' >&2
+	exit 1
+}
+shellcheck -- "$@"
