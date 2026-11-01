@@ -1,11 +1,9 @@
 #!/bin/sh
 set -u
 
-root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$(dirname "$0")/.." || exit 1
+. test/lib/helpers.sh
 script="$root/bin/upstream-changed"
-work=$(mktemp -d "${TMPDIR:-/tmp}/upstream-changed-test.XXXXXX")
-trap 'rm -rf "$work"' EXIT
-failures=0
 
 real_docker=$(command -v docker)
 mkdir -p "$work/bin"
@@ -42,18 +40,6 @@ case \$format in
 esac
 EOF
 chmod +x "$work/bin/docker"
-
-check() {
-	name=$1
-	expected=$2
-	actual=$3
-	if [ "$expected" = "$actual" ]; then
-		printf 'ok   %s\n' "$name"
-	else
-		printf 'FAIL %s\n  expected: %s\n  actual:   %s\n' "$name" "$expected" "$actual"
-		failures=$((failures + 1))
-	fi
-}
 
 debian_base_amd64=sha256:0a5c4e2d9f1b7c3e8a6d4f2b0c9e7a5d3f1b8c6e4a2d0f9b7c5e3a1d8f6b4c2e
 debian_base_arm64=sha256:1b6d5f3e0a2c8d4f9b7e5a3c1d0f8b6e4c2a9d7f5b3e1c0a8d6f4b2e9c7a5d3f

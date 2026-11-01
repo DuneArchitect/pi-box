@@ -1,23 +1,9 @@
 #!/bin/sh
 set -u
 
-root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$(dirname "$0")/.." || exit 1
+. test/lib/helpers.sh
 pipeline="$root/.buildkite/pipeline.yml"
-work=$(mktemp -d "${TMPDIR:-/tmp}/pipeline-test.XXXXXX")
-trap 'rm -rf "$work"' EXIT
-failures=0
-
-check() {
-	name=$1
-	expected=$2
-	actual=$3
-	if [ "$expected" = "$actual" ]; then
-		printf 'ok   %s\n' "$name"
-	else
-		printf 'FAIL %s\n  expected: %s\n  actual:   %s\n' "$name" "$expected" "$actual"
-		failures=$((failures + 1))
-	fi
-}
 
 json=$(ruby -ryaml -rjson -e 'puts JSON.generate(YAML.safe_load(File.read(ARGV[0])))' "$pipeline") || {
 	echo "FAIL .buildkite/pipeline.yml is not valid YAML"

@@ -1,11 +1,9 @@
 #!/bin/sh
 set -u
 
-root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$(dirname "$0")/.." || exit 1
+. test/lib/helpers.sh
 script="$root/bin/prune-snapshots"
-work=$(mktemp -d "${TMPDIR:-/tmp}/prune-snapshots-test.XXXXXX")
-trap 'rm -rf "$work"' EXIT
-failures=0
 
 fake_hub() {
 	dir="$work/$1"
@@ -14,18 +12,6 @@ fake_hub() {
 	printf '%s\n' "$@" | jq -R . | jq -s '{count: length, next: null, previous: null, results: map({name: .})}' \
 		>"$dir/v2/namespaces/dunearchitect/repositories/pi-box/tags"
 	printf 'file://%s' "$dir"
-}
-
-check() {
-	name=$1
-	expected=$2
-	actual=$3
-	if [ "$expected" = "$actual" ]; then
-		printf 'ok   %s\n' "$name"
-	else
-		printf 'FAIL %s\n  expected: %s\n  actual:   %s\n' "$name" "$expected" "$actual"
-		failures=$((failures + 1))
-	fi
 }
 
 api=$(fake_hub boundary agent-shell_0.1.0_20261018 agent-shell_0.1.0_20261017)

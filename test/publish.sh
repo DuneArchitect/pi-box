@@ -1,10 +1,8 @@
 #!/bin/sh
 set -u
 
-root=$(cd "$(dirname "$0")/.." && pwd)
-work=$(mktemp -d "${TMPDIR:-/tmp}/publish-test.XXXXXX")
-trap 'rm -rf "$work"' EXIT
-failures=0
+cd "$(dirname "$0")/.." || exit 1
+. test/lib/helpers.sh
 
 real_docker=$(command -v docker)
 mkdir -p "$work/stubs"
@@ -111,37 +109,12 @@ done
 EOF
 chmod +x "$work/stubs/"*
 
-check() {
-	name=$1
-	expected=$2
-	actual=$3
-	if [ "$expected" = "$actual" ]; then
-		printf 'ok   %s\n' "$name"
-	else
-		printf 'FAIL %s\n  expected: %s\n  actual:   %s\n' "$name" "$expected" "$actual"
-		failures=$((failures + 1))
-	fi
-}
-
-scratch() {
-	repo="$work/$1"
-	mkdir -p "$repo/bin" "$repo/agent-shell" "$repo/agent-shell-docker"
-	cd "$repo" || exit 1
-	git init -q -b main
-	git config user.email test@example.com
-	git config user.name test
-	cp "$root/docker-bake.hcl" .
-	cp "$root/bin/publish" bin/
-	cp -R "$root/bin/lib" bin/
+setup() {
+	scratch "$1" 0.3.1 1.2.0
 	for stub in publish-base changeset publish-set upstream-changed smoke-test; do
 		cp "$work/stubs/$stub" bin/
 	done
-	echo 'FROM scratch' >agent-shell/Dockerfile
-	echo 0.3.1 >agent-shell/VERSION
-	echo 'FROM dunearchitect/pi-box:agent-shell' >agent-shell-docker/Dockerfile
-	echo 1.2.0 >agent-shell-docker/VERSION
-	git add -A
-	git commit -q -m init
+	commit 'stub the scripts bin/publish runs'
 	sha=$(git rev-parse HEAD)
 	STUB_LOG="$work/$1.log"
 	: >"$STUB_LOG"
@@ -165,7 +138,7 @@ digest() {
 
 unset BUILDX_BUILDER STUB_BUILDERS DOCKERHUB_TOKEN DOCKERHUB_USERNAME STUB_BASE STUB_BACKSTOP_FAIL STUB_SET STUB_CHANGED STUB_SMOKE_FAIL STUB_BAKE_FAIL STUB_PUSH_FAIL STUB_PUBLISHED STUB_INSPECT_FAIL
 
-scratch targets
+setup targets
 publish agent-shell-docker
 check "named targets build, pass their smoke tests, and exit 0" "0" "$status"
 check "the targets are baked once, pulling upstream images, with the cache" \
@@ -181,7 +154,7 @@ check "the smoke test runs on the image in the OCI layout bake wrote" \
 check "without --push nothing is pushed and nobody logs in" "" "$(calls login)$(calls imagetools)"
 check "the OCI layouts are removed afterwards" "no" "$([ -e "$(cat "$STUB_LOG.layouts")" ] && echo yes || echo no)"
 
-scratch push
+setup push
 DOCKERHUB_TOKEN=s3cret
 export DOCKERHUB_TOKEN
 publish --push agent-shell agent-shell-docker
@@ -211,7 +184,7 @@ check "every smoke test runs before the first push" \
 	"smoke-test smoke-test imagetools imagetools" \
 	"$(printf '%s\n' "$log" | awk '/^(smoke-test|imagetools) / { print $1 }' | tr '\n' ' ' | sed 's/ $//')"
 
-scratch smoke_fails
+setup smoke_fails
 DOCKERHUB_TOKEN=s3cret
 export DOCKERHUB_TOKEN
 STUB_SMOKE_FAIL=agent-shell-docker
@@ -221,7 +194,7 @@ unset DOCKERHUB_TOKEN STUB_SMOKE_FAIL
 check "a failed smoke test exits non-zero and pushes nothing" "1::" "$status:$(calls login):$(calls imagetools)"
 check "the other targets are still smoke tested" "2" "$(calls smoke-test | grep -c .)"
 
-scratch bake_fails
+setup bake_fails
 DOCKERHUB_TOKEN=s3cret
 export DOCKERHUB_TOKEN
 STUB_BAKE_FAIL=1
@@ -230,7 +203,7 @@ publish --push agent-shell
 unset DOCKERHUB_TOKEN STUB_BAKE_FAIL
 check "a failed build exits non-zero, smoke tests and pushes nothing" "1:::" "$status:$(calls smoke-test):$(calls login):$(calls imagetools)"
 
-scratch push_fails
+setup push_fails
 DOCKERHUB_TOKEN=s3cret
 export DOCKERHUB_TOKEN
 STUB_PUSH_FAIL=1
@@ -239,12 +212,12 @@ publish --push agent-shell
 unset DOCKERHUB_TOKEN STUB_PUSH_FAIL
 check "a failed push exits non-zero" "1" "$status"
 
-scratch no_token
+setup no_token
 publish --push agent-shell
 check "--push without DOCKERHUB_TOKEN exits non-zero before building" "1:" "$status:$(calls bake)"
 check "the missing token is named" "yes" "$(printf '%s' "$out" | grep -q DOCKERHUB_TOKEN && echo yes)"
 
-scratch dirty
+setup dirty
 echo 'RUN true' >>agent-shell/Dockerfile
 DOCKERHUB_TOKEN=s3cret
 export DOCKERHUB_TOKEN
@@ -254,7 +227,7 @@ check "--push from a dirty working tree exits non-zero before building" "1:" "$s
 publish agent-shell
 check "a dirty working tree may still be built and smoke tested without --push" "0:1" "$status:$(calls smoke-test | grep -c .)"
 
-scratch released
+setup released
 STUB_BASE=abc123
 STUB_SET='agent-shell agent-shell-docker'
 export STUB_BASE STUB_SET
@@ -267,7 +240,7 @@ check "--released runs the backstop, then publishes the publish set since the ba
 	"$status:$(printf '%s\n' "$log" | grep -v -e '^login ' -e '^inspect ' -e '^builder ' | sed 's/ *|.*//' | grep -v '^publish-base' | awk '$1 == "smoke-test" { print $1, $2; next } $1 == "imagetools" { print $1, $2, $3, $4; next } { print }' | sed 's/ *$//' | paste -sd '|' -)"
 check "--released asks bin/publish-base for the base" "1" "$(calls publish-base | grep -c .)"
 
-scratch backstop_fails
+setup backstop_fails
 STUB_BASE=abc123
 STUB_BACKSTOP_FAIL='changeset: agent-shell changed since abc123 but its VERSION 0.3.1 is not above the base'\''s 0.3.1; if its Release is not cut yet, add a changeset in agent-shell/.changeset/ and run bin/changeset release; if it is, drop the release commit, rebase onto main, and re-run bin/changeset release'
 STUB_SET=agent-shell
@@ -279,7 +252,7 @@ check "a failed backstop shows the backstop's message" \
 	"yes" \
 	"$(printf '%s\n' "$out" | grep -qxF 'changeset: agent-shell changed since abc123 but its VERSION 0.3.1 is not above the base'\''s 0.3.1; if its Release is not cut yet, add a changeset in agent-shell/.changeset/ and run bin/changeset release; if it is, drop the release commit, rebase onto main, and re-run bin/changeset release' && echo yes)"
 
-scratch nothing_released
+setup nothing_released
 STUB_BASE=abc123
 export STUB_BASE
 DOCKERHUB_TOKEN=s3cret
@@ -288,7 +261,7 @@ publish --push --released
 unset DOCKERHUB_TOKEN
 check "an empty publish set exits 0 without building" "0::" "$status:$(calls bake):$(calls login)"
 
-scratch nightly
+setup nightly
 STUB_BASE=def456
 STUB_CHANGED=agent-shell-docker
 export STUB_BASE STUB_CHANGED
@@ -311,7 +284,7 @@ check "--nightly smoke tests and pushes only the changed targets, from the compa
 imagetools buildx imagetools create --tag dunearchitect/pi-box:agent-shell-docker --tag dunearchitect/pi-box:agent-shell-docker_1.2.0 --tag dunearchitect/pi-box:agent-shell-docker_1.2.0_$(date -u +%Y%m%d) oci-layout://$layouts/agent-shell-docker@$(digest agent-shell-docker)" \
 	"$(printf '%s\n' "$log" | grep -e '^smoke-test ' -e '^imagetools ' | sed 's/ *|.*//')"
 
-scratch nightly_backstop_fails
+setup nightly_backstop_fails
 STUB_BASE=def456
 STUB_BACKSTOP_FAIL='changeset: agent-shell has pending changesets; run bin/changeset release before merging'
 STUB_CHANGED=agent-shell
@@ -327,7 +300,7 @@ check "a Nightly rebuild whose backstop fails shows the backstop's message" \
 	"yes" \
 	"$(printf '%s\n' "$err" | grep -qxF 'changeset: agent-shell has pending changesets; run bin/changeset release before merging' && echo yes)"
 
-scratch snapshot_exists
+setup snapshot_exists
 today=$(date -u +%Y%m%d)
 STUB_PUBLISHED="dunearchitect/pi-box:agent-shell_0.3.1_$today"
 export STUB_PUBLISHED
@@ -347,7 +320,7 @@ check "the Snapshot tag is looked up with the logged-in config" \
 	"yes" \
 	"$(printf '%s\n' "$log" | grep '^inspect ' | grep -qv 'config=$' && echo yes)"
 
-scratch snapshot_lookup_fails
+setup snapshot_lookup_fails
 STUB_INSPECT_FAIL=1
 export STUB_INSPECT_FAIL
 DOCKERHUB_TOKEN=s3cret
@@ -356,21 +329,21 @@ publish --push agent-shell
 unset DOCKERHUB_TOKEN STUB_INSPECT_FAIL
 check "a failed Snapshot tag lookup exits non-zero and pushes nothing" "1:" "$status:$(calls imagetools)"
 
-scratch nightly_unchanged
+setup nightly_unchanged
 DOCKERHUB_TOKEN=s3cret
 export DOCKERHUB_TOKEN
 publish --push --nightly
 unset DOCKERHUB_TOKEN
 check "a night without upstream changes exits 0 and smoke tests and pushes nothing" "0:::" "$status:$(calls smoke-test):$(calls login):$(calls imagetools)"
 
-scratch builder_missing
+setup builder_missing
 publish agent-shell
 check "without BUILDX_BUILDER a docker-container builder named pi-box is created for the OCI layout export" \
 	"0:builder inspect pi-box|builder create --name pi-box --driver docker-container" \
 	"$status:$(calls builder | paste -sd '|' -)"
 check "bake runs on the pi-box builder" "pi-box" "$(cat "$STUB_LOG.builder")"
 
-scratch builder_exists
+setup builder_exists
 STUB_BUILDERS=pi-box
 export STUB_BUILDERS
 publish agent-shell
@@ -379,7 +352,7 @@ check "an existing pi-box builder is reused, not created again" \
 	"0:builder inspect pi-box:pi-box" \
 	"$status:$(calls builder):$(cat "$STUB_LOG.builder")"
 
-scratch builder_given
+setup builder_given
 BUILDX_BUILDER=mine
 export BUILDX_BUILDER
 publish agent-shell
@@ -388,7 +361,7 @@ check "a builder the caller chose with BUILDX_BUILDER is used as is" \
 	"0::mine" \
 	"$status:$(calls builder):$(cat "$STUB_LOG.builder")"
 
-scratch usage
+setup usage
 publish
 check "no targets and no mode is a usage error" "2:" "$status:$log"
 publish --nightly agent-shell

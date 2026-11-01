@@ -1,11 +1,9 @@
 #!/bin/sh
 set -u
 
-root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$(dirname "$0")/.." || exit 1
+. test/lib/helpers.sh
 script="$root/bin/smoke-test"
-work=$(mktemp -d "${TMPDIR:-/tmp}/smoke-test-test.XXXXXX")
-trap 'rm -rf "$work"' EXIT
-failures=0
 
 mkdir -p "$work/bin"
 cat >"$work/bin/docker" <<'EOF'
@@ -71,18 +69,6 @@ platform_and_image() {
 
 runs() {
 	printf '%s\n' "$log" | grep '^run ' || true
-}
-
-check() {
-	name=$1
-	expected=$2
-	actual=$3
-	if [ "$expected" = "$actual" ]; then
-		printf 'ok   %s\n' "$name"
-	else
-		printf 'FAIL %s\n  expected: %s\n  actual:   %s\n' "$name" "$expected" "$actual"
-		failures=$((failures + 1))
-	fi
 }
 
 smoke pass agent-shell
