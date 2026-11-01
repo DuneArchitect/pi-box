@@ -1,0 +1,54 @@
+#!/bin/sh
+set -eu
+
+usage() {
+	cat <<EOF
+usage: bin/publish-set <base>
+
+Prints the bake targets to publish for the range <base>..HEAD, one per line:
+every image whose VERSION changed in the range, plus every image built on it.
+Prints nothing when there is nothing to publish.
+EOF
+}
+
+die() {
+	printf 'publish-set: %s\n' "$*" >&2
+	exit 1
+}
+
+case ${1:-} in
+-h | --help)
+	usage
+	exit 0
+	;;
+esac
+if [ $# -ne 1 ]; then
+	usage >&2
+	exit 2
+fi
+base=$1
+
+cd "$(git rev-parse --show-toplevel)"
+git rev-parse -q --verify "$base^{commit}" >/dev/null || die "unknown base: $base"
+
+released=$(git diff --name-only --no-renames --diff-filter=d "$base" HEAD |
+	awk -F/ 'NF == 2 && $2 == "VERSION" { print $1 }')
+[ -n "$released" ] || exit 0
+
+graph=$(docker buildx bake --progress quiet --print) || die "docker buildx bake --print failed"
+
+contexts=$(printf '%s\n' "$graph" | jq -r '.target[].context')
+for img in $released; do
+	printf '%s\n' "$contexts" | grep -qxF "$img" || die "$img/VERSION changed but no bake target builds $img"
+done
+
+printf '%s\n' "$graph" | jq -r --arg released "$released" '
+	def parents: [.contexts // {} | .[] | select(startswith("target:")) | ltrimstr("target:")];
+	def grow($t): . as $s
+		| [$t | to_entries[] | select((.key | IN($s[]) | not) and any(.value | parents[]; IN($s[]))) | .key]
+		| if length == 0 then $s else $s + . | grow($t) end;
+	.target as $t
+	| [$t | to_entries[] | select(.value.context | IN($released | split("\n")[])) | .key]
+	| grow($t)
+	| sort[]
+'

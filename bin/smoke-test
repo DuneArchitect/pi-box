@@ -1,0 +1,169 @@
+#!/bin/sh
+set -u
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+
+usage() {
+	cat <<EOF
+usage: bin/smoke-test [--platform PLATFORM] TARGET [-- BAKE_ARGS...]
+
+Builds the bake TARGET once per platform, loads each build into docker as
+pi-box-smoke:TARGET-ARCH, and smoke tests it. Exits non-zero if any build or
+check fails; every failure shows the command that failed.
+
+  TARGET               agent-shell or agent-shell-docker
+  --platform PLATFORM  test only this platform (default: every platform the
+                       target lists in docker-bake.hcl)
+  BAKE_ARGS            passed to docker buildx bake, e.g. --pull --no-cache
+
+Bake variables (AGENT_SHELL_VERSION, GIT_SHA, ...) are read from the
+environment as usual.
+EOF
+}
+
+target=
+platforms=
+while [ $# -gt 0 ]; do
+	case $1 in
+	--platform)
+		[ $# -ge 2 ] || {
+			usage >&2
+			exit 2
+		}
+		platforms=$2
+		shift
+		;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	--)
+		shift
+		break
+		;;
+	-*)
+		usage >&2
+		exit 2
+		;;
+	*)
+		[ -z "$target" ] || {
+			usage >&2
+			exit 2
+		}
+		target=$1
+		;;
+	esac
+	shift
+done
+
+case $target in
+agent-shell | agent-shell-docker) ;;
+*)
+	usage >&2
+	exit 2
+	;;
+esac
+
+failures=0
+
+quote() {
+	quoted=
+	for arg in "$@"; do
+		case $arg in
+		'' | *[!A-Za-z0-9_./:=@%+,-]*) arg="'$(printf '%s' "$arg" | sed "s/'/'\\\\''/g")'" ;;
+		esac
+		quoted="$quoted${quoted:+ }$arg"
+	done
+	printf '%s' "$quoted"
+}
+
+fail() {
+	name=$1
+	shift
+	printf 'FAIL %s: %s on %s\n  command: %s\n' "$target" "$name" "$platform" "$(quote "$@")"
+	failures=$((failures + 1))
+}
+
+check() {
+	name=$1
+	shift
+	printf '+ %s\n' "$(quote "$@")"
+	if "$@"; then
+		printf 'ok   %s: %s on %s\n' "$target" "$name" "$platform"
+	else
+		fail "$name" "$@"
+		return 1
+	fi
+}
+
+expect() {
+	name=$1
+	expected=$2
+	shift 2
+	printf '+ %s\n' "$(quote "$@")"
+	actual=$("$@")
+	if [ "$?" -eq 0 ] && [ "$actual" = "$expected" ]; then
+		printf 'ok   %s: %s on %s\n' "$target" "$name" "$platform"
+	else
+		fail "$name" "$@"
+		printf '  expected: %s\n  actual:   %s\n' "$expected" "$actual"
+	fi
+}
+
+dockerd_check=$(
+	cat <<'EOF'
+set -eu
+sudo sh -c '
+if [ -f /sys/fs/cgroup/cgroup.controllers ]; then
+	mkdir -p /sys/fs/cgroup/init
+	xargs -rn1 </sys/fs/cgroup/cgroup.procs >/sys/fs/cgroup/init/cgroup.procs || :
+	sed -e "s/ / +/g" -e "s/^/+/" </sys/fs/cgroup/cgroup.controllers >/sys/fs/cgroup/cgroup.subtree_control
+fi
+dockerd >/tmp/dockerd.log 2>&1 &
+'
+waited=0
+until docker info >/dev/null 2>&1; do
+	waited=$((waited + 1))
+	if [ "$waited" -ge 120 ]; then
+		echo "dockerd not ready after 120s, log follows" >&2
+		sudo cat /tmp/dockerd.log >&2
+		exit 1
+	fi
+	sleep 1
+done
+set -x
+docker info
+docker run --rm hello-world
+EOF
+)
+
+cd "$root" || exit 1
+
+if [ -z "$platforms" ]; then
+	platforms=$(docker buildx bake --print "$target" | jq -er --arg t "$target" '.target[$t].platforms | join(" ")') || {
+		printf 'smoke-test: could not read the platforms of %s from docker-bake.hcl\n' "$target" >&2
+		exit 1
+	}
+fi
+
+for platform in $platforms; do
+	image=pi-box-smoke:$target-$(printf '%s' "${platform#*/}" | tr / -)
+	check "image builds" docker buildx bake \
+		--set "*.platform=$platform" \
+		--set "$target.output=type=docker" \
+		--set "$target.tags=$image" \
+		"$@" "$target" || continue
+	check "tools are installed" \
+		docker run --rm --platform "$platform" "$image" bash -xc 'git --version && rg --version && jq --version && curl --version && id agent'
+	expect "runs as agent in /home/agent/workspace" "agent /home/agent/workspace" \
+		docker run --rm --platform "$platform" "$image" sh -c 'printf "%s %s\n" "$(id -un)" "$PWD"'
+	if [ "$target" = agent-shell-docker ]; then
+		check "dockerd starts and runs a container" \
+			docker run --rm --platform "$platform" --privileged -v /var/lib/docker "$image" bash -c "$dockerd_check"
+	fi
+done
+
+[ "$failures" -eq 0 ] || {
+	printf 'smoke-test: %s check(s) failed for %s\n' "$failures" "$target"
+	exit 1
+}

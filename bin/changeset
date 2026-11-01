@@ -10,7 +10,7 @@ die() {
 }
 
 usage() {
-  printf 'usage: bin/changeset release\n' >&2
+  printf 'usage: bin/changeset release\n       bin/changeset check <base>\n' >&2
   exit 2
 }
 
@@ -114,9 +114,69 @@ release() {
   git commit -q -m "Release $summary"
 }
 
+material() {
+  git diff --name-only --no-renames "$1...HEAD" -- "$2" | awk -v img="$2" '
+    /\.md$/ { next }
+    index($0, img "/scout/") == 1 { next }
+    index($0, img "/examples/") == 1 { next }
+    index($0, img "/.changeset/") == 1 { next }
+    $0 == img "/VERSION" { next }
+    { print }
+  '
+}
+
+committed_images() {
+  git ls-tree -r --name-only HEAD | awk -F/ 'NF == 2 && $2 == "VERSION" { print $1 }' | sort
+}
+
+committed_pending() {
+  git ls-tree -r --name-only HEAD -- "$1/.changeset" | awk -F/ 'NF == 3 && /\.md$/'
+}
+
+version_at() {
+  git show "$1:$2/VERSION" 2>/dev/null
+}
+
+newer() {
+  awk -v a="$1" -v b="$2" 'BEGIN {
+    split(a, x, "."); split(b, y, ".")
+    for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0)
+    exit 1
+  }'
+}
+
+check() {
+  base=$1
+  git rev-parse -q --verify "$base^{commit}" >/dev/null || die "unknown base: $base"
+  IFS='
+'
+  failed=0
+  for img in $(committed_images); do
+    if [ -n "$(committed_pending "$img")" ]; then
+      printf 'changeset: %s has pending changesets; run bin/changeset release before merging\n' "$img" >&2
+      failed=1
+      continue
+    fi
+    [ -n "$(material "$base" "$img")" ] || continue
+    old=$(version_at "$base" "$img") || continue
+    new=$(version_at HEAD "$img")
+    newer "$new" "$old" && continue
+    failed=1
+    if [ -n "$(git diff --name-only "$base...HEAD" -- "$img/VERSION")" ]; then
+      printf 'changeset: %s VERSION %s is not above the base'\''s %s; drop the release commit, rebase onto main, and re-run bin/changeset release\n' \
+        "$img" "$new" "$old" >&2
+    else
+      printf 'changeset: %s changed since %s but its VERSION %s was not raised; add a changeset in %s/.changeset/ and run bin/changeset release\n' \
+        "$img" "$base" "$new" "$img" >&2
+    fi
+  done
+  return "$failed"
+}
+
 [ $# -ge 1 ] || usage
 cd "$(git rev-parse --show-toplevel)"
 case $1 in
   release) release ;;
+  check) [ $# -eq 2 ] || usage; check "$2" ;;
   *) usage ;;
 esac
