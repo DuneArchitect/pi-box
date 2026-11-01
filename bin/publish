@@ -23,9 +23,12 @@ with a note on stderr, and the other tags are still pushed.
   --push      push after the smoke tests pass; refuses a dirty working tree
 
 Bake gets <IMAGE>_VERSION from each <image>/VERSION, SNAPSHOT_DATE as
-today (UTC), and GIT_SHA as HEAD.
+today (UTC), and GIT_SHA as HEAD. Exporting OCI layouts with an SBOM and
+provenance needs a docker-container builder, so bake runs on the buildx
+builder named pi-box, created if missing, unless BUILDX_BUILDER is set.
 
 Environment:
+  BUILDX_BUILDER      buildx builder to use instead of pi-box
   DOCKERHUB_USERNAME  Docker Hub account for the token (default: dunearchitect)
   DOCKERHUB_TOKEN     access token with Read & Write scope; required with --push
 EOF
@@ -105,6 +108,15 @@ SNAPSHOT_DATE=$(date -u +%Y%m%d)
 GIT_SHA=$(git rev-parse HEAD)
 OCI_LAYOUT_DIR=$tmp/layouts
 export SNAPSHOT_DATE GIT_SHA OCI_LAYOUT_DIR
+
+if [ -z "${BUILDX_BUILDER:-}" ]; then
+	BUILDX_BUILDER=pi-box
+	docker buildx inspect "$BUILDX_BUILDER" >/dev/null 2>&1 ||
+		docker buildx create --name "$BUILDX_BUILDER" --driver docker-container >/dev/null ||
+		docker buildx inspect "$BUILDX_BUILDER" >/dev/null ||
+		die "creating the $BUILDX_BUILDER buildx builder failed"
+fi
+export BUILDX_BUILDER
 
 if [ "$mode" = nightly ]; then
 	docker buildx bake --pull --no-cache || die "build failed"

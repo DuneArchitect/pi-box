@@ -17,6 +17,7 @@ case "\${1:-} \${2:-}" in
 	esac
 	printf 'bake %s| AGENT_SHELL_VERSION=%s AGENT_SHELL_DOCKER_VERSION=%s SNAPSHOT_DATE=%s GIT_SHA=%s\n' "\$*" "\${AGENT_SHELL_VERSION:-}" "\${AGENT_SHELL_DOCKER_VERSION:-}" "\${SNAPSHOT_DATE:-}" "\${GIT_SHA:-}" >>"\$STUB_LOG"
 	printf '%s\n' "\${OCI_LAYOUT_DIR:-}" >"\$STUB_LOG.layouts"
+	printf '%s\n' "\${BUILDX_BUILDER:-}" >"\$STUB_LOG.builder"
 	printf '%s' "\${DOCKERHUB_TOKEN:-}" >>"\$STUB_LOG.token"
 	[ -d "\${OCI_LAYOUT_DIR:-}" ] && [ -z "\$(ls -A "\$OCI_LAYOUT_DIR")" ] && echo fresh >"\$STUB_LOG.fresh"
 	[ -z "\${STUB_BAKE_FAIL:-}" ] || exit 1
@@ -33,6 +34,18 @@ case "\${1:-} \${2:-}" in
 		mkdir -p "\$OCI_LAYOUT_DIR/\$t"
 		printf '{"schemaVersion":2,"manifests":[{"mediaType":"application/vnd.oci.image.index.v1+json","digest":"sha256:%064d","size":1609}]}\n' "\${#t}" >"\$OCI_LAYOUT_DIR/\$t/index.json"
 	done
+	;;
+"buildx inspect")
+	printf 'builder inspect %s\n' "\$3" >>"\$STUB_LOG"
+	case " \${STUB_BUILDERS:-} " in
+	*" \$3 "*) exit 0 ;;
+	esac
+	echo "ERROR: no builder \"\$3\" found" >&2
+	exit 1
+	;;
+"buildx create")
+	shift 2
+	printf 'builder create %s\n' "\$*" >>"\$STUB_LOG"
 	;;
 "login "*)
 	printf 'login %s| config=%s password=%s\n' "\$*" "\${DOCKER_CONFIG:-}" "\$(cat)" >>"\$STUB_LOG"
@@ -149,7 +162,7 @@ digest() {
 	printf 'sha256:%064d' "${#1}"
 }
 
-unset DOCKERHUB_TOKEN DOCKERHUB_USERNAME STUB_BASE STUB_BACKSTOP_FAIL STUB_SET STUB_CHANGED STUB_SMOKE_FAIL STUB_BAKE_FAIL STUB_PUSH_FAIL STUB_PUBLISHED STUB_INSPECT_FAIL
+unset BUILDX_BUILDER STUB_BUILDERS DOCKERHUB_TOKEN DOCKERHUB_USERNAME STUB_BASE STUB_BACKSTOP_FAIL STUB_SET STUB_CHANGED STUB_SMOKE_FAIL STUB_BAKE_FAIL STUB_PUSH_FAIL STUB_PUBLISHED STUB_INSPECT_FAIL
 
 scratch targets
 publish agent-shell-docker
@@ -247,7 +260,7 @@ publish --push --released
 unset DOCKERHUB_TOKEN STUB_SET
 check "--released runs the backstop, then publishes the publish set since the base" \
 	"0:changeset check abc123|publish-set abc123|bake buildx bake --pull agent-shell agent-shell-docker|smoke-test --oci-layout|smoke-test --oci-layout|imagetools buildx imagetools create|imagetools buildx imagetools create" \
-	"$status:$(printf '%s\n' "$log" | grep -v -e '^login ' -e '^inspect ' | sed 's/ *|.*//' | grep -v '^publish-base' | awk '$1 == "smoke-test" { print $1, $2; next } $1 == "imagetools" { print $1, $2, $3, $4; next } { print }' | sed 's/ *$//' | paste -sd '|' -)"
+	"$status:$(printf '%s\n' "$log" | grep -v -e '^login ' -e '^inspect ' -e '^builder ' | sed 's/ *|.*//' | grep -v '^publish-base' | awk '$1 == "smoke-test" { print $1, $2; next } $1 == "imagetools" { print $1, $2, $3, $4; next } { print }' | sed 's/ *$//' | paste -sd '|' -)"
 check "--released asks bin/publish-base for the base" "1" "$(calls publish-base | grep -c .)"
 
 scratch backstop_fails
@@ -345,6 +358,31 @@ export DOCKERHUB_TOKEN
 publish --push --nightly
 unset DOCKERHUB_TOKEN
 check "a night without upstream changes exits 0 and smoke tests and pushes nothing" "0:::" "$status:$(calls smoke-test):$(calls login):$(calls imagetools)"
+
+scratch builder_missing
+publish agent-shell
+check "without BUILDX_BUILDER a docker-container builder named pi-box is created for the OCI layout export" \
+	"0:builder inspect pi-box|builder create --name pi-box --driver docker-container" \
+	"$status:$(calls builder | paste -sd '|' -)"
+check "bake runs on the pi-box builder" "pi-box" "$(cat "$STUB_LOG.builder")"
+
+scratch builder_exists
+STUB_BUILDERS=pi-box
+export STUB_BUILDERS
+publish agent-shell
+unset STUB_BUILDERS
+check "an existing pi-box builder is reused, not created again" \
+	"0:builder inspect pi-box:pi-box" \
+	"$status:$(calls builder):$(cat "$STUB_LOG.builder")"
+
+scratch builder_given
+BUILDX_BUILDER=mine
+export BUILDX_BUILDER
+publish agent-shell
+unset BUILDX_BUILDER
+check "a builder the caller chose with BUILDX_BUILDER is used as is" \
+	"0::mine" \
+	"$status:$(calls builder):$(cat "$STUB_LOG.builder")"
 
 scratch usage
 publish
