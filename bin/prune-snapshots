@@ -1,0 +1,136 @@
+#!/bin/sh
+set -eu
+
+namespace=dunearchitect
+repository=pi-box
+api=${DOCKERHUB_API:-https://hub.docker.com}
+retention_days=14
+
+usage() {
+	cat <<EOF
+usage: bin/prune-snapshots [--dry-run] [--today YYYYMMDD]
+
+Deletes Snapshot tags (<image>_X.Y.Z_YYYYMMDD) on $namespace/$repository
+whose date is more than $retention_days days before today (UTC).
+
+  --dry-run         print the tags that would be deleted, delete nothing
+  --today YYYYMMDD  treat this date as today instead of the current UTC date
+
+Environment:
+  DOCKERHUB_USERNAME  Docker Hub account for the token (default: $namespace)
+  DOCKERHUB_TOKEN     personal access token with Read, Write, Delete scope;
+                      required unless --dry-run
+  DOCKERHUB_API       API base URL (default: https://hub.docker.com)
+EOF
+}
+
+die() {
+	printf 'prune-snapshots: %s\n' "$*" >&2
+	exit 1
+}
+
+dry_run=false
+today=$(date -u +%Y%m%d)
+while [ $# -gt 0 ]; do
+	case $1 in
+	--dry-run) dry_run=true ;;
+	--today)
+		[ $# -ge 2 ] || die "--today needs a YYYYMMDD value"
+		today=$2
+		shift
+		;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	*)
+		usage >&2
+		exit 2
+		;;
+	esac
+	shift
+done
+
+jwt=
+
+hub() {
+	if [ -n "$jwt" ]; then
+		printf 'header = "Authorization: Bearer %s"\n' "$jwt" | curl -fsS -K - -H 'Accept: application/json' "$@"
+	else
+		curl -fsS -H 'Accept: application/json' "$@"
+	fi
+}
+
+authenticate() {
+	DOCKERHUB_USERNAME=${DOCKERHUB_USERNAME:-$namespace}
+	export DOCKERHUB_USERNAME
+	response=$(jq -n '{identifier: env.DOCKERHUB_USERNAME, secret: env.DOCKERHUB_TOKEN}' |
+		curl -fsS -X POST -H 'Content-Type: application/json' -H 'Accept: application/json' \
+			--data-binary @- "$api/v2/auth/token") || die "authenticating as $DOCKERHUB_USERNAME failed"
+	jwt=$(printf '%s\n' "$response" | jq -er '.access_token') || die "unexpected auth response"
+}
+
+list_tags() {
+	url="$api/v2/namespaces/$namespace/repositories/$repository/tags?page_size=100"
+	while [ -n "$url" ]; do
+		page=$(hub "$url") || die "listing tags failed: $url"
+		printf '%s\n' "$page" | jq -r '.results[].name' || die "unexpected tag list response from $url"
+		url=$(printf '%s\n' "$page" | jq -r '.next // empty') || die "unexpected tag list response from $url"
+	done
+}
+
+select_expired() {
+	awk -v today="$today" -v keep="$retention_days" '
+		function leap(y) { return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 }
+		function valid(y, m, d,    dim) {
+			if (m < 1 || m > 12 || d < 1) return 0
+			dim = substr("312831303130313130313031", 2 * m - 1, 2) + 0
+			if (m == 2 && leap(y)) dim = 29
+			return d <= dim
+		}
+		function day_number(y, m, d,    era, yoe, doy, doe) {
+			if (m <= 2) y--
+			era = int(y / 400)
+			yoe = y - era * 400
+			doy = int((153 * (m > 2 ? m - 3 : m + 9) + 2) / 5) + d - 1
+			doe = yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy
+			return era * 146097 + doe
+		}
+		BEGIN {
+			if (today !~ /^[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]$/ ||
+			    !valid(substr(today, 1, 4) + 0, substr(today, 5, 2) + 0, substr(today, 7, 2) + 0)) {
+				print "prune-snapshots: invalid --today date: " today > "/dev/stderr"
+				exit 2
+			}
+			now = day_number(substr(today, 1, 4) + 0, substr(today, 5, 2) + 0, substr(today, 7, 2) + 0)
+		}
+		/^[a-z0-9][a-z0-9-]*_(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]$/ {
+			date = substr($0, length($0) - 7)
+			y = substr(date, 1, 4) + 0
+			m = substr(date, 5, 2) + 0
+			d = substr(date, 7, 2) + 0
+			if (!valid(y, m, d)) next
+			if (now - day_number(y, m, d) > keep) print
+		}
+	'
+}
+
+if [ -n "${DOCKERHUB_TOKEN:-}" ]; then
+	authenticate
+elif ! $dry_run; then
+	die "DOCKERHUB_TOKEN is not set"
+fi
+
+tags=$(list_tags)
+expired=$(printf '%s\n' "$tags" | select_expired)
+
+if $dry_run; then
+	[ -z "$expired" ] || printf '%s\n' "$expired"
+	exit 0
+fi
+
+for tag in $expired; do
+	hub -X DELETE "$api/v2/repositories/$namespace/$repository/tags/$tag/" >/dev/null ||
+		die "deleting $namespace/$repository:$tag failed"
+	printf 'deleted %s\n' "$tag"
+done
