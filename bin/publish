@@ -16,8 +16,9 @@ passes.
   --released  push to main: run the backstop bin/changeset check against
               bin/publish-base, then build the targets bin/publish-set
               prints for that base; exits 0 if there are none
-  --nightly   Nightly rebuild: build every target with --pull --no-cache,
-              then keep only the targets bin/upstream-changed reports
+  --nightly   Nightly rebuild: run the same backstop, build every target
+              with --pull --no-cache, then keep only the targets
+              bin/upstream-changed reports
   --push      push after the smoke tests pass; refuses a dirty working tree
 
 Bake gets <IMAGE>_VERSION from each <image>/VERSION, SNAPSHOT_DATE as
@@ -76,10 +77,13 @@ if $push; then
 	unset DOCKERHUB_TOKEN
 fi
 
-if [ "$mode" = released ]; then
+if [ "$mode" != targets ]; then
 	base=$(bin/publish-base) || die "finding the last published commit failed"
 	printf 'publish: comparing HEAD with %s\n' "$base"
 	bin/changeset check "$base" || die "backstop failed: main has a change that skipped bin/changeset release"
+fi
+
+if [ "$mode" = released ]; then
 	targets=$(bin/publish-set "$base") || die "computing the publish set failed"
 	[ -n "$targets" ] || {
 		printf 'publish: nothing released since %s\n' "$base"

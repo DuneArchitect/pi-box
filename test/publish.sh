@@ -38,6 +38,21 @@ case "\${1:-} \${2:-}" in
 	printf 'login %s| config=%s password=%s\n' "\$*" "\${DOCKER_CONFIG:-}" "\$(cat)" >>"\$STUB_LOG"
 	;;
 "buildx imagetools")
+	if [ "\${3:-}" = inspect ]; then
+		printf 'inspect %s| config=%s\n' "\$4" "\${DOCKER_CONFIG:-}" >>"\$STUB_LOG"
+		[ -z "\${STUB_INSPECT_FAIL:-}" ] || {
+			echo 'ERROR: dial tcp: i/o timeout' >&2
+			exit 1
+		}
+		case " \${STUB_PUBLISHED:-} " in
+		*" \$4 "*) echo "Name: \$4" ;;
+		*)
+			echo "ERROR: \$4: not found" >&2
+			exit 1
+			;;
+		esac
+		exit 0
+	fi
 	printf 'imagetools %s| config=%s\n' "\$*" "\${DOCKER_CONFIG:-}" >>"\$STUB_LOG"
 	[ -z "\${STUB_PUSH_FAIL:-}" ] || exit 1
 	;;
@@ -119,9 +134,10 @@ scratch() {
 }
 
 publish() {
-	PATH="$work/stubs:$PATH" STUB_LOG="$STUB_LOG" "$repo/bin/publish" "$@" >"$STUB_LOG.out" 2>&1
+	PATH="$work/stubs:$PATH" STUB_LOG="$STUB_LOG" "$repo/bin/publish" "$@" >"$STUB_LOG.out" 2>"$STUB_LOG.err"
 	status=$?
-	out=$(cat "$STUB_LOG.out")
+	err=$(cat "$STUB_LOG.err")
+	out=$(cat "$STUB_LOG.out" "$STUB_LOG.err")
 	log=$(cat "$STUB_LOG")
 }
 
@@ -133,7 +149,7 @@ digest() {
 	printf 'sha256:%064d' "${#1}"
 }
 
-unset DOCKERHUB_TOKEN DOCKERHUB_USERNAME STUB_BASE STUB_BACKSTOP_FAIL STUB_SET STUB_CHANGED STUB_SMOKE_FAIL STUB_BAKE_FAIL STUB_PUSH_FAIL
+unset DOCKERHUB_TOKEN DOCKERHUB_USERNAME STUB_BASE STUB_BACKSTOP_FAIL STUB_SET STUB_CHANGED STUB_SMOKE_FAIL STUB_BAKE_FAIL STUB_PUSH_FAIL STUB_PUBLISHED STUB_INSPECT_FAIL
 
 scratch targets
 publish agent-shell-docker
@@ -231,7 +247,7 @@ publish --push --released
 unset DOCKERHUB_TOKEN STUB_SET
 check "--released runs the backstop, then publishes the publish set since the base" \
 	"0:changeset check abc123|publish-set abc123|bake buildx bake --pull agent-shell agent-shell-docker|smoke-test --oci-layout|smoke-test --oci-layout|imagetools buildx imagetools create|imagetools buildx imagetools create" \
-	"$status:$(printf '%s\n' "$log" | grep -v '^login ' | sed 's/ *|.*//' | grep -v '^publish-base' | awk '$1 == "smoke-test" { print $1, $2; next } $1 == "imagetools" { print $1, $2, $3, $4; next } { print }' | sed 's/ *$//' | paste -sd '|' -)"
+	"$status:$(printf '%s\n' "$log" | grep -v -e '^login ' -e '^inspect ' | sed 's/ *|.*//' | grep -v '^publish-base' | awk '$1 == "smoke-test" { print $1, $2; next } $1 == "imagetools" { print $1, $2, $3, $4; next } { print }' | sed 's/ *$//' | paste -sd '|' -)"
 check "--released asks bin/publish-base for the base" "1" "$(calls publish-base | grep -c .)"
 
 scratch backstop_fails
@@ -256,13 +272,17 @@ unset DOCKERHUB_TOKEN
 check "an empty publish set exits 0 without building" "0::" "$status:$(calls bake):$(calls login)"
 
 scratch nightly
+STUB_BASE=def456
 STUB_CHANGED=agent-shell-docker
-export STUB_CHANGED
+export STUB_BASE STUB_CHANGED
 DOCKERHUB_TOKEN=s3cret
 export DOCKERHUB_TOKEN
 publish --push --nightly
 unset DOCKERHUB_TOKEN STUB_CHANGED
 layouts=$(cat "$STUB_LOG.layouts")
+check "--nightly runs the backstop against bin/publish-base before building" \
+	"publish-base|changeset check def456|bake buildx bake --pull --no-cache" \
+	"$(printf '%s\n' "$log" | grep -e '^publish-base' -e '^changeset ' -e '^bake ' | sed 's/ *|.*//; s/ *$//' | paste -sd '|' -)"
 check "--nightly bakes every target once, pulling and without the cache" \
 	"0:bake buildx bake --pull --no-cache" \
 	"$status:$(calls bake)"
@@ -273,6 +293,22 @@ check "--nightly smoke tests and pushes only the changed targets, from the compa
 	"smoke-test --oci-layout $layouts/agent-shell-docker agent-shell-docker
 imagetools buildx imagetools create --tag dunearchitect/pi-box:agent-shell-docker --tag dunearchitect/pi-box:agent-shell-docker_1.2.0 --tag dunearchitect/pi-box:agent-shell-docker_1.2.0_$(date -u +%Y%m%d) oci-layout://$layouts/agent-shell-docker@$(digest agent-shell-docker)" \
 	"$(printf '%s\n' "$log" | grep -e '^smoke-test ' -e '^imagetools ' | sed 's/ *|.*//')"
+
+scratch nightly_backstop_fails
+STUB_BASE=def456
+STUB_BACKSTOP_FAIL='changeset: agent-shell has pending changesets; run bin/changeset release before merging'
+STUB_CHANGED=agent-shell
+export STUB_BASE STUB_BACKSTOP_FAIL STUB_CHANGED
+DOCKERHUB_TOKEN=s3cret
+export DOCKERHUB_TOKEN
+publish --push --nightly
+unset DOCKERHUB_TOKEN STUB_BACKSTOP_FAIL STUB_CHANGED
+check "a Nightly rebuild whose backstop fails exits non-zero and builds and pushes nothing" \
+	"1::::" \
+	"$status:$(calls bake):$(calls smoke-test):$(calls login):$(calls imagetools)"
+check "a Nightly rebuild whose backstop fails shows the backstop's message" \
+	"yes" \
+	"$(printf '%s\n' "$err" | grep -qxF 'changeset: agent-shell has pending changesets; run bin/changeset release before merging' && echo yes)"
 
 scratch nightly_unchanged
 DOCKERHUB_TOKEN=s3cret
