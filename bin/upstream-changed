@@ -1,0 +1,178 @@
+#!/bin/sh
+set -eu
+
+usage() {
+	cat <<EOF
+usage: bin/upstream-changed --candidate DIR
+
+Compares the freshly built images of every target in the default bake
+graph with the published <image>_X.Y.Z tags and prints the targets whose
+upstream content changed, one per line.
+
+An image changed if, on any platform, its SBOM package list (name and
+version) or the image digests in its provenance materials differ from the
+published image, if the published image has no SBOM or provenance, or if
+it is not published yet. Every target built on a changed target in the
+bake graph is changed too. The Dockerfile frontend image is ignored.
+
+  --candidate DIR  directory holding one OCI image layout per bake target,
+                   at DIR/<target>, built with --sbom and --provenance
+
+Per-target reasons go to stderr.
+EOF
+}
+
+die() {
+	printf 'upstream-changed: %s\n' "$*" >&2
+	exit 1
+}
+
+candidate=
+while [ $# -gt 0 ]; do
+	case $1 in
+	--candidate)
+		[ $# -ge 2 ] || die "--candidate needs a directory"
+		candidate=$2
+		shift
+		;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	*)
+		usage >&2
+		exit 2
+		;;
+	esac
+	shift
+done
+[ -n "$candidate" ] || {
+	usage >&2
+	exit 2
+}
+[ -d "$candidate" ] || die "candidate directory not found: $candidate"
+candidate=$(cd "$candidate" && pwd)
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/upstream-changed.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+
+graph=$(docker buildx bake --print 2>"$tmp/stderr") || die "reading the bake graph failed: $(cat "$tmp/stderr")"
+
+targets=$(printf '%s\n' "$graph" | jq -r '
+	.target as $t
+	| ($t | keys) as $all
+	| def parents($n): [$t[$n].contexts // {} | .[] | select(startswith("target:")) | ltrimstr("target:") | select(IN($all[]))];
+	[] | until(length == ($all | length); . as $done | . + [$all[] | select(IN($done[]) | not) | select(parents(.) - $done == [])])
+	| .[]
+	| . as $n
+	| [$n, (parents($n) | join(",")), $t[$n].context, ($t[$n].tags | map(select(endswith(":" + $n))) | first // "")]
+	| join("|")
+') || die "unexpected bake graph"
+
+compare='
+def platforms:
+	if . == null then {}
+	elif has("SPDX") or has("SLSA") then {"": .}
+	else . end;
+def packages:
+	[.packages[]? | select((.SPDXID // "") | startswith("SPDXRef-DocumentRoot-") | not) | "\(.name) \(.versionInfo // "")"] | unique;
+def familiar: sub("^docker\\.io/"; "") | sub("^library/"; "");
+def frontend:
+	(.invocation.parameters.args.source // "") | sub("@.*$"; "") | sub(":[^:/]*$"; "") | familiar;
+def images:
+	if has("materials") | not then error("provenance has no SLSA v0.2 materials") else . end
+	| frontend as $f
+	| [.materials[]
+		| select(.uri | startswith("pkg:docker/"))
+		| select((.uri | ltrimstr("pkg:docker/") | sub("[?].*$"; "") | sub("@.*$"; "")) != $f)
+		| "\(.uri) \(.digest | to_entries | map("\(.key):\(.value)") | join(","))"]
+	| unique;
+def fingerprint($sbom; $provenance):
+	($sbom | platforms) as $s
+	| ($provenance | platforms) as $p
+	| reduce (($s | keys) + ($p | keys) | unique[]) as $k ({};
+		.[$k] = {
+			packages: ($s[$k].SPDX // null | if . == null then null else packages end),
+			images: ($p[$k].SLSA // null | if . == null then null else images end)
+		});
+def changes($old; $new):
+	($old - $new | map("-" + .)) + ($new - $old | map("+" + .)) | join(" ");
+fingerprint($candidate_sbom[0]; $candidate_provenance[0]) as $c
+| fingerprint($published_sbom[0]; $published_provenance[0]) as $p
+| if ($c | length) == 0 then error("candidate has no SBOM or provenance") else . end
+| ($c | to_entries[] | select(.value.packages == null) | error("candidate has no SBOM for \(.key)")),
+  ($c | to_entries[] | select(.value.images == null) | error("candidate has no provenance for \(.key)")),
+  [
+	(if ($p | length) == 0 then "published image has no SBOM or provenance" else empty end),
+	($p | to_entries[] | select(.value.packages == null) | "published image has no SBOM for \(.key)"),
+	($p | to_entries[] | select(.value.images == null) | "published image has no provenance for \(.key)"),
+	(if ($p | length) > 0 and ($c | keys) != ($p | keys) then "platforms differ: \($p | keys | join(",")) -> \($c | keys | join(","))" else empty end),
+	($c | keys[] as $k | $p[$k].packages // null | select(. != null and . != $c[$k].packages) | "\($k) packages: \(changes(.; $c[$k].packages))"),
+	($c | keys[] as $k | $p[$k].images // null | select(. != null and . != $c[$k].images) | "\($k) upstream images: \(changes(.; $c[$k].images))")
+  ]
+| join("; ")
+'
+
+inspect() {
+	docker buildx imagetools inspect "$1" --format "{{json .$2}}" >"$3" 2>"$tmp/stderr"
+}
+
+changed=
+oldifs=$IFS
+IFS='
+'
+for line in $targets; do
+	IFS='|' read -r target parents context image <<EOF
+$line
+EOF
+	reason=
+	IFS=,
+	for parent in $parents; do
+		case " $changed " in
+		*" $parent "*)
+			reason="built on changed $parent"
+			break
+			;;
+		esac
+	done
+	IFS=$oldifs
+
+	if [ -z "$reason" ]; then
+		[ -n "$image" ] || die "$target has no tag ending in :$target"
+		[ -f "$context/VERSION" ] || die "$target has no $context/VERSION"
+		published="${image}_$(cat "$context/VERSION")"
+		layout="$candidate/$target"
+		[ -f "$layout/index.json" ] || die "no OCI layout for $target at $layout"
+		digest=$(jq -er '[.manifests[].digest] | unique | if length == 1 then .[0] else error("expected one image, found \(length)") end' "$layout/index.json") ||
+			die "unexpected OCI layout index at $layout/index.json"
+		built="oci-layout://$layout@$digest"
+
+		inspect "$built" SBOM "$tmp/candidate-sbom" || die "inspecting $built failed: $(cat "$tmp/stderr")"
+		inspect "$built" Provenance "$tmp/candidate-provenance" || die "inspecting $built failed: $(cat "$tmp/stderr")"
+		if inspect "$published" SBOM "$tmp/published-sbom"; then
+			inspect "$published" Provenance "$tmp/published-provenance" || die "inspecting $published failed: $(cat "$tmp/stderr")"
+			reason=$(jq -nr \
+				--slurpfile candidate_sbom "$tmp/candidate-sbom" \
+				--slurpfile candidate_provenance "$tmp/candidate-provenance" \
+				--slurpfile published_sbom "$tmp/published-sbom" \
+				--slurpfile published_provenance "$tmp/published-provenance" \
+				"$compare" 2>"$tmp/stderr") || die "$target: $(sed 's/^jq: error ([^)]*): //' "$tmp/stderr")"
+		elif grep -q 'not found' "$tmp/stderr"; then
+			reason="$published is not published"
+		else
+			die "inspecting $published failed: $(cat "$tmp/stderr")"
+		fi
+	fi
+
+	if [ -n "$reason" ]; then
+		changed="$changed $target"
+		printf '%s\n' "$target"
+		printf '%s: changed: %s\n' "$target" "$reason" >&2
+	else
+		printf '%s: unchanged\n' "$target" >&2
+	fi
+done
+IFS=$oldifs
