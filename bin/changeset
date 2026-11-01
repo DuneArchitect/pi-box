@@ -5,173 +5,178 @@ LC_ALL=C
 export LC_ALL
 
 die() {
-  printf 'changeset: %s\n' "$*" >&2
-  exit 1
+	printf 'changeset: %s\n' "$*" >&2
+	exit 1
 }
 
 usage() {
-  printf 'usage: bin/changeset release\n       bin/changeset check <base>\n' >&2
-  exit 2
+	printf 'usage: bin/changeset release\n       bin/changeset check <base>\n' >&2
+	exit 2
 }
 
-bump_of() {
-  stem=${1##*/}
-  stem=${stem%.md}
-  printf '%s\n' "${stem##*.}"
+size_of() {
+	stem=${1##*/}
+	stem=${stem%.md}
+	printf '%s\n' "${stem##*.}"
 }
 
 rank() {
-  case $1 in
-    patch) echo 1 ;;
-    minor) echo 2 ;;
-    major) echo 3 ;;
-  esac
+	case $1 in
+	patch) echo 1 ;;
+	minor) echo 2 ;;
+	major) echo 3 ;;
+	esac
 }
 
 next_version() {
-  IFS=. read -r major minor patch < "$1/VERSION"
-  case $2 in
-    3) echo "$((major + 1)).0.0" ;;
-    2) echo "$major.$((minor + 1)).0" ;;
-    1) echo "$major.$minor.$((patch + 1))" ;;
-  esac
+	IFS=. read -r major minor patch <"$1/VERSION"
+	case $2 in
+	3) echo "$((major + 1)).0.0" ;;
+	2) echo "$major.$((minor + 1)).0" ;;
+	1) echo "$major.$minor.$((patch + 1))" ;;
+	esac
 }
 
 pending() {
-  for f in "$1"/.changeset/*.md; do
-    [ -f "$f" ] && printf '%s\n' "$f"
-  done
-  return 0
+	for f in "$1"/.changeset/*.md; do
+		[ -f "$f" ] && printf '%s\n' "$f"
+	done
+	return 0
 }
 
 images() {
-  for img in *; do
-    [ -f "$img/VERSION" ] && printf '%s\n' "$img"
-  done
-  return 0
+	for img in *; do
+		[ -f "$img/VERSION" ] && printf '%s\n' "$img"
+	done
+	return 0
 }
 
 validate() {
-  for img in $(images); do
-    awk '!/^[0-9]+\.[0-9]+\.[0-9]+$/ { bad = 1 } END { exit bad || NR != 1 }' "$img/VERSION" \
-      || die "$img/VERSION is not a semver X.Y.Z"
-    for f in $(pending "$img"); do
-      [ -n "$(rank "$(bump_of "$f")")" ] \
-        || die "$f: unknown bump suffix; name it <slug>.<major|minor|patch>.md"
-      awk 'NF { found = 1 } END { exit !found }' "$f" \
-        || die "$f: empty body"
-    done
-  done
+	for img in $(images); do
+		awk '!/^[0-9]+\.[0-9]+\.[0-9]+$/ { bad = 1 } END { exit bad || NR != 1 }' "$img/VERSION" ||
+			die "$img/VERSION is not a semver X.Y.Z"
+		for f in $(pending "$img"); do
+			[ -n "$(rank "$(size_of "$f")")" ] ||
+				die "$f: unknown Release size; name it <slug>.<major|minor|patch>.md"
+			awk 'NF { found = 1 } END { exit !found }' "$f" ||
+				die "$f: empty body"
+		done
+	done
 }
 
 release() {
-  [ "$(git symbolic-ref -q --short HEAD || true)" != main ] || die 'refusing to release on main; cut the Release on the PR branch'
-  [ -z "$(git status --porcelain)" ] || die 'working tree is dirty; commit or remove changes first'
-  IFS='
+	[ "$(git symbolic-ref -q --short HEAD || true)" != main ] || die 'refusing to release on main; cut the Release on the PR branch'
+	[ -z "$(git status --porcelain)" ] || die 'working tree is dirty; commit or remove changes first'
+	IFS='
 '
-  validate
-  today=$(date -u +%Y-%m-%d)
-  summary=
-  for img in $(images); do
-    files=$(pending "$img")
-    [ -n "$files" ] || continue
-    best=0
-    for f in $files; do
-      r=$(rank "$(bump_of "$f")")
-      if [ "$r" -gt "$best" ]; then best=$r; fi
-    done
-    new=$(next_version "$img" "$best")
-    printf '%s\n' "$new" > "$img/VERSION"
-    changelog=$img/CHANGELOG.md
-    {
-      printf '## %s — %s\n' "$new" "$today"
-      for f in $files; do
-        awk '
-          { lines[NR] = $0 }
-          NF { if (!first) first = NR; last = NR }
-          END {
-            for (i = first; i <= last; i++)
-              print (i == first ? "- " : (lines[i] == "" ? "" : "  ")) lines[i]
-          }
-        ' "$f"
-      done
-      if [ -s "$changelog" ]; then
-        printf '\n'
-        cat "$changelog"
-      fi
-    } > "$changelog.tmp"
-    mv "$changelog.tmp" "$changelog"
-    git add "$img/VERSION" "$changelog"
-    for f in $files; do
-      git rm -q "$f"
-    done
-    summary="${summary:+$summary, }$img $new"
-  done
-  if [ -z "$summary" ]; then
-    echo 'nothing to release'
-    return 0
-  fi
-  git commit -q -m "Release $summary"
+	validate
+	today=$(date -u +%Y-%m-%d)
+	summary=
+	for img in $(images); do
+		files=$(pending "$img")
+		[ -n "$files" ] || continue
+		largest=0
+		for f in $files; do
+			size=$(rank "$(size_of "$f")")
+			if [ "$size" -gt "$largest" ]; then largest=$size; fi
+		done
+		new=$(next_version "$img" "$largest")
+		printf '%s\n' "$new" >"$img/VERSION"
+		changelog=$img/CHANGELOG.md
+		previous=
+		if [ -s "$changelog" ]; then
+			previous=$(awk 1 "$changelog")
+		fi
+		{
+			printf '## %s — %s\n' "$new" "$today"
+			for f in $files; do
+				awk '
+					{ lines[NR] = $0 }
+					NF { if (!first) first = NR; last = NR }
+					END {
+						for (i = first; i <= last; i++)
+							print (i == first ? "- " : (lines[i] == "" ? "" : "  ")) lines[i]
+					}
+				' "$f"
+			done
+			if [ -n "$previous" ]; then
+				printf '\n%s\n' "$previous"
+			fi
+		} >"$changelog"
+		git add "$img/VERSION" "$changelog"
+		for f in $files; do
+			git rm -q "$f"
+		done
+		summary="${summary:+$summary, }$img $new"
+	done
+	if [ -z "$summary" ]; then
+		echo 'nothing to release'
+		return 0
+	fi
+	git commit -q -m "Release $summary"
 }
 
 material() {
-  git diff --name-only --no-renames "$1...HEAD" -- "$2" | awk -v img="$2" '
-    /\.md$/ { next }
-    index($0, img "/scout/") == 1 { next }
-    index($0, img "/examples/") == 1 { next }
-    index($0, img "/.changeset/") == 1 { next }
-    $0 == img "/VERSION" { next }
-    { print }
-  '
+	git diff --name-only --no-renames "$1...HEAD" -- "$2" | awk -v img="$2" '
+		/\.md$/ { next }
+		index($0, img "/scout/") == 1 { next }
+		index($0, img "/examples/") == 1 { next }
+		index($0, img "/.changeset/") == 1 { next }
+		$0 == img "/VERSION" { next }
+		{ print }
+	'
 }
 
 committed_images() {
-  git ls-tree -r --name-only HEAD | awk -F/ 'NF == 2 && $2 == "VERSION" { print $1 }' | sort
+	git ls-tree -r --name-only HEAD | awk -F/ 'NF == 2 && $2 == "VERSION" { print $1 }'
 }
 
 committed_pending() {
-  git ls-tree -r --name-only HEAD -- "$1/.changeset" | awk -F/ 'NF == 3 && /\.md$/'
+	git ls-tree -r --name-only HEAD -- "$1/.changeset" | awk -F/ 'NF == 3 && /\.md$/'
 }
 
 version_at() {
-  git show "$1:$2/VERSION" 2>/dev/null
+	git show "$1:$2/VERSION" 2>/dev/null
 }
 
 newer() {
-  awk -v a="$1" -v b="$2" 'BEGIN {
-    split(a, x, "."); split(b, y, ".")
-    for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0)
-    exit 1
-  }'
+	awk -v a="$1" -v b="$2" 'BEGIN {
+		split(a, x, "."); split(b, y, ".")
+		for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0)
+		exit 1
+	}'
 }
 
 check() {
-  base=$1
-  git rev-parse -q --verify "$base^{commit}" >/dev/null || die "unknown base: $base"
-  IFS='
+	base=$1
+	git rev-parse -q --verify "$base^{commit}" >/dev/null || die "unknown base: $base"
+	IFS='
 '
-  failed=0
-  for img in $(committed_images); do
-    if [ -n "$(committed_pending "$img")" ]; then
-      printf 'changeset: %s has pending changesets; run bin/changeset release before merging\n' "$img" >&2
-      failed=1
-      continue
-    fi
-    [ -n "$(material "$base" "$img")" ] || continue
-    old=$(version_at "$base" "$img") || continue
-    new=$(version_at HEAD "$img")
-    newer "$new" "$old" && continue
-    failed=1
-    printf "changeset: %s changed since %s but its VERSION %s is not above the base's %s; if its Release is not cut yet, add a changeset in %s/.changeset/ and run bin/changeset release; if it is, drop the release commit, rebase onto main, and re-run bin/changeset release\n" \
-      "$img" "$base" "$new" "$old" "$img" >&2
-  done
-  return "$failed"
+	failed=0
+	for img in $(committed_images); do
+		if [ -n "$(committed_pending "$img")" ]; then
+			printf 'changeset: %s has pending changesets; run bin/changeset release before merging\n' "$img" >&2
+			failed=1
+			continue
+		fi
+		[ -n "$(material "$base" "$img")" ] || continue
+		old=$(version_at "$base" "$img") || continue
+		new=$(version_at HEAD "$img")
+		newer "$new" "$old" && continue
+		failed=1
+		printf "changeset: %s changed since %s but its VERSION %s is not above the base's %s; if its Release is not cut yet, add a changeset in %s/.changeset/ and run bin/changeset release; if it is, drop the release commit, rebase onto main, and re-run bin/changeset release\n" \
+			"$img" "$base" "$new" "$old" "$img" >&2
+	done
+	return "$failed"
 }
 
 [ $# -ge 1 ] || usage
 cd "$(git rev-parse --show-toplevel)"
 case $1 in
-  release) release ;;
-  check) [ $# -eq 2 ] || usage; check "$2" ;;
-  *) usage ;;
+release) release ;;
+check)
+	[ $# -eq 2 ] || usage
+	check "$2"
+	;;
+*) usage ;;
 esac

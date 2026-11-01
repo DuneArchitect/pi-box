@@ -43,7 +43,7 @@ It refuses with one of these messages, and changes nothing:
 
 - `changeset: refusing to release on main; cut the Release on the PR branch`
 - `changeset: working tree is dirty; commit or remove changes first` (untracked files count)
-- `changeset: <file>: unknown bump suffix; name it <slug>.<major|minor|patch>.md`
+- `changeset: <file>: unknown Release size; name it <slug>.<major|minor|patch>.md`
 - `changeset: <file>: empty body`
 
 To batch several PRs into one Release, merge them into a feature or rc branch with their changesets still pending. PRs into feature or rc branches are not checked. Cut the Release on that branch when it merges to `main`.
