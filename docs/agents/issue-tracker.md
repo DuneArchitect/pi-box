@@ -11,6 +11,7 @@ Issues and specs for this repo live in Linear: team **Spice Runners** (`SR`), pr
 - **Sub-issue**: `save_issue` with `parentId: "<parent identifier>"`. Sub-issues don't get the `Epic` label.
 - **Blocking**: Linear's native relations. `save_issue` with `blockedBy` / `blocks` (append-only) and `removeBlockedBy` / `removeBlocks` to drop an edge. Don't use the `Blocked` label or `Blocked` status to express a dependency.
 - **Comment**: `save_comment` with `issueId`.
+- **Revise a plan**: rewrite the issue body with `save_issue` (`id` + `description`) so it stays correct by itself. Never record a plan revision as a comment.
 - **Apply / remove labels**: `save_issue` with `addLabels` / `removeLabels`. Never pass `labels`, which replaces the whole set and would strip `Epic` or triage labels.
 - **Close**: comment first, then `save_issue` with `state: "Done"`. For `wontfix`, use `state: "Canceled"`. For duplicates, use `duplicateOf`.
 
