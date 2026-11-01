@@ -66,9 +66,7 @@ agent_shell_packages="base-files=13.8+deb13u1 bash=5.2.37-1.1+b2 ca-certificates
 agent_shell_docker_packages="$agent_shell_packages containerd.io=1.7.28-1~debian.13~trixie docker-ce=5:28.5.1-1~debian.13~trixie pigz=2.8-1"
 
 sbom() {
-	build=$1
-	shift
-	jq -n --arg build "$build" '
+	jq -n --arg build "$1" --arg packages "$2" '
 		def package($arch):
 			(index("=")) as $i | .[:$i] as $name | .[$i + 1:] as $version |
 			{
@@ -107,12 +105,12 @@ sbom() {
 					primaryPackagePurpose: "FILE",
 					supplier: "NOASSERTION"
 				}]
-				+ ($ARGS.positional | map(package($arch)))
+				+ ($packages | split(" ") | map(package($arch)))
 			),
 			relationships: [{spdxElementId: "SPDXRef-DOCUMENT", relationshipType: "DESCRIBES", relatedSpdxElement: "SPDXRef-DocumentRoot-Directory-run-src-core-sbom"}]
 		};
 		{"linux/amd64": {SPDX: document("amd64")}, "linux/arm64": {SPDX: document("arm64")}}
-	' --args "$@"
+	'
 }
 
 provenance() {
@@ -200,32 +198,32 @@ detect() {
 
 baseline() {
 	published agent-shell \
-		"$(sbom nightly1 $agent_shell_packages)" \
-		"$(provenance nightly1 $debian_base_amd64 $debian_base_arm64 $dockerfile_frontend)"
+		"$(sbom nightly1 "$agent_shell_packages")" \
+		"$(provenance nightly1 "$debian_base_amd64" "$debian_base_arm64" "$dockerfile_frontend")"
 	published agent-shell-docker \
-		"$(sbom nightly1 $agent_shell_docker_packages)" \
-		"$(provenance nightly1 $debian_base_amd64 $debian_base_arm64 $dockerfile_frontend)"
+		"$(sbom nightly1 "$agent_shell_docker_packages")" \
+		"$(provenance nightly1 "$debian_base_amd64" "$debian_base_arm64" "$dockerfile_frontend")"
 }
 
 scenario no_upstream_change
 baseline
 built agent-shell \
-	"$(sbom nightly22 $agent_shell_packages)" \
-	"$(provenance nightly22 $debian_base_amd64 $debian_base_arm64 $dockerfile_frontend)"
+	"$(sbom nightly22 "$agent_shell_packages")" \
+	"$(provenance nightly22 "$debian_base_amd64" "$debian_base_arm64" "$dockerfile_frontend")"
 built agent-shell-docker \
-	"$(sbom nightly22 $agent_shell_docker_packages)" \
-	"$(provenance nightly22 $debian_base_amd64 $debian_base_arm64 $dockerfile_frontend)"
+	"$(sbom nightly22 "$agent_shell_docker_packages")" \
+	"$(provenance nightly22 "$debian_base_amd64" "$debian_base_arm64" "$dockerfile_frontend")"
 out=$(detect)
 check "two builds with no upstream change compare as unchanged" "0:" "$?:$out"
 
 scenario debian_package_update
 baseline
 built agent-shell \
-	"$(sbom nightly22 $(printf '%s\n' $agent_shell_packages | sed 's/^curl=.*/curl=8.14.1-2+deb13u1/'))" \
-	"$(provenance nightly22 $debian_base_amd64 $debian_base_arm64 $dockerfile_frontend)"
+	"$(sbom nightly22 "$(printf '%s' "$agent_shell_packages" | sed 's/curl=[^ ]*/curl=8.14.1-2+deb13u1/')")" \
+	"$(provenance nightly22 "$debian_base_amd64" "$debian_base_arm64" "$dockerfile_frontend")"
 built agent-shell-docker \
-	"$(sbom nightly22 $(printf '%s\n' $agent_shell_docker_packages | sed 's/^curl=.*/curl=8.14.1-2+deb13u1/'))" \
-	"$(provenance nightly22 $debian_base_amd64 $debian_base_arm64 $dockerfile_frontend)"
+	"$(sbom nightly22 "$(printf '%s' "$agent_shell_docker_packages" | sed 's/curl=[^ ]*/curl=8.14.1-2+deb13u1/')")" \
+	"$(provenance nightly22 "$debian_base_amd64" "$debian_base_arm64" "$dockerfile_frontend")"
 out=$(detect)
 check "a changed Debian package version compares as changed" "0:agent-shell
 agent-shell-docker" "$?:$out"
@@ -233,11 +231,11 @@ agent-shell-docker" "$?:$out"
 scenario upstream_image_update
 baseline
 built agent-shell \
-	"$(sbom nightly22 $agent_shell_packages)" \
-	"$(provenance nightly22 $debian_base_amd64 $debian_base_arm64_next $dockerfile_frontend)"
+	"$(sbom nightly22 "$agent_shell_packages")" \
+	"$(provenance nightly22 "$debian_base_amd64" "$debian_base_arm64_next" "$dockerfile_frontend")"
 built agent-shell-docker \
-	"$(sbom nightly22 $agent_shell_docker_packages)" \
-	"$(provenance nightly22 $debian_base_amd64 $debian_base_arm64_next $dockerfile_frontend)"
+	"$(sbom nightly22 "$agent_shell_docker_packages")" \
+	"$(provenance nightly22 "$debian_base_amd64" "$debian_base_arm64_next" "$dockerfile_frontend")"
 out=$(detect)
 check "a changed Upstream image digest compares as changed" "0:agent-shell
 agent-shell-docker" "$?:$out"
@@ -245,22 +243,22 @@ agent-shell-docker" "$?:$out"
 scenario frontend_update
 baseline
 built agent-shell \
-	"$(sbom nightly22 $agent_shell_packages)" \
-	"$(provenance nightly22 $debian_base_amd64 $debian_base_arm64 $dockerfile_frontend_next)"
+	"$(sbom nightly22 "$agent_shell_packages")" \
+	"$(provenance nightly22 "$debian_base_amd64" "$debian_base_arm64" "$dockerfile_frontend_next")"
 built agent-shell-docker \
-	"$(sbom nightly22 $agent_shell_docker_packages)" \
-	"$(provenance nightly22 $debian_base_amd64 $debian_base_arm64 $dockerfile_frontend_next)"
+	"$(sbom nightly22 "$agent_shell_docker_packages")" \
+	"$(provenance nightly22 "$debian_base_amd64" "$debian_base_arm64" "$dockerfile_frontend_next")"
 out=$(detect)
 check "a new Dockerfile frontend alone is not an upstream change" "0:" "$?:$out"
 
 scenario parent_changed
 baseline
 built agent-shell \
-	"$(sbom nightly22 $agent_shell_packages)" \
-	"$(provenance nightly22 $debian_base_amd64_next $debian_base_arm64_next $dockerfile_frontend)"
+	"$(sbom nightly22 "$agent_shell_packages")" \
+	"$(provenance nightly22 "$debian_base_amd64_next" "$debian_base_arm64_next" "$dockerfile_frontend")"
 built agent-shell-docker \
-	"$(sbom nightly1 $agent_shell_docker_packages)" \
-	"$(provenance nightly1 $debian_base_amd64 $debian_base_arm64 $dockerfile_frontend)"
+	"$(sbom nightly1 "$agent_shell_docker_packages")" \
+	"$(provenance nightly1 "$debian_base_amd64" "$debian_base_arm64" "$dockerfile_frontend")"
 out=$(detect)
 check "an image built on a changed image in the bake graph is changed too" "0:agent-shell
 agent-shell-docker" "$?:$out"
@@ -268,21 +266,21 @@ agent-shell-docker" "$?:$out"
 scenario descendant_changed
 baseline
 built agent-shell \
-	"$(sbom nightly22 $agent_shell_packages)" \
-	"$(provenance nightly22 $debian_base_amd64 $debian_base_arm64 $dockerfile_frontend)"
+	"$(sbom nightly22 "$agent_shell_packages")" \
+	"$(provenance nightly22 "$debian_base_amd64" "$debian_base_arm64" "$dockerfile_frontend")"
 built agent-shell-docker \
-	"$(sbom nightly22 $(printf '%s\n' $agent_shell_docker_packages | sed 's/^docker-ce=.*/docker-ce=5:28.5.2-1~debian.13~trixie/'))" \
-	"$(provenance nightly22 $debian_base_amd64 $debian_base_arm64 $dockerfile_frontend)"
+	"$(sbom nightly22 "$(printf '%s' "$agent_shell_docker_packages" | sed 's/docker-ce=[^ ]*/docker-ce=5:28.5.2-1~debian.13~trixie/')")" \
+	"$(provenance nightly22 "$debian_base_amd64" "$debian_base_arm64" "$dockerfile_frontend")"
 out=$(detect)
 check "a changed image does not mark the image it is built on as changed" "0:agent-shell-docker" "$?:$out"
 
 unchanged_build() {
 	built agent-shell \
-		"$(sbom nightly22 $agent_shell_packages)" \
-		"$(provenance nightly22 $debian_base_amd64 $debian_base_arm64 $dockerfile_frontend)"
+		"$(sbom nightly22 "$agent_shell_packages")" \
+		"$(provenance nightly22 "$debian_base_amd64" "$debian_base_arm64" "$dockerfile_frontend")"
 	built agent-shell-docker \
-		"$(sbom nightly22 $agent_shell_docker_packages)" \
-		"$(provenance nightly22 $debian_base_amd64 $debian_base_arm64 $dockerfile_frontend)"
+		"$(sbom nightly22 "$agent_shell_docker_packages")" \
+		"$(provenance nightly22 "$debian_base_amd64" "$debian_base_arm64" "$dockerfile_frontend")"
 }
 
 scenario pre_pipeline_multi_platform
@@ -302,7 +300,7 @@ check "a published single-platform image without SBOM or provenance compares as 
 
 scenario sbom_only
 baseline
-published agent-shell "$(sbom nightly1 $agent_shell_packages)" null
+published agent-shell "$(sbom nightly1 "$agent_shell_packages")" null
 unchanged_build
 out=$(detect)
 check "a published image with an SBOM but no provenance compares as changed" "0:agent-shell
@@ -310,8 +308,8 @@ agent-shell-docker" "$?:$out"
 
 scenario never_published
 published agent-shell \
-	"$(sbom nightly1 $agent_shell_packages)" \
-	"$(provenance nightly1 $debian_base_amd64 $debian_base_arm64 $dockerfile_frontend)"
+	"$(sbom nightly1 "$agent_shell_packages")" \
+	"$(provenance nightly1 "$debian_base_amd64" "$debian_base_arm64" "$dockerfile_frontend")"
 unchanged_build
 out=$(detect)
 check "an image whose version is not published yet compares as changed" "0:agent-shell-docker" "$?:$out"
@@ -335,20 +333,20 @@ check "a fresh build without SBOM and provenance exits non-zero" "1:" "$?:$out"
 scenario unsupported_provenance
 baseline
 built agent-shell \
-	"$(sbom nightly22 $agent_shell_packages)" \
-	"$(provenance nightly22 $debian_base_amd64_next $debian_base_arm64_next $dockerfile_frontend |
+	"$(sbom nightly22 "$agent_shell_packages")" \
+	"$(provenance nightly22 "$debian_base_amd64_next" "$debian_base_arm64_next" "$dockerfile_frontend" |
 		jq 'map_values(.SLSA |= {buildDefinition: {resolvedDependencies: .materials}})')"
 built agent-shell-docker \
-	"$(sbom nightly22 $agent_shell_docker_packages)" \
-	"$(provenance nightly22 $debian_base_amd64 $debian_base_arm64 $dockerfile_frontend)"
+	"$(sbom nightly22 "$agent_shell_docker_packages")" \
+	"$(provenance nightly22 "$debian_base_amd64" "$debian_base_arm64" "$dockerfile_frontend")"
 out=$(detect)
 check "provenance without SLSA v0.2 materials exits non-zero instead of ignoring the Upstream image" "1:" "$?:$out"
 
 scenario candidate_missing
 baseline
 built agent-shell \
-	"$(sbom nightly22 $agent_shell_packages)" \
-	"$(provenance nightly22 $debian_base_amd64 $debian_base_arm64 $dockerfile_frontend)"
+	"$(sbom nightly22 "$agent_shell_packages")" \
+	"$(provenance nightly22 "$debian_base_amd64" "$debian_base_arm64" "$dockerfile_frontend")"
 out=$(detect)
 check "a bake target without a fresh build exits non-zero" "1" "$?"
 

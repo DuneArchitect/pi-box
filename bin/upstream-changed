@@ -72,7 +72,12 @@ targets=$(printf '%s\n' "$graph" | jq -r '
 	| join("|")
 ') || die "unexpected bake graph"
 
-compare='
+compare() {
+	jq -nr \
+		--slurpfile candidate_sbom "$tmp/candidate-sbom" \
+		--slurpfile candidate_provenance "$tmp/candidate-provenance" \
+		--slurpfile published_sbom "$tmp/published-sbom" \
+		--slurpfile published_provenance "$tmp/published-provenance" '
 def platforms:
 	if . == null then {}
 	elif has("SPDX") or has("SLSA") then {"": .}
@@ -115,6 +120,7 @@ fingerprint($candidate_sbom[0]; $candidate_provenance[0]) as $c
   ]
 | join("; ")
 '
+}
 
 inspect() {
 	docker buildx imagetools inspect "$1" --format "{{json .$2}}" >"$3" 2>"$tmp/stderr"
@@ -154,12 +160,7 @@ EOF
 		inspect "$built" Provenance "$tmp/candidate-provenance" || die "inspecting $built failed: $(cat "$tmp/stderr")"
 		if inspect "$published" SBOM "$tmp/published-sbom"; then
 			inspect "$published" Provenance "$tmp/published-provenance" || die "inspecting $published failed: $(cat "$tmp/stderr")"
-			reason=$(jq -nr \
-				--slurpfile candidate_sbom "$tmp/candidate-sbom" \
-				--slurpfile candidate_provenance "$tmp/candidate-provenance" \
-				--slurpfile published_sbom "$tmp/published-sbom" \
-				--slurpfile published_provenance "$tmp/published-provenance" \
-				"$compare" 2>"$tmp/stderr") || die "$target: $(sed 's/^jq: error ([^)]*): //' "$tmp/stderr")"
+			reason=$(compare 2>"$tmp/stderr") || die "$target: $(sed 's/^jq: error ([^)]*): //' "$tmp/stderr")"
 		elif grep -q 'not found' "$tmp/stderr"; then
 			reason="$published is not published"
 		else
