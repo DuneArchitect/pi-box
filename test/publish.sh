@@ -236,7 +236,7 @@ check "--released asks bin/publish-base for the base" "1" "$(calls publish-base 
 
 scratch backstop_fails
 STUB_BASE=abc123
-STUB_BACKSTOP_FAIL='changeset: agent-shell changed since abc123 but its VERSION 0.3.1 was not raised; add a changeset in agent-shell/.changeset/ and run bin/changeset release'
+STUB_BACKSTOP_FAIL='changeset: agent-shell changed since abc123 but its VERSION 0.3.1 is not above the base'\''s 0.3.1; if its Release is not cut yet, add a changeset in agent-shell/.changeset/ and run bin/changeset release; if it is, drop the release commit, rebase onto main, and re-run bin/changeset release'
 STUB_SET=agent-shell
 export STUB_BASE STUB_BACKSTOP_FAIL STUB_SET
 publish --released
@@ -244,7 +244,7 @@ unset STUB_BACKSTOP_FAIL STUB_SET
 check "a failed backstop exits non-zero and builds nothing" "1::" "$status:$(calls publish-set):$(calls bake)"
 check "a failed backstop shows the backstop's message" \
 	"yes" \
-	"$(printf '%s\n' "$out" | grep -qxF 'changeset: agent-shell changed since abc123 but its VERSION 0.3.1 was not raised; add a changeset in agent-shell/.changeset/ and run bin/changeset release' && echo yes)"
+	"$(printf '%s\n' "$out" | grep -qxF 'changeset: agent-shell changed since abc123 but its VERSION 0.3.1 is not above the base'\''s 0.3.1; if its Release is not cut yet, add a changeset in agent-shell/.changeset/ and run bin/changeset release; if it is, drop the release commit, rebase onto main, and re-run bin/changeset release' && echo yes)"
 
 scratch nothing_released
 STUB_BASE=abc123

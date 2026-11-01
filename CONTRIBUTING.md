@@ -62,8 +62,7 @@ bin/changeset check main
 It prints nothing and exits 0 when it passes. Otherwise it prints one line per failing image:
 
 - `changeset: <image> has pending changesets; run bin/changeset release before merging`: cut the Release.
-- `changeset: <image> changed since main but its VERSION <version> was not raised; add a changeset in <image>/.changeset/ and run bin/changeset release`: add the missing changeset, commit it, and cut the Release.
-- `changeset: <image> VERSION <version> is not above the base's <version>; drop the release commit, rebase onto main, and re-run bin/changeset release`: see below.
+- `changeset: <image> changed since main but its VERSION <version> is not above the base's <version>; if its Release is not cut yet, add a changeset in <image>/.changeset/ and run bin/changeset release; if it is, drop the release commit, rebase onto main, and re-run bin/changeset release`: if you haven't cut the Release yet, add the missing changeset, commit it, and cut the Release. If you have, see below.
 
 ### Recover when `main` already has your version
 

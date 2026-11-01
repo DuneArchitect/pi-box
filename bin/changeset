@@ -162,13 +162,8 @@ check() {
     new=$(version_at HEAD "$img")
     newer "$new" "$old" && continue
     failed=1
-    if [ -n "$(git diff --name-only "$base...HEAD" -- "$img/VERSION")" ]; then
-      printf 'changeset: %s VERSION %s is not above the base'\''s %s; drop the release commit, rebase onto main, and re-run bin/changeset release\n' \
-        "$img" "$new" "$old" >&2
-    else
-      printf 'changeset: %s changed since %s but its VERSION %s was not raised; add a changeset in %s/.changeset/ and run bin/changeset release\n' \
-        "$img" "$base" "$new" "$img" >&2
-    fi
+    printf "changeset: %s changed since %s but its VERSION %s is not above the base's %s; if its Release is not cut yet, add a changeset in %s/.changeset/ and run bin/changeset release; if it is, drop the release commit, rebase onto main, and re-run bin/changeset release\n" \
+      "$img" "$base" "$new" "$old" "$img" >&2
   done
   return "$failed"
 }
