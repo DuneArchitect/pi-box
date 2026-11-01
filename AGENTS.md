@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues live in Linear (team `DSF`, project `Agent Tickets`), accessed through the Linear MCP server. See `docs/agents/issue-tracker.md`.
+Issues live in Linear (team `SR`, project `pi-box`), accessed through the Linear MCP server. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
