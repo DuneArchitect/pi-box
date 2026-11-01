@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-namespace=dunearchitect
-repository=pi-box
+repository=${DOCKERHUB_REPOSITORY:-dunearchitect/pi-box}
+namespace=${repository%%/*}
 api=${DOCKERHUB_API:-https://hub.docker.com}
 retention_days=14
 
@@ -10,17 +10,18 @@ usage() {
 	cat <<EOF
 usage: bin/prune-snapshots [--dry-run] [--today YYYYMMDD]
 
-Deletes Snapshot tags (<image>_X.Y.Z_YYYYMMDD) on $namespace/$repository
+Deletes Snapshot tags (<image>_X.Y.Z_YYYYMMDD) on $repository
 whose date is more than $retention_days days before today (UTC).
 
   --dry-run         print the tags that would be deleted, delete nothing
   --today YYYYMMDD  treat this date as today instead of the current UTC date
 
 Environment:
-  DOCKERHUB_USERNAME  Docker Hub account for the token (default: $namespace)
-  DOCKERHUB_TOKEN     personal access token with Read, Write, Delete scope;
-                      required unless --dry-run
-  DOCKERHUB_API       API base URL (default: https://hub.docker.com)
+  DOCKERHUB_REPOSITORY  repository to prune (default: dunearchitect/pi-box)
+  DOCKERHUB_USERNAME    Docker Hub account for the token (default: $namespace)
+  DOCKERHUB_TOKEN       personal access token with Read, Write, Delete scope;
+                        required unless --dry-run
+  DOCKERHUB_API         API base URL (default: https://hub.docker.com)
 EOF
 }
 
@@ -71,7 +72,7 @@ authenticate() {
 }
 
 list_tags() {
-	url="$api/v2/namespaces/$namespace/repositories/$repository/tags?page_size=100"
+	url="$api/v2/namespaces/$namespace/repositories/${repository#*/}/tags?page_size=100"
 	while [ -n "$url" ]; do
 		page=$(hub "$url") || die "listing tags failed: $url"
 		printf '%s\n' "$page" | jq -r '.results[].name' || die "unexpected tag list response from $url"
@@ -130,7 +131,7 @@ if $dry_run; then
 fi
 
 for tag in $expired; do
-	hub -X DELETE "$api/v2/repositories/$namespace/$repository/tags/$tag/" >/dev/null ||
-		die "deleting $namespace/$repository:$tag failed"
+	hub -X DELETE "$api/v2/repositories/$repository/tags/$tag/" >/dev/null ||
+		die "deleting $repository:$tag failed"
 	printf 'deleted %s\n' "$tag"
 done
