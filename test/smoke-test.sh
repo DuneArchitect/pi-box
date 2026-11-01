@@ -24,7 +24,7 @@ case "$1 ${2:-}" in
 "buildx bake")
 	case " $* " in
 	*" --print "*)
-		printf '%s\n' '{"target":{"agent-shell":{"platforms":["linux/amd64","linux/arm64"]},"agent-shell-docker":{"platforms":["linux/amd64","linux/arm64"]}}}'
+		printf '%s\n' '{"target":{"agent-shell":{"platforms":["linux/amd64","linux/arm64"]},"agent-shell-docker":{"platforms":["linux/amd64","linux/arm64"]},"agent-shell-extra":{"platforms":["linux/amd64"]}}}'
 		;;
 	esac
 	;;
@@ -190,7 +190,15 @@ smoke layout_and_bake_args --oci-layout "$layout" agent-shell-docker -- --no-cac
 check "bake arguments with an OCI layout are a usage error" "2:" "$status:$log"
 
 smoke unknown_target pi-sbx
-check "an unknown target exits 2 without touching docker" "2:" "$status:$log"
+check "a target missing from the bake graph exits 2 without building or running anything" \
+	"2::" \
+	"$status:$(builds):$(runs)"
+
+smoke graph_target agent-shell-extra
+check "any target in the bake graph is accepted" \
+	"0:--platform linux/amd64 pi-box-smoke:agent-shell-extra-amd64" \
+	"$status:$(runs | platform_and_image)"
+check "only agent-shell-docker gets the dockerd check" "0" "$(runs | grep -c -e '--privileged')"
 
 smoke no_target
 check "a missing target exits 2 without touching docker" "2:" "$status:$log"

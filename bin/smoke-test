@@ -12,7 +12,7 @@ Builds the bake TARGET once per platform, loads each build into docker as
 pi-box-smoke:TARGET-ARCH, and smoke tests it. Exits non-zero if any build or
 check fails; every failure shows the command that failed.
 
-  TARGET               agent-shell or agent-shell-docker
+  TARGET               a target in the default bake graph
   --platform PLATFORM  test only this platform (default: every platform the
                        target lists in docker-bake.hcl)
   --oci-layout DIR     do not build: load each platform of the image already
@@ -69,13 +69,10 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
-case $target in
-agent-shell | agent-shell-docker) ;;
-*)
+[ -n "$target" ] || {
 	usage >&2
 	exit 2
-	;;
-esac
+}
 
 if [ -n "$oci_layout" ]; then
 	[ $# -eq 0 ] || {
@@ -91,6 +88,16 @@ fi
 
 cd "$root" || exit 1
 . bin/lib/images.sh
+
+graph=$(docker buildx bake --print) || {
+	printf 'smoke-test: could not read the bake graph from docker-bake.hcl\n' >&2
+	exit 1
+}
+bake_targets "$graph" | grep -qxF "$target" || {
+	printf 'smoke-test: %s is not a target in the bake graph\n' "$target" >&2
+	usage >&2
+	exit 2
+}
 
 if [ -n "$oci_layout" ]; then
 	digest=$(layout_digest "$oci_layout") || {
@@ -136,8 +143,7 @@ expect() {
 	expected=$2
 	shift 2
 	printf '+ %s\n' "$(quote "$@")"
-	actual=$("$@")
-	if [ "$?" -eq 0 ] && [ "$actual" = "$expected" ]; then
+	if actual=$("$@") && [ "$actual" = "$expected" ]; then
 		printf 'ok   %s: %s on %s\n' "$target" "$name" "$platform"
 	else
 		fail "$name" "$@"
@@ -173,7 +179,7 @@ EOF
 )
 
 if [ -z "$platforms" ]; then
-	platforms=$(docker buildx bake --print "$target" | jq -er --arg t "$target" '.target[$t].platforms | join(" ")') || {
+	platforms=$(printf '%s\n' "$graph" | jq -er --arg t "$target" '.target[$t].platforms | join(" ")') || {
 		printf 'smoke-test: could not read the platforms of %s from docker-bake.hcl\n' "$target" >&2
 		exit 1
 	}
