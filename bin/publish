@@ -10,7 +10,8 @@ usage: bin/publish [--push] TARGET...
 Builds bake targets once into OCI layouts, smoke tests the built images,
 and with --push pushes exactly those images to Docker Hub under the tags
 docker-bake.hcl gives them. Nothing is pushed unless every smoke test
-passes.
+passes. Snapshot tags are immutable: one that already exists is skipped,
+with a note on stderr, and the other tags are still pushed.
 
   TARGET      build these targets with the cache, pulling upstream images
   --released  push to main: run the backstop bin/changeset check against
@@ -144,10 +145,21 @@ for target in $targets; do
 			die "logging in to Docker Hub failed"
 	fi
 	set --
+	pushed=
 	for tag in $tags; do
+		case $tag in
+		*_"$SNAPSHOT_DATE")
+			if DOCKER_CONFIG=$config docker buildx imagetools inspect "$tag" >/dev/null 2>"$tmp/stderr"; then
+				printf 'publish: Snapshot tag %s already exists; not overwriting it\n' "$tag" >&2
+				continue
+			fi
+			grep -q 'not found' "$tmp/stderr" || die "looking up $tag failed: $(cat "$tmp/stderr")"
+			;;
+		esac
 		set -- "$@" --tag "$tag"
+		pushed="$pushed $tag"
 	done
 	DOCKER_CONFIG=$config docker buildx imagetools create "$@" "oci-layout://$layout@$digest" ||
 		die "pushing $target failed"
-	printf 'publish: pushed %s@%s as %s\n' "$target" "$digest" "$(printf '%s' "$tags" | tr '\n' ' ')"
+	printf 'publish: pushed %s@%s as%s\n' "$target" "$digest" "$pushed"
 done

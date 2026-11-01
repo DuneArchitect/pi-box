@@ -310,6 +310,35 @@ check "a Nightly rebuild whose backstop fails shows the backstop's message" \
 	"yes" \
 	"$(printf '%s\n' "$err" | grep -qxF 'changeset: agent-shell has pending changesets; run bin/changeset release before merging' && echo yes)"
 
+scratch snapshot_exists
+today=$(date -u +%Y%m%d)
+STUB_PUBLISHED="dunearchitect/pi-box:agent-shell_0.3.1_$today"
+export STUB_PUBLISHED
+DOCKERHUB_TOKEN=s3cret
+export DOCKERHUB_TOKEN
+publish --push agent-shell agent-shell-docker
+unset DOCKERHUB_TOKEN STUB_PUBLISHED
+layouts=$(cat "$STUB_LOG.layouts")
+check "an existing Snapshot tag is never overwritten, the mutable tags are still pushed" \
+	"0:imagetools buildx imagetools create --tag dunearchitect/pi-box:agent-shell --tag dunearchitect/pi-box:agent-shell_0.3.1 oci-layout://$layouts/agent-shell@$(digest agent-shell)
+imagetools buildx imagetools create --tag dunearchitect/pi-box:agent-shell-docker --tag dunearchitect/pi-box:agent-shell-docker_1.2.0 --tag dunearchitect/pi-box:agent-shell-docker_1.2.0_$today oci-layout://$layouts/agent-shell-docker@$(digest agent-shell-docker)" \
+	"$status:$(calls imagetools)"
+check "the skipped Snapshot tag is reported on stderr" \
+	"publish: Snapshot tag dunearchitect/pi-box:agent-shell_0.3.1_$today already exists; not overwriting it" \
+	"$(printf '%s\n' "$err" | grep 'Snapshot tag')"
+check "the Snapshot tag is looked up with the logged-in config" \
+	"yes" \
+	"$(printf '%s\n' "$log" | grep '^inspect ' | grep -qv 'config=$' && echo yes)"
+
+scratch snapshot_lookup_fails
+STUB_INSPECT_FAIL=1
+export STUB_INSPECT_FAIL
+DOCKERHUB_TOKEN=s3cret
+export DOCKERHUB_TOKEN
+publish --push agent-shell
+unset DOCKERHUB_TOKEN STUB_INSPECT_FAIL
+check "a failed Snapshot tag lookup exits non-zero and pushes nothing" "1:" "$status:$(calls imagetools)"
+
 scratch nightly_unchanged
 DOCKERHUB_TOKEN=s3cret
 export DOCKERHUB_TOKEN
