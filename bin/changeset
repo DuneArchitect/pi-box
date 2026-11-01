@@ -1,0 +1,122 @@
+#!/bin/sh
+set -eu
+
+LC_ALL=C
+export LC_ALL
+
+die() {
+  printf 'changeset: %s\n' "$*" >&2
+  exit 1
+}
+
+usage() {
+  printf 'usage: bin/changeset release\n' >&2
+  exit 2
+}
+
+bump_of() {
+  stem=${1##*/}
+  stem=${stem%.md}
+  printf '%s\n' "${stem##*.}"
+}
+
+rank() {
+  case $1 in
+    patch) echo 1 ;;
+    minor) echo 2 ;;
+    major) echo 3 ;;
+  esac
+}
+
+next_version() {
+  IFS=. read -r major minor patch < "$1/VERSION"
+  case $2 in
+    3) echo "$((major + 1)).0.0" ;;
+    2) echo "$major.$((minor + 1)).0" ;;
+    1) echo "$major.$minor.$((patch + 1))" ;;
+  esac
+}
+
+pending() {
+  for f in "$1"/.changeset/*.md; do
+    [ -f "$f" ] && printf '%s\n' "$f"
+  done
+  return 0
+}
+
+images() {
+  for img in *; do
+    [ -f "$img/VERSION" ] && printf '%s\n' "$img"
+  done
+  return 0
+}
+
+validate() {
+  for img in $(images); do
+    awk '!/^[0-9]+\.[0-9]+\.[0-9]+$/ { bad = 1 } END { exit bad || NR != 1 }' "$img/VERSION" \
+      || die "$img/VERSION is not a semver X.Y.Z"
+    for f in $(pending "$img"); do
+      [ -n "$(rank "$(bump_of "$f")")" ] \
+        || die "$f: unknown bump suffix; name it <slug>.<major|minor|patch>.md"
+      awk 'NF { found = 1 } END { exit !found }' "$f" \
+        || die "$f: empty body"
+    done
+  done
+}
+
+release() {
+  [ "$(git symbolic-ref -q --short HEAD || true)" != main ] || die 'refusing to release on main; cut the Release on the PR branch'
+  [ -z "$(git status --porcelain)" ] || die 'working tree is dirty; commit or remove changes first'
+  IFS='
+'
+  validate
+  today=$(date -u +%Y-%m-%d)
+  summary=
+  for img in $(images); do
+    files=$(pending "$img")
+    [ -n "$files" ] || continue
+    best=0
+    for f in $files; do
+      r=$(rank "$(bump_of "$f")")
+      if [ "$r" -gt "$best" ]; then best=$r; fi
+    done
+    new=$(next_version "$img" "$best")
+    printf '%s\n' "$new" > "$img/VERSION"
+    changelog=$img/CHANGELOG.md
+    {
+      printf '## %s — %s\n' "$new" "$today"
+      for f in $files; do
+        awk '
+          { lines[NR] = $0 }
+          NF { if (!first) first = NR; last = NR }
+          END {
+            for (i = first; i <= last; i++)
+              print (i == first ? "- " : (lines[i] == "" ? "" : "  ")) lines[i]
+          }
+        ' "$f"
+      done
+      if [ -s "$changelog" ]; then
+        printf '\n'
+        cat "$changelog"
+      fi
+    } > "$changelog.tmp"
+    mv "$changelog.tmp" "$changelog"
+    git add "$img/VERSION" "$changelog"
+    for f in $files; do
+      git rm -q "$f"
+    done
+    summary="${summary:+$summary, }$img $new"
+  done
+  if [ -z "$summary" ]; then
+    echo 'nothing to release'
+    return 0
+  fi
+  git commit -q -m "Release $summary"
+}
+
+[ $# -ge 1 ] || usage
+cd "$(git rev-parse --show-toplevel)"
+case $1 in
+  release) release ;;
+  *) usage ;;
+esac
