@@ -75,8 +75,10 @@ git reset --hard HEAD~1
 git rebase main
 bin/changeset release
 bin/changeset check main
-git push --force-with-lease
+git push --force-with-lease origin HEAD
 ```
+
+If the rebase stops on a conflict, resolve it as usual and run `git rebase --continue` before cutting the Release.
 
 ## Merge
 
