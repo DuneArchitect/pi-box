@@ -66,7 +66,7 @@ case "\${1:-} \${2:-}" in
 		esac
 		exit 0
 	fi
-	printf 'imagetools %s| config=%s\n' "\$*" "\${DOCKER_CONFIG:-}" >>"\$STUB_LOG"
+	printf 'imagetools %s| config=%s builder=%s\n' "\$*" "\${DOCKER_CONFIG:-}" "\${BUILDX_BUILDER:-}" >>"\$STUB_LOG"
 	[ -z "\${STUB_PUSH_FAIL:-}" ] || exit 1
 	;;
 *)
@@ -132,6 +132,7 @@ scratch() {
 	git config user.name test
 	cp "$root/docker-bake.hcl" .
 	cp "$root/bin/publish" bin/
+	cp -R "$root/bin/lib" bin/
 	for stub in publish-base changeset publish-set upstream-changed smoke-test; do
 		cp "$work/stubs/$stub" bin/
 	done
@@ -201,7 +202,10 @@ imagetools buildx imagetools create --tag dunearchitect/pi-box:agent-shell-docke
 	"$(calls imagetools)"
 check "pushes use the logged-in config" \
 	"$config $config" \
-	"$(printf '%s\n' "$log" | sed -n 's/^imagetools .*config=//p' | tr '\n' ' ' | sed 's/ $//')"
+	"$(printf '%s\n' "$log" | sed -n 's/^imagetools .*config=\([^ ]*\).*/\1/p' | tr '\n' ' ' | sed 's/ $//')"
+check "pushes use the logged-in config's default builder, not the build's" \
+	"builder= builder=" \
+	"$(printf '%s\n' "$log" | grep -o '^imagetools .*builder=.*' | sed 's/.* builder=/builder=/' | tr '\n' ' ' | sed 's/ $//')"
 check "the build never sees the push token" "" "$(cat "$STUB_LOG.token" 2>/dev/null)"
 check "every smoke test runs before the first push" \
 	"smoke-test smoke-test imagetools imagetools" \

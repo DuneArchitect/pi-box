@@ -29,7 +29,8 @@ builder named pi-box, created if missing, unless BUILDX_BUILDER is set.
 
 Environment:
   BUILDX_BUILDER      buildx builder to use instead of pi-box
-  DOCKERHUB_USERNAME  Docker Hub account for the token (default: dunearchitect)
+  DOCKERHUB_USERNAME  Docker Hub account for the token (default: the namespace
+                      of the bake tags)
   DOCKERHUB_TOKEN     access token with Read & Write scope; required with --push
 EOF
 }
@@ -73,6 +74,7 @@ esac
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
+. bin/lib/images.sh
 
 if $push; then
 	[ -n "${DOCKERHUB_TOKEN:-}" ] || die "DOCKERHUB_TOKEN is not set"
@@ -133,6 +135,15 @@ else
 	docker buildx bake --pull "$@" || die "build failed"
 fi
 
+logged_in() {
+	(
+		DOCKER_CONFIG=$tmp/docker-config
+		export DOCKER_CONFIG
+		unset BUILDX_BUILDER
+		"$@"
+	)
+}
+
 failed=
 for target in $targets; do
 	bin/smoke-test --oci-layout "$OCI_LAYOUT_DIR/$target" "$target" || failed="$failed $target"
@@ -141,19 +152,17 @@ done
 
 for target in $targets; do
 	layout=$OCI_LAYOUT_DIR/$target
-	digest=$(jq -er '[.manifests[].digest] | unique | if length == 1 then .[0] else error("expected one image, found \(length)") end' "$layout/index.json") ||
-		die "unexpected OCI layout index at $layout/index.json"
+	digest=$(layout_digest "$layout") || die "unexpected OCI layout index at $layout/index.json"
 	tags=$(docker buildx bake --progress quiet --print "$target" | jq -er --arg t "$target" '.target[$t].tags[]') ||
 		die "reading the tags of $target failed"
 	if ! $push; then
 		printf 'publish: would push %s@%s as %s\n' "$target" "$digest" "$(printf '%s' "$tags" | tr '\n' ' ')"
 		continue
 	fi
-	config=$tmp/docker-config
-	if [ ! -d "$config" ]; then
-		mkdir -m 700 "$config"
+	if [ ! -d "$tmp/docker-config" ]; then
+		mkdir -m 700 "$tmp/docker-config"
 		printf '%s' "$token" |
-			DOCKER_CONFIG=$config docker login --username "${DOCKERHUB_USERNAME:-dunearchitect}" --password-stdin ||
+			logged_in docker login --username "${DOCKERHUB_USERNAME:-${tags%%/*}}" --password-stdin ||
 			die "logging in to Docker Hub failed"
 	fi
 	set --
@@ -161,17 +170,21 @@ for target in $targets; do
 	for tag in $tags; do
 		case $tag in
 		*_"$SNAPSHOT_DATE")
-			if DOCKER_CONFIG=$config docker buildx imagetools inspect "$tag" >/dev/null 2>"$tmp/stderr"; then
+			if logged_in inspect_image "$tmp/stderr" "$tag" >/dev/null; then
 				printf 'publish: Snapshot tag %s already exists; not overwriting it\n' "$tag" >&2
 				continue
+			else
+				case $? in
+				1) ;;
+				*) die "looking up $tag failed: $(cat "$tmp/stderr")" ;;
+				esac
 			fi
-			grep -q 'not found' "$tmp/stderr" || die "looking up $tag failed: $(cat "$tmp/stderr")"
 			;;
 		esac
 		set -- "$@" --tag "$tag"
 		pushed="$pushed $tag"
 	done
-	DOCKER_CONFIG=$config docker buildx imagetools create "$@" "oci-layout://$layout@$digest" ||
+	logged_in docker buildx imagetools create "$@" "oci-layout://$layout@$digest" ||
 		die "pushing $target failed"
 	printf 'publish: pushed %s@%s as%s\n' "$target" "$digest" "$pushed"
 done

@@ -82,11 +82,21 @@ if [ -n "$oci_layout" ]; then
 		usage >&2
 		exit 2
 	}
-	digest=$(jq -er '[.manifests[].digest] | unique | if length == 1 then .[0] else error("expected one image, found \(length)") end' "$oci_layout/index.json") || {
-		printf 'smoke-test: no single image in the OCI layout at %s\n' "$oci_layout" >&2
+	given=$oci_layout
+	oci_layout=$(cd "$given" 2>/dev/null && pwd) || {
+		printf 'smoke-test: no OCI layout at %s\n' "$given" >&2
 		exit 1
 	}
-	oci_layout=$(cd "$oci_layout" && pwd)
+fi
+
+cd "$root" || exit 1
+. bin/lib/images.sh
+
+if [ -n "$oci_layout" ]; then
+	digest=$(layout_digest "$oci_layout") || {
+		printf 'smoke-test: no single image in the OCI layout at %s\n' "$given" >&2
+		exit 1
+	}
 fi
 
 failures=0
@@ -161,8 +171,6 @@ docker info
 docker run --rm hello-world
 EOF
 )
-
-cd "$root" || exit 1
 
 if [ -z "$platforms" ]; then
 	platforms=$(docker buildx bake --print "$target" | jq -er --arg t "$target" '.target[$t].platforms | join(" ")') || {

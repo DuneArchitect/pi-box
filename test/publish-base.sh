@@ -2,7 +2,6 @@
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-script="$root/bin/publish-base"
 work=$(mktemp -d "${TMPDIR:-/tmp}/publish-base-test.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 failures=0
@@ -63,6 +62,8 @@ scratch() {
 	git config user.email test@example.com
 	git config user.name test
 	cp "$root/docker-bake.hcl" .
+	cp -R "$root/bin" .
+	script="$repo/bin/publish-base"
 	echo 'FROM scratch' >agent-shell/Dockerfile
 	echo 0.1.0 >agent-shell/VERSION
 	echo 'FROM dunearchitect/pi-box:agent-shell' >agent-shell-docker/Dockerfile

@@ -8,7 +8,7 @@ usage: bin/publish-base
 Prints the commit a push to main is compared against, for bin/changeset check
 and bin/publish-set: the newest commit in HEAD's history that a published
 image was built from. Each target in the default bake graph is looked up by
-its floating tag (dunearchitect/pi-box:<target>) and its
+its floating tag (the bake tag ending in :<target>) and its
 org.opencontainers.image.revision label.
 
 Images that are not published, have no revision label, or were built from a
@@ -36,23 +36,27 @@ if [ $# -ne 0 ]; then
 	exit 2
 fi
 
-cd "$(git rev-parse --show-toplevel)"
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+. bin/lib/images.sh
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/publish-base.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
 graph=$(docker buildx bake --progress quiet --print 2>"$tmp/stderr") || die "reading the bake graph failed: $(cat "$tmp/stderr")"
-images=$(printf '%s\n' "$graph" | jq -r '.target | to_entries[] | .key as $t | .value.tags | map(select(endswith(":" + $t))) | first // empty') ||
-	die "unexpected bake graph"
+targets=$(bake_targets "$graph") || die "unexpected bake graph"
 
 base=
 distance=
-for image in $images; do
-	if ! docker buildx imagetools inspect "$image" --format '{{json .Image}}' >"$tmp/image" 2>"$tmp/stderr"; then
-		grep -q 'not found' "$tmp/stderr" || die "inspecting $image failed: $(cat "$tmp/stderr")"
+for target in $targets; do
+	image=$(floating_tag "$graph" "$target") || die "$target has no tag ending in :$target"
+	inspect_image "$tmp/stderr" "$image" --format '{{json .Image}}' >"$tmp/image" || case $? in
+	1)
 		printf 'publish-base: %s is not published\n' "$image" >&2
 		continue
-	fi
+		;;
+	*) die "inspecting $image failed: $(cat "$tmp/stderr")" ;;
+	esac
 	revisions=$(jq -r 'if has("config") then [.] else [.[]] end | map(.config.Labels["org.opencontainers.image.revision"] // empty | select(. != "")) | unique[]' "$tmp/image") ||
 		die "unexpected image config for $image"
 	[ -n "$revisions" ] || printf 'publish-base: %s has no revision label\n' "$image" >&2

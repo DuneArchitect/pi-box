@@ -55,24 +55,15 @@ candidate=$(cd "$candidate" && pwd)
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
+. bin/lib/images.sh
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/upstream-changed.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
 graph=$(docker buildx bake --print 2>"$tmp/stderr") || die "reading the bake graph failed: $(cat "$tmp/stderr")"
+targets=$(bake_targets "$graph") || die "unexpected bake graph"
 
-targets=$(printf '%s\n' "$graph" | jq -r '
-	.target as $t
-	| ($t | keys) as $all
-	| def parents($n): [$t[$n].contexts // {} | .[] | select(startswith("target:")) | ltrimstr("target:") | select(IN($all[]))];
-	[] | until(length == ($all | length); . as $done | . + [$all[] | select(IN($done[]) | not) | select(parents(.) - $done == [])])
-	| .[]
-	| . as $n
-	| [$n, (parents($n) | join(",")), $t[$n].context, ($t[$n].tags | map(select(endswith(":" + $n))) | first // "")]
-	| join("|")
-') || die "unexpected bake graph"
-
-compare() {
+upstream_changes() {
 	jq -nr \
 		--slurpfile candidate_sbom "$tmp/candidate-sbom" \
 		--slurpfile candidate_provenance "$tmp/candidate-provenance" \
@@ -84,9 +75,9 @@ def platforms:
 	else . end;
 def packages:
 	[.packages[]? | select((.SPDXID // "") | startswith("SPDXRef-DocumentRoot-") | not) | "\(.name) \(.versionInfo // "")"] | unique;
-def familiar: sub("^docker\\.io/"; "") | sub("^library/"; "");
+def short_name: sub("^docker\\.io/"; "") | sub("^library/"; "");
 def frontend:
-	(.invocation.parameters.args.source // "") | sub("@.*$"; "") | sub(":[^:/]*$"; "") | familiar;
+	(.invocation.parameters.args.source // "") | sub("@.*$"; "") | sub(":[^:/]*$"; "") | short_name;
 def images:
 	if has("materials") | not then error("provenance has no SLSA v0.2 materials") else . end
 	| frontend as $f
@@ -122,58 +113,50 @@ fingerprint($candidate_sbom[0]; $candidate_provenance[0]) as $c
 '
 }
 
-inspect() {
-	docker buildx imagetools inspect "$1" --format "{{json .$2}}" >"$3" 2>"$tmp/stderr"
+attestation() {
+	inspect_image "$tmp/stderr" "$1" --format "{{json .$2}}" >"$3"
 }
 
-changed=
-oldifs=$IFS
-IFS='
-'
-for line in $targets; do
-	IFS='|' read -r target parents context image <<EOF
-$line
-EOF
-	reason=
-	IFS=,
-	for parent in $parents; do
-		case " $changed " in
-		*" $parent "*)
-			reason="built on changed $parent"
-			break
-			;;
+direct=
+for target in $targets; do
+	image=$(floating_tag "$graph" "$target") || die "$target has no tag ending in :$target"
+	context=$(bake_context "$graph" "$target") || die "$target has no build context"
+	[ -f "$context/VERSION" ] || die "$target has no $context/VERSION"
+	published="${image}_$(cat "$context/VERSION")"
+	layout="$candidate/$target"
+	[ -f "$layout/index.json" ] || die "no OCI layout for $target at $layout"
+	digest=$(layout_digest "$layout") || die "unexpected OCI layout index at $layout/index.json"
+	built="oci-layout://$layout@$digest"
+
+	attestation "$built" SBOM "$tmp/candidate-sbom" || die "inspecting $built failed: $(cat "$tmp/stderr")"
+	attestation "$built" Provenance "$tmp/candidate-provenance" || die "inspecting $built failed: $(cat "$tmp/stderr")"
+	if attestation "$published" SBOM "$tmp/published-sbom"; then
+		attestation "$published" Provenance "$tmp/published-provenance" || die "inspecting $published failed: $(cat "$tmp/stderr")"
+		reason=$(upstream_changes 2>"$tmp/stderr") || die "$target: $(sed 's/^jq: error ([^)]*): //' "$tmp/stderr")"
+	else
+		case $? in
+		1) reason="$published is not published" ;;
+		*) die "inspecting $published failed: $(cat "$tmp/stderr")" ;;
 		esac
-	done
-	IFS=$oldifs
-
-	if [ -z "$reason" ]; then
-		[ -n "$image" ] || die "$target has no tag ending in :$target"
-		[ -f "$context/VERSION" ] || die "$target has no $context/VERSION"
-		published="${image}_$(cat "$context/VERSION")"
-		layout="$candidate/$target"
-		[ -f "$layout/index.json" ] || die "no OCI layout for $target at $layout"
-		digest=$(jq -er '[.manifests[].digest] | unique | if length == 1 then .[0] else error("expected one image, found \(length)") end' "$layout/index.json") ||
-			die "unexpected OCI layout index at $layout/index.json"
-		built="oci-layout://$layout@$digest"
-
-		inspect "$built" SBOM "$tmp/candidate-sbom" || die "inspecting $built failed: $(cat "$tmp/stderr")"
-		inspect "$built" Provenance "$tmp/candidate-provenance" || die "inspecting $built failed: $(cat "$tmp/stderr")"
-		if inspect "$published" SBOM "$tmp/published-sbom"; then
-			inspect "$published" Provenance "$tmp/published-provenance" || die "inspecting $published failed: $(cat "$tmp/stderr")"
-			reason=$(compare 2>"$tmp/stderr") || die "$target: $(sed 's/^jq: error ([^)]*): //' "$tmp/stderr")"
-		elif grep -q 'not found' "$tmp/stderr"; then
-			reason="$published is not published"
-		else
-			die "inspecting $published failed: $(cat "$tmp/stderr")"
-		fi
 	fi
 
 	if [ -n "$reason" ]; then
-		changed="$changed $target"
-		printf '%s\n' "$target"
+		direct="$direct $target"
 		printf '%s: changed: %s\n' "$target" "$reason" >&2
-	else
-		printf '%s: unchanged\n' "$target" >&2
 	fi
 done
-IFS=$oldifs
+
+changed=$(with_targets_built_on "$graph" "$direct") || die "unexpected bake graph"
+for target in $targets; do
+	case " $direct " in
+	*" $target "*) ;;
+	*)
+		if printf '%s\n' "$changed" | grep -qxF "$target"; then
+			printf '%s: changed: built on a changed Base image\n' "$target" >&2
+		else
+			printf '%s: unchanged\n' "$target" >&2
+		fi
+		;;
+	esac
+done
+[ -z "$changed" ] || printf '%s\n' "$changed"
