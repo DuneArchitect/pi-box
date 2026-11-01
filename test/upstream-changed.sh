@@ -251,7 +251,7 @@ built agent-shell-docker \
 out=$(detect)
 check "a new Dockerfile frontend alone is not an upstream change" "0:" "$?:$out"
 
-scenario parent_changed
+scenario base_image_changed
 baseline
 built agent-shell \
 	"$(sbom nightly22 "$agent_shell_packages")" \
