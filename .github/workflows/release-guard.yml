@@ -1,0 +1,43 @@
+name: release-guard
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release-guard:
+    name: release-guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: bin/changeset check
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bin/changeset check "$BASE_SHA"
+
+      - name: shellcheck
+        if: ${{ !cancelled() }}
+        run: |
+          shebang='^#!.*[/ ](ba|da|k)?sh([[:space:]]|$)'
+          scripts=()
+          while IFS= read -r -d '' f; do
+            first=
+            IFS= read -r first < "$f" || true
+            if [[ $f == *.sh || $first =~ $shebang ]]; then
+              scripts+=("$f")
+            fi
+          done < <(git ls-files -z)
+          shellcheck -- "${scripts[@]}"
