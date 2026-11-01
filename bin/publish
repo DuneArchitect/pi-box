@@ -1,0 +1,149 @@
+#!/bin/sh
+set -eu
+
+usage() {
+	cat <<EOF
+usage: bin/publish [--push] TARGET...
+       bin/publish [--push] --released
+       bin/publish [--push] --nightly
+
+Builds bake targets once into OCI layouts, smoke tests the built images,
+and with --push pushes exactly those images to Docker Hub under the tags
+docker-bake.hcl gives them. Nothing is pushed unless every smoke test
+passes.
+
+  TARGET      build these targets with the cache, pulling upstream images
+  --released  push to main: run the backstop bin/changeset check against
+              bin/publish-base, then build the targets bin/publish-set
+              prints for that base; exits 0 if there are none
+  --nightly   Nightly rebuild: build every target with --pull --no-cache,
+              then keep only the targets bin/upstream-changed reports
+  --push      push after the smoke tests pass; refuses a dirty working tree
+
+Bake gets <IMAGE>_VERSION from each <image>/VERSION, SNAPSHOT_DATE as
+today (UTC), and GIT_SHA as HEAD.
+
+Environment:
+  DOCKERHUB_USERNAME  Docker Hub account for the token (default: dunearchitect)
+  DOCKERHUB_TOKEN     access token with Read & Write scope; required with --push
+EOF
+}
+
+die() {
+	printf 'publish: %s\n' "$*" >&2
+	exit 1
+}
+
+push=false
+mode=targets
+targets=
+while [ $# -gt 0 ]; do
+	case $1 in
+	--push) push=true ;;
+	--released | --nightly)
+		[ "$mode" = targets ] || {
+			usage >&2
+			exit 2
+		}
+		mode=${1#--}
+		;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	-*)
+		usage >&2
+		exit 2
+		;;
+	*) targets="$targets $1" ;;
+	esac
+	shift
+done
+case $mode:$targets in
+targets: | released:?* | nightly:?*)
+	usage >&2
+	exit 2
+	;;
+esac
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+
+if $push; then
+	[ -n "${DOCKERHUB_TOKEN:-}" ] || die "DOCKERHUB_TOKEN is not set"
+	[ -z "$(git status --porcelain)" ] || die "working tree is dirty; push only a committed HEAD"
+	token=$DOCKERHUB_TOKEN
+	unset DOCKERHUB_TOKEN
+fi
+
+if [ "$mode" = released ]; then
+	base=$(bin/publish-base) || die "finding the last published commit failed"
+	printf 'publish: comparing HEAD with %s\n' "$base"
+	bin/changeset check "$base" || die "backstop failed: main has a change that skipped bin/changeset release"
+	targets=$(bin/publish-set "$base") || die "computing the publish set failed"
+	[ -n "$targets" ] || {
+		printf 'publish: nothing released since %s\n' "$base"
+		exit 0
+	}
+fi
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/publish.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/layouts"
+
+for version in */VERSION; do
+	[ -f "$version" ] || continue
+	name=$(printf '%s' "${version%/VERSION}" | tr 'a-z-' 'A-Z_')_VERSION
+	export "$name=$(cat "$version")"
+done
+SNAPSHOT_DATE=$(date -u +%Y%m%d)
+GIT_SHA=$(git rev-parse HEAD)
+OCI_LAYOUT_DIR=$tmp/layouts
+export SNAPSHOT_DATE GIT_SHA OCI_LAYOUT_DIR
+
+if [ "$mode" = nightly ]; then
+	docker buildx bake --pull --no-cache || die "build failed"
+	targets=$(bin/upstream-changed --candidate "$OCI_LAYOUT_DIR") || die "upstream change detection failed"
+	[ -n "$targets" ] || {
+		printf 'publish: no upstream change\n'
+		exit 0
+	}
+else
+	set --
+	for target in $targets; do
+		set -- "$@" "$target"
+	done
+	docker buildx bake --pull "$@" || die "build failed"
+fi
+
+failed=
+for target in $targets; do
+	bin/smoke-test --oci-layout "$OCI_LAYOUT_DIR/$target" "$target" || failed="$failed $target"
+done
+[ -z "$failed" ] || die "smoke tests failed for:$failed; nothing was pushed"
+
+for target in $targets; do
+	layout=$OCI_LAYOUT_DIR/$target
+	digest=$(jq -er '[.manifests[].digest] | unique | if length == 1 then .[0] else error("expected one image, found \(length)") end' "$layout/index.json") ||
+		die "unexpected OCI layout index at $layout/index.json"
+	tags=$(docker buildx bake --progress quiet --print "$target" | jq -er --arg t "$target" '.target[$t].tags[]') ||
+		die "reading the tags of $target failed"
+	if ! $push; then
+		printf 'publish: would push %s@%s as %s\n' "$target" "$digest" "$(printf '%s' "$tags" | tr '\n' ' ')"
+		continue
+	fi
+	config=$tmp/docker-config
+	if [ ! -d "$config" ]; then
+		mkdir -m 700 "$config"
+		printf '%s' "$token" |
+			DOCKER_CONFIG=$config docker login --username "${DOCKERHUB_USERNAME:-dunearchitect}" --password-stdin ||
+			die "logging in to Docker Hub failed"
+	fi
+	set --
+	for tag in $tags; do
+		set -- "$@" --tag "$tag"
+	done
+	DOCKER_CONFIG=$config docker buildx imagetools create "$@" "oci-layout://$layout@$digest" ||
+		die "pushing $target failed"
+	printf 'publish: pushed %s@%s as %s\n' "$target" "$digest" "$(printf '%s' "$tags" | tr '\n' ' ')"
+done

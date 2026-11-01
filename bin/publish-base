@@ -1,0 +1,76 @@
+#!/bin/sh
+set -eu
+
+usage() {
+	cat <<EOF
+usage: bin/publish-base
+
+Prints the commit a push to main is compared against, for bin/changeset check
+and bin/publish-set: the newest commit in HEAD's history that a published
+image was built from. Each target in the default bake graph is looked up by
+its floating tag (dunearchitect/pi-box:<target>) and its
+org.opencontainers.image.revision label.
+
+Images that are not published, have no revision label, or were built from a
+commit outside HEAD's history are ignored. When no image is left, prints
+HEAD's root commit, so everything released so far counts as unpublished.
+
+Needs no credentials: the published images are read anonymously. Exits
+non-zero if the registry cannot be read.
+EOF
+}
+
+die() {
+	printf 'publish-base: %s\n' "$*" >&2
+	exit 1
+}
+
+case ${1:-} in
+-h | --help)
+	usage
+	exit 0
+	;;
+esac
+if [ $# -ne 0 ]; then
+	usage >&2
+	exit 2
+fi
+
+cd "$(git rev-parse --show-toplevel)"
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/publish-base.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+
+graph=$(docker buildx bake --progress quiet --print 2>"$tmp/stderr") || die "reading the bake graph failed: $(cat "$tmp/stderr")"
+images=$(printf '%s\n' "$graph" | jq -r '.target | to_entries[] | .key as $t | .value.tags | map(select(endswith(":" + $t))) | first // empty') ||
+	die "unexpected bake graph"
+
+base=
+distance=
+for image in $images; do
+	if ! docker buildx imagetools inspect "$image" --format '{{json .Image}}' >"$tmp/image" 2>"$tmp/stderr"; then
+		grep -q 'not found' "$tmp/stderr" || die "inspecting $image failed: $(cat "$tmp/stderr")"
+		printf 'publish-base: %s is not published\n' "$image" >&2
+		continue
+	fi
+	revisions=$(jq -r 'if has("config") then [.] else [.[]] end | map(.config.Labels["org.opencontainers.image.revision"] // empty | select(. != "")) | unique[]' "$tmp/image") ||
+		die "unexpected image config for $image"
+	[ -n "$revisions" ] || printf 'publish-base: %s has no revision label\n' "$image" >&2
+	for revision in $revisions; do
+		if ! git rev-parse -q --verify "$revision^{commit}" >/dev/null || ! git merge-base --is-ancestor "$revision" HEAD; then
+			printf "publish-base: %s was built from %s, which is not in HEAD's history\n" "$image" "$revision" >&2
+			continue
+		fi
+		count=$(git rev-list --count "$revision..HEAD")
+		if [ -z "$distance" ] || [ "$count" -lt "$distance" ]; then
+			base=$(git rev-parse "$revision^{commit}")
+			distance=$count
+		fi
+	done
+done
+
+if [ -z "$base" ]; then
+	base=$(git rev-list --max-parents=0 HEAD | tail -n 1)
+	printf "publish-base: no published image was built from HEAD's history; using the root commit\n" >&2
+fi
+printf '%s\n' "$base"

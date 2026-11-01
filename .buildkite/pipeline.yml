@@ -1,0 +1,31 @@
+notify:
+  - email: "${PI_BOX_FAILURE_EMAIL?}"
+    if: build.state == "failed"
+
+steps:
+  - label: ":docker: Publish"
+    key: publish
+    if: build.branch == "main" && build.pull_request.id == null && (build.source == "webhook" || build.source == "schedule")
+    command: |
+      if [ "$$BUILDKITE_SOURCE" = schedule ]; then
+        bin/publish --push --nightly
+      else
+        bin/publish --push --released
+      fi
+    secrets:
+      DOCKERHUB_TOKEN: DOCKERHUB_PUSH_TOKEN
+    concurrency: 1
+    concurrency_group: pi-box/docker-hub
+    timeout_in_minutes: 240
+
+  - label: ":wastebasket: Prune Snapshot tags"
+    key: prune
+    depends_on: publish
+    allow_dependency_failure: true
+    if: build.branch == "main" && build.pull_request.id == null && build.source == "schedule"
+    command: bin/prune-snapshots
+    secrets:
+      DOCKERHUB_TOKEN: DOCKERHUB_DELETE_TOKEN
+    concurrency: 1
+    concurrency_group: pi-box/docker-hub
+    timeout_in_minutes: 15

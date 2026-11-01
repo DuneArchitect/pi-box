@@ -14,6 +14,10 @@ variable "GIT_SHA" {
   default = ""
 }
 
+variable "OCI_LAYOUT_DIR" {
+  default = ""
+}
+
 function "tags" {
   params = [image, version]
   result = concat(
@@ -21,6 +25,11 @@ function "tags" {
     version == "" ? [] : ["dunearchitect/pi-box:${image}_${version}"],
     version == "" || SNAPSHOT_DATE == "" ? [] : ["dunearchitect/pi-box:${image}_${version}_${SNAPSHOT_DATE}"],
   )
+}
+
+function "layout" {
+  params = [image]
+  result = OCI_LAYOUT_DIR == "" ? [] : ["type=oci,tar=false,dest=${OCI_LAYOUT_DIR}/${image}"]
 }
 
 group "default" {
@@ -42,6 +51,7 @@ target "agent-shell" {
   inherits = ["_common"]
   context  = "agent-shell"
   tags     = tags("agent-shell", AGENT_SHELL_VERSION)
+  output   = layout("agent-shell")
   labels = {
     "org.opencontainers.image.version" = AGENT_SHELL_VERSION
   }
@@ -53,7 +63,8 @@ target "agent-shell-docker" {
   contexts = {
     "dunearchitect/pi-box:agent-shell" = "target:agent-shell"
   }
-  tags = tags("agent-shell-docker", AGENT_SHELL_DOCKER_VERSION)
+  tags   = tags("agent-shell-docker", AGENT_SHELL_DOCKER_VERSION)
+  output = layout("agent-shell-docker")
   labels = {
     "org.opencontainers.image.version" = AGENT_SHELL_DOCKER_VERSION
   }

@@ -6,6 +6,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 usage() {
 	cat <<EOF
 usage: bin/smoke-test [--platform PLATFORM] TARGET [-- BAKE_ARGS...]
+       bin/smoke-test [--platform PLATFORM] --oci-layout DIR TARGET
 
 Builds the bake TARGET once per platform, loads each build into docker as
 pi-box-smoke:TARGET-ARCH, and smoke tests it. Exits non-zero if any build or
@@ -14,6 +15,9 @@ check fails; every failure shows the command that failed.
   TARGET               agent-shell or agent-shell-docker
   --platform PLATFORM  test only this platform (default: every platform the
                        target lists in docker-bake.hcl)
+  --oci-layout DIR     do not build: load each platform of the image already
+                       built into the OCI layout DIR (as bake writes it with
+                       OCI_LAYOUT_DIR set) and test that
   BAKE_ARGS            passed to docker buildx bake, e.g. --pull --no-cache
 
 Bake variables (AGENT_SHELL_VERSION, GIT_SHA, ...) are read from the
@@ -23,6 +27,7 @@ EOF
 
 target=
 platforms=
+oci_layout=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--platform)
@@ -31,6 +36,14 @@ while [ $# -gt 0 ]; do
 			exit 2
 		}
 		platforms=$2
+		shift
+		;;
+	--oci-layout)
+		[ $# -ge 2 ] || {
+			usage >&2
+			exit 2
+		}
+		oci_layout=$2
 		shift
 		;;
 	-h | --help)
@@ -63,6 +76,18 @@ agent-shell | agent-shell-docker) ;;
 	exit 2
 	;;
 esac
+
+if [ -n "$oci_layout" ]; then
+	[ $# -eq 0 ] || {
+		usage >&2
+		exit 2
+	}
+	digest=$(jq -er '[.manifests[].digest] | unique | if length == 1 then .[0] else error("expected one image, found \(length)") end' "$oci_layout/index.json") || {
+		printf 'smoke-test: no single image in the OCI layout at %s\n' "$oci_layout" >&2
+		exit 1
+	}
+	oci_layout=$(cd "$oci_layout" && pwd)
+fi
 
 failures=0
 
@@ -148,11 +173,22 @@ fi
 
 for platform in $platforms; do
 	image=pi-box-smoke:$target-$(printf '%s' "${platform#*/}" | tr / -)
-	check "image builds" docker buildx bake \
-		--set "*.platform=$platform" \
-		--set "$target.output=type=docker" \
-		--set "$target.tags=$image" \
-		"$@" "$target" || continue
+	if [ -n "$oci_layout" ]; then
+		check "image loads from the OCI layout" docker buildx build \
+			--platform "$platform" \
+			--build-context "image=oci-layout://$oci_layout@$digest" \
+			--provenance=false --sbom=false \
+			--output type=docker \
+			--tag "$image" - <<EOF || continue
+FROM image
+EOF
+	else
+		check "image builds" docker buildx bake \
+			--set "*.platform=$platform" \
+			--set "$target.output=type=docker" \
+			--set "$target.tags=$image" \
+			"$@" "$target" || continue
+	fi
 	check "tools are installed" \
 		docker run --rm --platform "$platform" "$image" bash -xc 'git --version && rg --version && jq --version && curl --version && id agent'
 	expect "runs as agent in /home/agent/workspace" "agent /home/agent/workspace" \

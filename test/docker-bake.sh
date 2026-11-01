@@ -83,6 +83,12 @@ check "nothing is pushed by default" \
 	"" \
 	"$(printf '%s' "$ci" | jq -r '[.target[] | .output // [] | .[] | select(tostring | test("registry|push=true"))] | map(tostring) | join(" ")')"
 
+layouts=$(bake_print OCI_LAYOUT_DIR=/tmp/candidate)
+
+check "OCI_LAYOUT_DIR exports each target to its own OCI layout directory" \
+	"agent-shell:type=oci,tar=false,dest=/tmp/candidate/agent-shell agent-shell-docker:type=oci,tar=false,dest=/tmp/candidate/agent-shell-docker" \
+	"$(printf '%s' "$layouts" | jq -r '.target | to_entries | map("\(.key):\(.value.output | map(if type == "object" then to_entries | map("\(.key)=\(.value)") | sort_by(if startswith("type=") then 0 elif startswith("tar=") then 1 else 2 end) | join(",") else . end) | join(" "))") | join(" ")')"
+
 nightly=$(cd "$root" && docker buildx bake --print --no-cache --pull 2>/dev/null)
 
 check "CI can force --no-cache --pull on every target without editing the file" \

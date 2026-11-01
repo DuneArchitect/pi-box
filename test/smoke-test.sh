@@ -160,6 +160,35 @@ check "bake arguments after -- reach every build" \
 	"2" \
 	"$(builds | grep -c -e ' --pull --no-cache ')"
 
+layout="$work/candidate/agent-shell-docker"
+mkdir -p "$layout"
+printf '%s\n' '{"schemaVersion":2,"manifests":[{"mediaType":"application/vnd.oci.image.index.v1+json","digest":"sha256:1111111111111111111111111111111111111111111111111111111111111111","size":1609}]}' >"$layout/index.json"
+
+loads() {
+	printf '%s\n' "$log" | grep '^buildx build ' || true
+}
+
+smoke from_layout --oci-layout "$layout" agent-shell-docker
+check "an image from an OCI layout passes" "0" "$status"
+check "testing an OCI layout builds nothing with bake" "" "$(builds)"
+check "each platform of the OCI layout is loaded into docker under its per-platform tag" \
+	"--platform linux/amd64 pi-box-smoke:agent-shell-docker-amd64
+--platform linux/arm64 pi-box-smoke:agent-shell-docker-arm64" \
+	"$(loads | platform_and_image)"
+check "the loaded image is the one in the OCI layout, by digest" \
+	"2" \
+	"$(loads | grep -c "oci-layout://$layout@sha256:1111111111111111111111111111111111111111111111111111111111111111")"
+check "the OCI layout gets the same checks on each platform" \
+	"--platform linux/amd64 pi-box-smoke:agent-shell-docker-amd64
+--platform linux/arm64 pi-box-smoke:agent-shell-docker-arm64" \
+	"$(runs | grep -e '--privileged' | grep 'hello-world' | platform_and_image)"
+
+smoke missing_layout --oci-layout "$work/candidate/agent-shell" agent-shell
+check "a missing OCI layout exits non-zero without running anything" "1:" "$status:$(runs)"
+
+smoke layout_and_bake_args --oci-layout "$layout" agent-shell-docker -- --no-cache
+check "bake arguments with an OCI layout are a usage error" "2:" "$status:$log"
+
 smoke unknown_target pi-sbx
 check "an unknown target exits 2 without touching docker" "2:" "$status:$log"
 
