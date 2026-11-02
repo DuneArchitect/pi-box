@@ -182,9 +182,11 @@ $pending"
   if $release; then
     plan=$(docker buildx bake --print --load "$@" 2>/dev/null) \
       || die "'docker buildx bake --print' failed; run it to see why"
+    pushes=$(printf '%s\n' "$plan" | push_commands)
+    [ -n "$pushes" ] \
+      || die "found no tags to push in 'docker buildx bake --print' output; this buildx may print it in a layout bin/release can't read"
     docker buildx bake --load --pull --no-cache "$@"
-    printf '\nBuilt and loaded. To publish, run:\n'
-    printf '%s\n' "$plan" | push_commands
+    printf '\nBuilt and loaded. To publish, run:\n%s\n' "$pushes"
   else
     docker buildx bake --load "$@"
   fi
@@ -279,7 +281,7 @@ cmd_add() {
   printf '%s\n' "$changeset"
 }
 
-size_rank() {
+bump_rank() {
   base=${1%.md}
   case $base in
     *.*) size=${base##*.} ;;
@@ -327,7 +329,7 @@ cmd_cut() {
     rank=0
     for changeset in "$image"/.changeset/*.md; do
       [ -f "$changeset" ] || continue
-      changeset_rank=$(size_rank "$changeset")
+      changeset_rank=$(bump_rank "$changeset")
       [ "$changeset_rank" -le "$rank" ] || rank=$changeset_rank
       awk 'NF { found = 1 } END { exit !found }' "$changeset" || die "$changeset: body is empty"
     done

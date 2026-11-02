@@ -79,3 +79,4 @@ For a local build, `bin/release build [image…]` builds for the host platform a
 | `build --release` | `cannot read 'docker info'; is Docker running?` | Start Docker. |
 | `build --release` | `Docker is not using the containerd image store, …` | In Docker Desktop, enable *Use containerd for pulling and storing images*. On Docker Engine, set `"features": {"containerd-snapshotter": true}` in `daemon.json` and restart the daemon. |
 | `build --release` | `'docker buildx bake --print' failed; …` | `docker-bake.hcl` doesn't evaluate. Run `docker buildx bake --print` to see the error. Nothing was built. |
+| `build --release` | `found no tags to push in 'docker buildx bake --print' output; …` | Nothing was built. Your buildx prints a layout `bin/release` doesn't parse, so update `push_commands` in `bin/release` to match it. |
