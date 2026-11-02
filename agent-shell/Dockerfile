@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# Base image for a minimal `shell` docker sandbox kit:
+# Base image for a minimal `agent-shell` docker sandbox kit:
 # Includes the the non-root `agent` user and some basic tools.
 #
 # Build (multi-arch, with SBOM + provenance) and push:
@@ -20,7 +20,7 @@ FROM ${BASE_IMAGE} AS base
 ARG BASE_IMAGE
 
 LABEL org.opencontainers.image.title="agent-shell" \
-      org.opencontainers.image.description="Minimal base image for sbx agent harnesses" \
+      org.opencontainers.image.description="Minimal base image for docker sbx kits" \
       org.opencontainers.image.base.name="${BASE_IMAGE}" \
       com.docker.sandboxes.flavor="shell" \
       com.docker.sandboxes.base="${BASE_IMAGE}"
@@ -33,7 +33,7 @@ USER root
 # Debian Packages. Rebuilds only when the base image or this command changes
 # (apt requires "locked" build cache, it cannot handle concurrent builds)
 # - 'set tags=' in vimrc.tiny mitigates CVE-2026-41411 by disabling tag lookup.
-#   Remove once Debian's security tracker marks it fixed for trixie.
+#   Remove once Debian's security tracker marks this fixed for trixie.
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update \
@@ -53,6 +53,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         vim-tiny \
     && update-ca-certificates \
     && printf '%s\n' 'set tags=' >> /etc/vim/vimrc.tiny \
+    && git config --system init.defaultBranch main \
     && rm -rf /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
 
 
