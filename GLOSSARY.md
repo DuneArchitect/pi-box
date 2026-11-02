@@ -48,7 +48,7 @@ _Avoid_: Change file, release note
 
 **Release**:
 A new version of one image, cut from its pending changesets. An image's version changes only through a Release, and only when a change materially alters that image.
-_Avoid_: Deploy, bump
+_Avoid_: Deploy
 
 **Nightly rebuild**:
 A scheduled rebuild of every image from the latest Release, published only when its upstream content changed.

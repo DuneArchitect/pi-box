@@ -6,13 +6,59 @@ export LC_ALL
 
 root=$(cd "${0%/*}/.." && pwd -P)
 
+help=usage
+
 usage() {
-  cat >&2 <<'EOF'
+  cat <<'EOF'
 usage: bin/release <subcommand> [args]
 
   build [--release] [image...]  Build images (all by default) and load them
   add [image]                   Write a changeset for an image
   cut                           Cut a Release from pending changesets
+
+Run 'bin/release <subcommand> -h' for details.
+EOF
+}
+
+help_build() {
+  cat <<'EOF'
+usage: bin/release build [--release] [image...]
+
+Build images and load them into the local image store. With no image named,
+builds every image. A named image builds the images it depends on first.
+
+  --release   Release build: linux/amd64 and linux/arm64, SBOM and provenance,
+              fresh upstream content, and the version and Snapshot tags.
+              Needs a clean tree, no pending changesets, and Docker's
+              containerd image store. Prints the 'docker push' commands to
+              run; pushes nothing.
+  -h, --help  Show this help.
+EOF
+}
+
+help_add() {
+  cat <<'EOF'
+usage: bin/release add [image]
+
+Write a changeset to <image>/.changeset/<slug>.<size>.md and print its path.
+Without an image, uses the image whose directory you are in, or asks.
+Asks for the Release size (patch, minor, or major) and a one-line changelog
+description. Does not stage or commit.
+
+  -h, --help  Show this help.
+EOF
+}
+
+help_cut() {
+  cat <<'EOF'
+usage: bin/release cut
+
+Cut a Release of every image with pending changesets: set VERSION from the
+largest size, prepend CHANGELOG.md, remove the changesets, and make one commit.
+Run it on your branch as the last commit before merging into main. Refuses on
+main or with uncommitted changes.
+
+  -h, --help  Show this help.
 EOF
 }
 
@@ -23,7 +69,7 @@ die() {
 
 usage_error() {
   printf 'bin/release: %s\n' "$*" >&2
-  usage
+  "$help" >&2
   exit 2
 }
 
@@ -99,7 +145,6 @@ cmd_build() {
     remaining=$((remaining - 1))
     case $arg in
       --release) release=true ;;
-      -h | --help) usage; exit 0 ;;
       -*) usage_error "unknown option: $arg" ;;
       *)
         is_image "$arg" || usage_error "unknown image: $arg"
@@ -248,7 +293,7 @@ size_rank() {
   esac
 }
 
-next_version() {
+bump_version() {
   major=${1%%.*}
   rest=${1#*.}
   minor=${rest%%.*}
@@ -288,7 +333,7 @@ cmd_cut() {
     done
     if [ "$rank" -gt 0 ]; then
       version=$(version_of "$image")
-      plan="$plan $image=$(next_version "$version" "$rank")"
+      plan="$plan $image=$(bump_version "$version" "$rank")"
     fi
   done
 
@@ -330,9 +375,15 @@ main() {
   subcommand=$1
   shift
   case $subcommand in
-    build) cmd_build "$@" ;;
-    add) cmd_add "$@" ;;
-    cut) cmd_cut "$@" ;;
+    build | add | cut)
+      help=help_$subcommand
+      for arg; do
+        case $arg in
+          -h | --help) "$help"; exit 0 ;;
+        esac
+      done
+      "cmd_$subcommand" "$@"
+      ;;
     -h | --help | help) usage ;;
     *) usage_error "unknown subcommand: $subcommand" ;;
   esac
