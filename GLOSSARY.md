@@ -43,7 +43,7 @@ _Avoid_: Kit (when meaning the built artifact)
 ### Publishing
 
 **Changeset**:
-A pending declaration that one or more images changed, with the size of each image's next Release. Consumed when that Release is cut.
+A pending declaration that one image changed, with the size of that image's next Release. Consumed when that Release is cut.
 _Avoid_: Change file, release note
 
 **Release**:
