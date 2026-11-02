@@ -1,0 +1,341 @@
+#!/bin/sh
+set -eu
+
+LC_ALL=C
+export LC_ALL
+
+root=$(cd "${0%/*}/.." && pwd -P)
+
+usage() {
+  cat >&2 <<'EOF'
+usage: bin/release <subcommand> [args]
+
+  build [--release] [image...]  Build images (all by default) and load them
+  add [image]                   Write a changeset for an image
+  cut                           Cut a Release from pending changesets
+EOF
+}
+
+die() {
+  printf 'bin/release: %s\n' "$*" >&2
+  exit 1
+}
+
+usage_error() {
+  printf 'bin/release: %s\n' "$*" >&2
+  usage
+  exit 2
+}
+
+images() {
+  for image_dir in "$root"/*; do
+    if [ -f "$image_dir/VERSION" ]; then
+      printf '%s\n' "${image_dir##*/}"
+    fi
+  done
+}
+
+is_image() {
+  case $1 in
+    '' | .* | */*) return 1 ;;
+  esac
+  [ -f "$root/$1/VERSION" ]
+}
+
+version_of() {
+  awk '
+    NR == 1 { version = $0 }
+    END {
+      if (NR != 1 || version !~ /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/) exit 1
+      print version
+    }
+  ' "$root/$1/VERSION" || die "$1/VERSION must be a single line X.Y.Z"
+}
+
+bake_variable() {
+  printf '%s\n' "$1" | awk '{ gsub(/-/, "_"); print toupper($0) "_VERSION" }'
+}
+
+pending_changesets() {
+  for image in $(images); do
+    for changeset in "$root/$image"/.changeset/*.md; do
+      if [ -f "$changeset" ]; then
+        printf '%s\n' "$image/.changeset/${changeset##*/}"
+      fi
+    done
+  done
+}
+
+require_clean_tree() {
+  if [ -n "$(git -C "$root" status --porcelain)" ]; then
+    die "the working tree has uncommitted changes (untracked files count); commit or remove them first"
+  fi
+}
+
+push_commands() {
+  awk '
+    function flush(  i) {
+      if (name != "" && !cacheonly)
+        for (i = 1; i <= count; i++) print "docker push " tags[i]
+      name = ""; count = 0; cacheonly = 0
+    }
+    /^  "target": \{/ { in_targets = 1; next }
+    !in_targets { next }
+    /^  \}/ { flush(); in_targets = 0; next }
+    /^    "[^"]*": \{/ { flush(); name = $1; next }
+    /^      "tags": \[/ { in_tags = 1; next }
+    in_tags && /^      \]/ { in_tags = 0; next }
+    in_tags { tag = $0; gsub(/[ ",]/, "", tag); tags[++count] = tag; next }
+    /"type": "cacheonly"/ { cacheonly = 1 }
+  '
+}
+
+cmd_build() {
+  release=false
+  remaining=$#
+  while [ "$remaining" -gt 0 ]; do
+    arg=$1
+    shift
+    remaining=$((remaining - 1))
+    case $arg in
+      --release) release=true ;;
+      -h | --help) usage; exit 0 ;;
+      -*) usage_error "unknown option: $arg" ;;
+      *)
+        is_image "$arg" || usage_error "unknown image: $arg"
+        set -- "$@" "$arg"
+        ;;
+    esac
+  done
+
+  cd "$root"
+
+  if $release; then
+    require_clean_tree
+    pending=$(pending_changesets)
+    if [ -n "$pending" ]; then
+      die "pending changesets must be released before a release build; run 'bin/release cut' on a branch and merge it into main first:
+$pending"
+    fi
+    driver_status=$(docker info --format '{{json .DriverStatus}}') \
+      || die "cannot read 'docker info'; is Docker running?"
+    case $driver_status in
+      *io.containerd.snapshotter.v1*) ;;
+      *) die "Docker is not using the containerd image store, which release builds need for multi-platform images and attestations; enable 'Use containerd for pulling and storing images' in Docker Desktop settings, or set \"features\": {\"containerd-snapshotter\": true} in daemon.json" ;;
+    esac
+  fi
+
+  for image in $(images); do
+    version=$(version_of "$image")
+    export "$(bake_variable "$image")=$version"
+  done
+  GIT_SHA=$(git rev-parse HEAD)
+  SNAPSHOT_DATE=$(date -u +%Y%m%d)
+  RELEASE_MODE=$release
+  export GIT_SHA SNAPSHOT_DATE RELEASE_MODE
+
+  if $release; then
+    plan=$(docker buildx bake --print --load "$@" 2>/dev/null) \
+      || die "'docker buildx bake --print' failed; run it to see why"
+    docker buildx bake --load --pull --no-cache "$@"
+    printf '\nBuilt and loaded. To publish, run:\n'
+    printf '%s\n' "$plan" | push_commands
+  else
+    docker buildx bake --load "$@"
+  fi
+}
+
+ask() {
+  printf '%s' "$1" >&2
+  if ! IFS= read -r answer && [ -z "$answer" ]; then
+    printf '\n' >&2
+    die "no input; nothing written"
+  fi
+  answer=${answer#"${answer%%[![:space:]]*}"}
+  answer=${answer%"${answer##*[![:space:]]}"}
+}
+
+choose_image() {
+  cwd=$(pwd -P)
+  case $cwd in
+    "$root"/*)
+      image=${cwd#"$root"/}
+      case $image in
+        */*) ;;
+        *) if is_image "$image"; then return; fi ;;
+      esac
+      ;;
+  esac
+  printf 'Images:\n' >&2
+  number=0
+  for image in $(images); do
+    number=$((number + 1))
+    printf '  %d) %s\n' "$number" "$image" >&2
+  done
+  while :; do
+    ask "Image: "
+    number=0
+    for image in $(images); do
+      number=$((number + 1))
+      if [ "$answer" = "$image" ] || [ "$answer" = "$number" ]; then
+        return
+      fi
+    done
+    printf 'Enter an image name or number from the list.\n' >&2
+  done
+}
+
+slugify() {
+  printf '%s\n' "$1" | awk '{
+    slug = tolower($0)
+    gsub(/[^a-z0-9]+/, "-", slug)
+    sub(/^-+/, "", slug)
+    slug = substr(slug, 1, 40)
+    sub(/-+$/, "", slug)
+    print slug
+  }'
+}
+
+cmd_add() {
+  [ $# -le 1 ] || usage_error "add takes at most one image"
+  if [ $# -eq 1 ]; then
+    is_image "$1" || usage_error "unknown image: $1"
+    image=$1
+  else
+    choose_image
+  fi
+
+  while :; do
+    ask "Release size for $image (patch, minor, major): "
+    case $answer in
+      patch | minor | major) size=$answer; break ;;
+    esac
+    printf 'Enter patch, minor, or major.\n' >&2
+  done
+
+  while :; do
+    ask "One-line changelog description: "
+    [ -z "$answer" ] || break
+    printf 'The description cannot be empty.\n' >&2
+  done
+  description=$answer
+
+  slug=$(slugify "$description")
+  [ -n "$slug" ] || slug=changeset
+  changeset="$image/.changeset/$slug.$size.md"
+  suffix=1
+  while [ -e "$root/$changeset" ]; do
+    suffix=$((suffix + 1))
+    changeset="$image/.changeset/$slug-$suffix.$size.md"
+  done
+
+  mkdir -p "$root/$image/.changeset"
+  printf '%s\n' "$description" > "$root/$changeset"
+  printf '%s\n' "$changeset"
+}
+
+size_rank() {
+  base=${1%.md}
+  case $base in
+    *.*) size=${base##*.} ;;
+    *) size= ;;
+  esac
+  case $size in
+    patch) echo 1 ;;
+    minor) echo 2 ;;
+    major) echo 3 ;;
+    *) die "$1: name must end in .patch.md, .minor.md, or .major.md" ;;
+  esac
+}
+
+next_version() {
+  major=${1%%.*}
+  rest=${1#*.}
+  minor=${rest%%.*}
+  patch=${rest#*.}
+  case $2 in
+    3) echo "$((major + 1)).0.0" ;;
+    2) echo "$major.$((minor + 1)).0" ;;
+    1) echo "$major.$minor.$((patch + 1))" ;;
+  esac
+}
+
+changelog_entry() {
+  awk '
+    !started && !NF { next }
+    !started { print "- " $0; started = 1; next }
+    !NF { blanks++; next }
+    { while (blanks > 0) { print ""; blanks-- } print "  " $0 }
+  ' "$1"
+}
+
+cmd_cut() {
+  [ $# -eq 0 ] || usage_error "cut takes no arguments"
+  cd "$root"
+  require_clean_tree
+  if [ "$(git symbolic-ref --quiet --short HEAD || true)" = main ]; then
+    die "refusing to cut a Release on main; cut it on your branch as its last commit before merging"
+  fi
+
+  plan=
+  for image in $(images); do
+    rank=0
+    for changeset in "$image"/.changeset/*.md; do
+      [ -f "$changeset" ] || continue
+      changeset_rank=$(size_rank "$changeset")
+      [ "$changeset_rank" -le "$rank" ] || rank=$changeset_rank
+      awk 'NF { found = 1 } END { exit !found }' "$changeset" || die "$changeset: body is empty"
+    done
+    if [ "$rank" -gt 0 ]; then
+      version=$(version_of "$image")
+      plan="$plan $image=$(next_version "$version" "$rank")"
+    fi
+  done
+
+  if [ -z "$plan" ]; then
+    echo "nothing to release"
+    return 0
+  fi
+
+  released_on=$(date -u +%Y-%m-%d)
+  message=
+  for entry in $plan; do
+    image=${entry%%=*}
+    version=${entry#*=}
+    changelog="$image/CHANGELOG.md"
+    {
+      printf '## %s — %s\n' "$version" "$released_on"
+      for changeset in "$image"/.changeset/*.md; do
+        changelog_entry "$changeset"
+      done
+      if [ -f "$changelog" ]; then
+        printf '\n'
+        cat "$changelog"
+      fi
+    } > "$changelog.new"
+    mv "$changelog.new" "$changelog"
+    printf '%s\n' "$version" > "$image/VERSION"
+    git rm -q -- "$image"/.changeset/*.md
+    git add -- "$image/VERSION" "$changelog"
+    message="${message:+$message, }$image $version"
+  done
+
+  git commit -q -m "Release $message" \
+    || die "commit failed; run 'git reset --hard' to undo the cut, fix the problem, and cut again"
+  printf 'Release %s\n' "$message"
+}
+
+main() {
+  [ $# -gt 0 ] || usage_error "missing subcommand"
+  subcommand=$1
+  shift
+  case $subcommand in
+    build) cmd_build "$@" ;;
+    add) cmd_add "$@" ;;
+    cut) cmd_cut "$@" ;;
+    -h | --help | help) usage ;;
+    *) usage_error "unknown subcommand: $subcommand" ;;
+  esac
+}
+
+main "$@"
