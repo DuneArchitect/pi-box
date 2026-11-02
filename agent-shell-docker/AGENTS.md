@@ -1,1 +1,1 @@
-This directory is for a secure minimal base image for Docker Sandbox Kits.
+`agent-shell-docker` is a secure minimal Base Image for Docker Sandbox Kits that ships with Docker Engine.
