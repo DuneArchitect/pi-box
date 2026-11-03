@@ -2,52 +2,57 @@
 
 ## How to release
 
-Every image (a top-level directory with a `VERSION` file, such as `agent-shell/` and `agent-shell-docker/`) is versioned on its own. `bin/release` writes changesets, cuts Releases from them, and builds the images. There are no git tags: `VERSION`, `CHANGELOG.md`, and the Docker version tags are the record of a Release. See `docs/adr/0002-releases-cut-on-pr-branches.md` for why.
+Every image (a top-level directory with a `VERSION` file, such as `agent-shell/` and `agent-shell-docker/`) is versioned on its own. `bin/release` writes changesets, cuts Releases from them, and builds the images. `VERSION`, `CHANGELOG.md`, and the Docker version tags are the record of a Release. See `docs/adr/0002-releases-cut-on-pr-branches.md`.
 
-### When a change needs a changeset
+### Adding a changeset
 
-A change needs a changeset when it materially alters an image: it changes a file in the image's directory in a way that changes the final image (the `Dockerfile`, files it copies, build arguments). Changes only to `*.md`, `scout/`, or `examples/` don't alter the image and need no changeset.
+When a change has materially altered the images, usually by updating its `Dockerfile`, document the change with `bin/release add` and commit the resulting changeset along with the change.  Changes only to `*.md`, `scout/`, or `examples/` don't alter the image and need no changeset.
 
-Choose the size by what changes for someone building on or running the image:
+Choose what version to bump by what changes for consumers of the image:
 
 | Size | When | Examples |
 | -- | -- | -- |
-| `patch` | Nothing they rely on changes | Security fixes, refreshed CA bundle, smaller image |
-| `minor` | Something is added, and everything they relied on still works | A new tool, a new environment variable |
-| `major` | Something they may rely on is removed or behaves differently | A tool removed, the `agent` user, `PATH`, or entrypoint changed, a new Upstream image |
+| `patch` | Resulting image is largely unchanged. | Security fixes, refreshed CA bundle, minor tweaks |
+| `minor` | Something is added or updated, and resulting image behavior is identical | A new tool, a new environment variable, updating a dependency |
+| `major` | Features of the image are removed or behave differently | A tool removed, interface changes, entrypoint changed, a completely new Upstream image |
 
-A change to `agent-shell` usually also changes `agent-shell-docker`, which builds on it. Add a changeset for each image whose users notice the change.
+#### Versioning
+
+Images in this repository depend on each other. For example `pi-sbx-docker` builds on `agent-shell-docker`, which builds on `agent-shell`. An update to `agent-shell` should also bump the matching version for all its dependencies, ie. a `minor` update bumps the `minor` version of all the rest.
+
+Note that these images are rebuilt on a schedule. Therefore, individual packages can be updated between builds, while keeping the same version. To utilize a pinned version of an image, use the snapshot tag: `pi-sbx_0.2.3_2026113`, which is immutable.
 
 ### Workflow
 
 1. Make the change. Run `bin/release add` and commit the changeset it writes together with the change.
-   * `bin/release add agent-shell` names the image. Run from an image's directory, `bin/release add` picks that image. Otherwise it lists the images and asks.
-   * It asks for the size and a one-line description, which becomes the changelog line. It writes `<image>/.changeset/<slug>.<size>.md` and prints the path. It doesn't stage or commit.
-   * Changesets can also be written by hand: the body is one changelog line without a leading `-`. Any further lines are indented under its bullet.
-2. Before merging into `main`, run `bin/release cut` on the branch as its last commit. For each image with pending changesets it takes the largest size, writes `VERSION`, prepends a section to `CHANGELOG.md`, removes the changesets, and makes one commit, e.g. `Release agent-shell 0.4.0, agent-shell-docker 0.1.1`.
-3. Merge into `main` by rebase or squash, with the branch up to date with `main`. Otherwise two branches that cut the same version could both merge without a conflict.
+   * Run from an image's directory, or name the image: `bin/release add agent-shell`
+   * It asks for the bump-size and a one-line description, which becomes the changelog line written to `<image>/.changeset/<slug>.<size>.md`
+   * Changesets can also be written by hand: the body is one changelog line without a leading `-`. Indent any further lines under its bullet.
+2. Before opening a pull request into `main`, run `bin/release cut` on the branch as its last commit. For each image with pending changesets it takes the largest bump-size, writes `VERSION`, prepends to `CHANGELOG.md`, removes the changesets and commits, e.g. `Release agent-shell 0.4.1, agent-shell-docker 0.2.1`.
 
 ### Batching
 
-PRs into a feature or rc branch keep their changesets pending: don't cut them. When that branch merges to `main`, cut it as a whole, as above. Squash the PRs into the feature branch so the final merge carries a clean history.
+Changes can be batched by utilizing a feature or rc branch to keep their changesets pending. When the feature branch is ready to be merged to `main`, then cut the release as above.
 
 ### Redoing a cut
 
 If more changes land after the cut, drop the Release commit, commit the changes, and cut again:
 
 ```sh
-git reset --hard HEAD~1   # brings the changesets back
-# make and commit the changes, with changesets if needed
+# brings the changesets back
+git reset --hard HEAD~1
+# Commit new changes and add new changeset
 bin/release cut
 ```
 
-### Publishing from `main`
+## Publishing
 
+### Creating production builds
 ```sh
 bin/release build --release
 ```
 
-This rebuilds every image from fresh upstream content (`--pull --no-cache`) for `linux/amd64` and `linux/arm64` with SBOM and provenance attestations, and loads the images into the local store. It pushes nothing. Instead it prints one `docker push` line per tag. Run them to publish:
+This rebuilds every image from fresh upstream content (`--pull --no-cache`) for `linux/amd64` and `linux/arm64` with SBOM and provenance attestations, and loads the images into the local store. Publishing the images is done in a separate step.
 
 | Tag | Meaning |
 | -- | -- |
@@ -55,9 +60,9 @@ This rebuilds every image from fresh upstream content (`--pull --no-cache`) for 
 | `<image>_X.Y.Z` | That Release |
 | `<image>_X.Y.Z_YYYYMMDD` | Snapshot tag: this build of that Release, dated in UTC. Tells apart rebuilds of the same version with different upstream packages |
 
-Release builds need Docker's containerd image store, because the classic store can't hold multi-platform images or attestations.
+_Release builds need Docker's containerd image store, because the classic store can't hold multi-platform images or attestations._
 
-For a local build, `bin/release build [image…]` builds for the host platform and loads only the `<image>` tag. Naming `agent-shell-docker` builds `agent-shell` first and uses it directly, never a copy from Docker Hub.
+For a local build, `bin/release build [image…]` builds for the host platform and loads only the `<image>` tag. Naming `agent-shell-docker` builds `agent-shell` first locally and uses it directly.
 
 ### When `bin/release` refuses
 
