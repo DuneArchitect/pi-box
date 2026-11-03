@@ -176,8 +176,8 @@ $pending"
   done
   GIT_SHA=$(git rev-parse HEAD)
   SNAPSHOT_DATE=$(date -u +%Y%m%d)
-  RELEASE_MODE=$release
-  export GIT_SHA SNAPSHOT_DATE RELEASE_MODE
+  CUT_RELEASE=$release
+  export GIT_SHA SNAPSHOT_DATE CUT_RELEASE
 
   if $release; then
     plan=$(docker buildx bake --print --load "$@" 2>/dev/null) \
