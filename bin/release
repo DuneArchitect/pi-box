@@ -1,22 +1,28 @@
 #!/bin/sh
+# -e: exit immediately on errors
+# -u: fail on unset $variables
 set -eu
 
+# Helps keep behavior consistent across machines
 LC_ALL=C
 export LC_ALL
 
+# subshell navigate to repo root and print path
 root=$(cd "${0%/*}/.." && pwd -P)
 
+# Rotating variable for printing help text
 help=usage
 
+# ..:: Help Docs ::..
 usage() {
   cat <<'EOF'
-usage: bin/release <subcommand> [args]
+usage: bin/release <command> [args]
 
   build [--release] [image...]  Build images (all by default) and load them
   add [image]                   Write a changeset for an image
   cut                           Cut a Release from pending changesets
 
-Run 'bin/release <subcommand> -h' for details.
+Run 'bin/release <command> -h' for details.
 EOF
 }
 
@@ -62,6 +68,7 @@ main or with uncommitted changes.
 EOF
 }
 
+# ..:: Failure Exits ::..
 die() {
   printf 'bin/release: %s\n' "$*" >&2
   exit 1
@@ -73,6 +80,8 @@ usage_error() {
   exit 2
 }
 
+# ..:: utils ::..
+# list images
 images() {
   for image_dir in "$root"/*; do
     if [ -f "$image_dir/VERSION" ]; then
@@ -81,6 +90,8 @@ images() {
   done
 }
 
+# image arg validation:
+# not empty, not hidden, no traversal
 is_image() {
   case $1 in
     '' | .* | */*) return 1 ;;
@@ -88,6 +99,11 @@ is_image() {
   [ -f "$root/$1/VERSION" ]
 }
 
+# Get image VERSION
+# 1. saves the first line of file
+# 2. After file is read:
+#    a. Rejects empty files or with more than 1 line
+#    b. Checks for semver version format
 version_of() {
   awk '
     NR == 1 { version = $0 }
@@ -98,10 +114,12 @@ version_of() {
   ' "$root/$1/VERSION" || die "$1/VERSION must be a single line X.Y.Z"
 }
 
+# Format image name into docker bake version var
 bake_variable() {
   printf '%s\n' "$1" | awk '{ gsub(/-/, "_"); print toupper($0) "_VERSION" }'
 }
 
+# grabs changeset files for each image and prints filepaths
 pending_changesets() {
   for image in $(images); do
     for changeset in "$root/$image"/.changeset/*.md; do
@@ -112,6 +130,7 @@ pending_changesets() {
   done
 }
 
+# Fail if working tree has any changes
 require_clean_tree() {
   if [ -n "$(git -C "$root" status --porcelain)" ]; then
     die "the working tree has uncommitted changes (untracked files count); commit or remove them first"
@@ -373,21 +392,21 @@ cmd_cut() {
 }
 
 main() {
-  [ $# -gt 0 ] || usage_error "missing subcommand"
-  subcommand=$1
+  [ $# -gt 0 ] || usage_error "missing command"
+  command=$1
   shift
-  case $subcommand in
+  case $command in
     build | add | cut)
-      help=help_$subcommand
+      help=help_$command
       for arg; do
         case $arg in
           -h | --help) "$help"; exit 0 ;;
         esac
       done
-      "cmd_$subcommand" "$@"
+      "cmd_$command" "$@"
       ;;
     -h | --help | help) usage ;;
-    *) usage_error "unknown subcommand: $subcommand" ;;
+    *) usage_error "unknown command: $command" ;;
   esac
 }
 
