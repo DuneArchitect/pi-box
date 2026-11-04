@@ -24,11 +24,12 @@ Note that in the future these images are rebuilt on a schedule. Therefore, indiv
 
 ### Workflow
 
-1. Make the change. Run `bin/release add` and commit the changeset it writes together with the change.
-   * Run from an image's directory, or name the image: `bin/release add agent-shell`
-   * It asks for the bump-size and a one-line description, which becomes the changelog line written to `<image>/.changeset/<slug>.<size>.md`
+1. Make the change. Run `bin/release add` with a bump-size flag and commit the changeset it writes together with the change.
+   * Run from an image's directory, or name the image: `bin/release add agent-shell --patch --description "Refresh CA bundle"`
+   * The bump-size is one of `--patch`, `--minor`, or `--major`. The description becomes the changelog line written to `<image>/.changeset/<slug>.<size>.md`. Without `--description`, it asks for a one-line description.
    * Changesets can also be written by hand: the body is one changelog line without a leading `-`. Indent any further lines under its bullet.
 2. Before opening a pull request into `main`, run `bin/release cut` on the branch as its last commit. For each image with pending changesets it takes the largest bump-size, writes `VERSION`, prepends to `CHANGELOG.md`, removes the changesets and commits, e.g. `Release agent-shell 0.4.1, agent-shell-docker 0.2.1`.
+   * Preview first with `bin/release cut --dry-run`, which prints the `image=version` pairs it would release and changes nothing. It runs anywhere, including on `main` or with uncommitted changes.
 
 ### Batching
 

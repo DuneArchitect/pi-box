@@ -15,18 +15,24 @@ repository=dunearchitect/pi-box
 help=usage
 
 # ..:: Help Docs ::..
+# usage: usage
+# prints: top-level help
 usage() {
   cat <<'EOF'
 usage: bin/release <command> [args]
 
   build [--release]             Build all images (no cache)
-  add [image]                   Write a changeset for an image
-  cut                           Cut a Release from pending changesets
+  add [image]
+    --patch|--minor|--major
+    [--description <text>]      Write a changeset for an image
+  cut [--dry-run]               Cut a Release from pending changesets
 
 Run 'bin/release <command> -h' for details.
 EOF
 }
 
+# usage: help_build
+# prints: build help
 help_build() {
   cat <<'EOF'
 usage: bin/release build [--release | image...]
@@ -43,38 +49,51 @@ or with --release, builds every image. A named image builds images it depends on
 EOF
 }
 
+# usage: help_add
+# prints: add help
 help_add() {
   cat <<'EOF'
-usage: bin/release add [image]
+usage: bin/release add [image] (--patch | --minor | --major) [--description <text>]
 
 Write a changeset to <image>/.changeset/<slug>.<size>.md and print its path.
-Without an image, uses the image whose directory you are in, or asks.
-Asks for the Release size (patch, minor, or major) and a one-line changelog
-description. Does not stage or commit.
+Without an image arg, uses the image whose directory you are in.
+The Release size is required. Without --description, asks for a one-line
+changelog description. Does not stage or commit.
 
-  -h, --help  Show this help.
+  --patch, --minor, --major  Release size. Give exactly one.
+  --description <text>       One-line changelog description (cannot be empty).
+  -h, --help                 Show this help.
+
 EOF
 }
 
+# usage: help_cut
+# prints: cut help
 help_cut() {
   cat <<'EOF'
-usage: bin/release cut
+usage: bin/release cut [--dry-run]
 
 Cut a Release of every image with pending changesets: set VERSION from the
 largest size, prepend CHANGELOG.md, remove the changesets, and make one commit.
 Run it on your branch as the last commit before merging into main. Refuses on
-main or with uncommitted changes.
+main or with uncommitted changes, except with --dry-run.
 
+  --dry-run   Print the image=version pairs a cut would release, and change
+              nothing. Skips the main and clean-tree checks.
   -h, --help  Show this help.
 EOF
 }
 
 # ..:: Failure Exits ::..
+# usage: die <message...>
+# exits: 1, after printing message to stderr
 die() {
   printf 'bin/release ERROR: %s\n' "$*" >&2
   exit 1
 }
 
+# usage: usage_error <message...>
+# exits: 2, after printing message and $help to stderr
 usage_error() {
   printf 'bin/release ERROR: %s\n' "$*" >&2
   "$help" >&2
@@ -82,11 +101,15 @@ usage_error() {
 }
 
 # ..:: utils ::..
+# usage: warn <message...>
+# prints: message to stderr
 warn() {
   printf 'bin/release WARNING: %s\n' "$*" >&2
 }
 
 # list images
+# usage: images
+# prints: image names, one per line
 images() {
   for image_dir in "$root"/*; do
     if [ -f "$image_dir/VERSION" ]; then
@@ -97,6 +120,8 @@ images() {
 
 # image arg validation:
 # not empty, not hidden, no traversal
+# usage: is_image <name>
+# returns: 0 if name is an image, 1 otherwise
 is_image() {
   case $1 in
     '' | .* | */*) return 1 ;;
@@ -109,6 +134,8 @@ is_image() {
 # 2. After file is read:
 #    a. Rejects empty files or with more than 1 line
 #    b. Checks for semver version format
+# usage: version_of <image>
+# prints: X.Y.Z; exits if VERSION is invalid
 version_of() {
   awk '
     NR == 1 { version = $0 }
@@ -120,11 +147,15 @@ version_of() {
 }
 
 # Format image name into docker bake version var
+# usage: bake_version_variable <image>
+# prints: bake variable name, e.g. AGENT_SHELL_VERSION
 bake_version_variable() {
   printf '%s\n' "$1" | awk '{ gsub(/-/, "_"); print toupper($0) "_VERSION" }'
 }
 
 # grabs changeset files for each image and prints filepaths
+# usage: pending_changesets
+# prints: <image>/.changeset/<name>.md paths, one per line
 pending_changesets() {
   for image in $(images); do
     for changeset in "$root/$image"/.changeset/*.md; do
@@ -136,13 +167,108 @@ pending_changesets() {
 }
 
 # Fail if working tree has any changes
+# usage: require_clean_tree
+# exits: 1 if the working tree has changes
 require_clean_tree() {
   if [ -n "$(git -C "$root" status --porcelain)" ]; then
     die "Working tree has uncommitted changes, commit or remove them first"
   fi
 }
 
+# function accepts a prompt and then takes input from user
+# usage: ask <prompt>
+# sets: answer (trimmed line from stdin); exits on EOF with no input
+ask() {
+  printf '%s' "$1" >&2
+  if ! IFS= read -r answer && [ -z "$answer" ]; then
+    printf '\n' >&2
+    die "no input; aborting"
+  fi
+  # Remove leading whitespace
+  answer=${answer#"${answer%%[![:space:]]*}"}
+  # Remove trailing whitespace
+  answer=${answer%"${answer##*[![:space:]]}"}
+}
+
+# usage: choose_image
+# sets: image (from the current directory); exits with a usage error if not in an image's directory
+choose_image() {
+  cwd=$(pwd -P)
+  case $cwd in
+    "$root"/*)
+      image=${cwd#"$root"/}
+      case $image in
+        */*) ;;
+        *) if is_image "$image"; then return; fi ;;
+      esac
+      ;;
+  esac
+  usage_error "name an image or run from an image's directory; images: $(echo $(images))"
+}
+
+# generate a file-slug from a changeset description
+# usage: slugify <text>
+# prints: lowercase dash-separated slug, at most 40 chars
+slugify() {
+  printf '%s\n' "$1" | awk '{
+    slug = tolower($0)
+    gsub(/[^a-z0-9]+/, "-", slug)
+    sub(/^-+/, "", slug)
+    slug = substr(slug, 1, 40)
+    sub(/-+$/, "", slug)
+    print slug
+  }'
+}
+
+# Pull a version size from a changeset filename
+# usage: bump_size <changeset-path>
+# prints: 1, 2, or 3; exits on an unknown size
+bump_size() {
+  base=${1%.md} # strips `.md` from filepath
+  size=${base##*.} # strips everything before the last dot, leaving the bump size
+  case $size in
+    patch) echo 1 ;;
+    minor) echo 2 ;;
+    major) echo 3 ;;
+    *) die "$1: changeset name must end in .patch.md, .minor.md, or .major.md" ;;
+  esac
+}
+
+# Takes a bump size and bumps a given version, ie. major.minor.patch
+# usage: bump_version <X.Y.Z> <1|2|3>
+# prints: bumped X.Y.Z
+bump_version() {
+  major=${1%%.*}
+  rest=${1#*.}
+  minor=${rest%%.*}
+  patch=${rest#*.}
+  case $2 in
+    3) echo "$((major + 1)).0.0" ;;
+    2) echo "$major.$((minor + 1)).0" ;;
+    1) echo "$major.$minor.$((patch + 1))" ;;
+    *) die "internal error: bump_version got bump size '$2' for $1; expected 1, 2, or 3" ;;
+  esac
+}
+
+# Format changeset to be prepended to changelog
+# 1. skips leading blank lines
+# 2. First line concatenated to "- ", mark started
+# 3. Count blank lines
+# 4. Print blank lines, and then indented content
+# usage: changelog_entry <changeset-path>
+# prints: changelog lines for the changeset
+changelog_entry() {
+  awk '
+    !started && !NF { next }
+    !started { print "- " $0; started = 1; next }
+    !NF { blanks++; next }
+    { while (blanks > 0) { print ""; blanks-- } print "  " $0 }
+  ' "$1"
+}
+
 # ..:: Build CMD ::..
+# usage: cmd_build [--release | image...]
+# prints: push command after a --release build
 cmd_build() {
   # validates image names and checks for `--release`
   release=false
@@ -219,85 +345,52 @@ docker image rm $(echo $existing_tags)"
   fi
 }
 
-# function accepts a prompt and then takes input from user
-ask() {
-  printf '%s' "$1" >&2
-  if ! IFS= read -r answer && [ -z "$answer" ]; then
-    printf '\n' >&2
-    die "no input; nothing written"
-  fi
-  # Remove leading whitespace
-  answer=${answer#"${answer%%[![:space:]]*}"}
-  # Remove trailing whitespace
-  answer=${answer%"${answer##*[![:space:]]}"}
-}
-
-choose_image() {
-  cwd=$(pwd -P)
-  case $cwd in
-    "$root"/*)
-      image=${cwd#"$root"/}
-      case $image in
-        */*) ;;
-        *) if is_image "$image"; then return; fi ;;
-      esac
-      ;;
-  esac
-  printf 'Images:\n' >&2
-  number=0
-  for image in $(images); do
-    number=$((number + 1))
-    printf '  %d) %s\n' "$number" "$image" >&2
-  done
-  while :; do
-    ask "Image: "
-    number=0
-    for image in $(images); do
-      number=$((number + 1))
-      if [ "$answer" = "$image" ] || [ "$answer" = "$number" ]; then
-        return
-      fi
-    done
-    printf 'Enter an image name or number from the list.\n' >&2
-  done
-}
-
-# generate a file-slug from a changeset description
-slugify() {
-  printf '%s\n' "$1" | awk '{
-    slug = tolower($0)
-    gsub(/[^a-z0-9]+/, "-", slug)
-    sub(/^-+/, "", slug)
-    slug = substr(slug, 1, 40)
-    sub(/-+$/, "", slug)
-    print slug
-  }'
-}
-
 # ..:: Add Changeset CMD ::..
+# usage: cmd_add [image] (--patch | --minor | --major) [--description <text>]
+# prints: path of the written changeset
 cmd_add() {
+  # validates image names and reads the size and `--description` flags
+  size=
+  description=
+  remaining=$# # number of arguments function received
+  # This loop rotates through $@ args, processing each one and re-appending image names
+  while [ "$remaining" -gt 0 ]; do
+    arg=$1
+    shift # shifts all arguments left, ie. $1 is dropped; $2 becomes $1
+    remaining=$((remaining - 1))
+    case $arg in # switch statement, parsing args
+      --patch | --minor | --major)
+        [ -z "$size" ] || usage_error "give only one of --patch, --minor, or --major"
+        size=${arg#--} # strip '--'
+        ;;
+      --description)
+        # the message is the next arg, which must exist and not be empty
+        [ "$remaining" -gt 0 ] && [ -n "$1" ] || usage_error "--description requires a message"
+        description=$1
+        shift # drops the message so it isn't parsed as an arg
+        remaining=$((remaining - 1))
+        ;;
+      -*) usage_error "unknown option: $arg" ;;
+      *) # assumed to be image names
+        is_image "$arg" || usage_error "unknown image: $arg"
+        set -- "$@" "$arg" # Re-appends previous $1 back to end of $@
+        ;;
+    esac
+  done
+
   [ $# -le 1 ] || usage_error "add takes at most one image"
+  [ -n "$size" ] || usage_error "give one of --patch, --minor, or --major"
   if [ $# -eq 1 ]; then
-    is_image "$1" || usage_error "unknown image: $1"
     image=$1
   else
     choose_image
   fi
 
-  while :; do
-    ask "Release size for $image (patch, minor, major): "
-    case $answer in
-      patch | minor | major) size=$answer; break ;;
-    esac
-    printf 'Enter patch, minor, or major.\n' >&2
-  done
-
-  while :; do
+  if [ -z "$description" ]; then
     ask "One-line changelog description: "
-    [ -z "$answer" ] || break
-    printf 'The description cannot be empty.\n' >&2
-  done
-  description=$answer
+    description=$answer
+  fi
+  [ -n "$description" ] || die "description cannot be empty; aborting"
 
   slug=$(slugify "$description")
   [ -n "$slug" ] || slug=changeset
@@ -313,56 +406,24 @@ cmd_add() {
   printf '%s\n' "$changeset"
 }
 
-# Pull a version size from a changeset filename
-bump_size() {
-  base=${1%.md} # strips `.md` from filepath
-  case $base in
-    *.*) size=${base##*.} ;; # strips everything before the last dot, leaving the bump size
-    *) size= ;;
-  esac
-  case $size in
-    patch) echo 1 ;;
-    minor) echo 2 ;;
-    major) echo 3 ;;
-    *) die "$1: changeset name must end in .patch.md, .minor.md, or .major.md" ;;
-  esac
-}
-
-# Takes a bump size and bumps a given version, ie. major.minor.patch
-bump_version() {
-  major=${1%%.*}
-  rest=${1#*.}
-  minor=${rest%%.*}
-  patch=${rest#*.}
-  case $2 in
-    3) echo "$((major + 1)).0.0" ;;
-    2) echo "$major.$((minor + 1)).0" ;;
-    1) echo "$major.$minor.$((patch + 1))" ;;
-    *) die "internal error: bump_version got bump size '$2' for $1; expected 1, 2, or 3" ;;
-  esac
-}
-
-# Format changeset to be prepended to changelog
-# 1. skips leading blank lines
-# 2. First line concatenated to "- ", mark started
-# 3. Count blank lines
-# 4. Print blank lines, and then indented content
-changelog_entry() {
-  awk '
-    !started && !NF { next }
-    !started { print "- " $0; started = 1; next }
-    !NF { blanks++; next }
-    { while (blanks > 0) { print ""; blanks-- } print "  " $0 }
-  ' "$1"
-}
-
 # ..:: Cut Release CMD ::..
+# usage: cmd_cut [--dry-run]
+# prints: Release message, or image=version pairs with --dry-run
 cmd_cut() {
-  [ $# -eq 0 ] || usage_error "cut takes no arguments"
+  dry_run=false
+  for arg; do
+    case $arg in
+      --dry-run) dry_run=true ;;
+      -*) usage_error "unknown option: $arg" ;;
+      *) usage_error "cut takes no image arguments: $arg" ;;
+    esac
+  done
   cd "$root"
-  require_clean_tree
-  if [ "$(git symbolic-ref --quiet --short HEAD || true)" = main ]; then
-    die "refusing to cut a Release on main; cut it on your branch as its last commit before merging"
+  if ! $dry_run; then
+    require_clean_tree
+    if [ "$(git symbolic-ref --quiet --short HEAD || true)" = main ]; then
+      die "refusing to cut a Release on main; cut it on your branch as its last commit before merging"
+    fi
   fi
 
   plan=
@@ -388,6 +449,11 @@ cmd_cut() {
 
   if [ -z "$plan" ]; then
     echo "nothing to release"
+    return 0
+  fi
+
+  if $dry_run; then
+    printf '%s\n' $plan
     return 0
   fi
 
@@ -427,6 +493,7 @@ cmd_cut() {
 }
 
 # ..:: CMD dispatcher ::..
+# usage: main <command> [args...]
 main() {
   # Print usage when no command given
   [ $# -gt 0 ] || { usage; exit 0; }
