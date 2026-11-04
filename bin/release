@@ -9,8 +9,9 @@ export LC_ALL
 
 # subshell navigate to repo root and print path
 root=$(cd "${0%/*}/.." && pwd -P)
+repository=dunearchitect/pi-box
 
-# Rotating variable for printing help text
+# Help function for the active cmd
 help=usage
 
 # ..:: Help Docs ::..
@@ -18,7 +19,7 @@ usage() {
   cat <<'EOF'
 usage: bin/release <command> [args]
 
-  build [--release] [image...]  Build images (all by default) and load them
+  build [--release]             Build all images (no cache)
   add [image]                   Write a changeset for an image
   cut                           Cut a Release from pending changesets
 
@@ -28,16 +29,16 @@ EOF
 
 help_build() {
   cat <<'EOF'
-usage: bin/release build [--release] [image...]
+usage: bin/release build [--release | image...]
 
 Build images and load them into the local image store. With no image named,
-builds every image. A named image builds the images it depends on first.
+or with --release, builds every image. A named image builds images it depends on first.
 
   --release   Release build: linux/amd64 and linux/arm64, SBOM and provenance,
               fresh upstream content, and the version and Snapshot tags.
-              Needs a clean tree, no pending changesets, and Docker's
-              containerd image store. Prints the 'docker push' commands to
-              run; pushes nothing.
+              Needs a clean tree, no pending changesets, Docker's containerd
+              image store, and no dunearchitect/pi-box tags locally. Provides
+              push command to the user, publishes nothing.
   -h, --help  Show this help.
 EOF
 }
@@ -70,17 +71,21 @@ EOF
 
 # ..:: Failure Exits ::..
 die() {
-  printf 'bin/release: %s\n' "$*" >&2
+  printf 'bin/release ERROR: %s\n' "$*" >&2
   exit 1
 }
 
 usage_error() {
-  printf 'bin/release: %s\n' "$*" >&2
+  printf 'bin/release ERROR: %s\n' "$*" >&2
   "$help" >&2
   exit 2
 }
 
 # ..:: utils ::..
+warn() {
+  printf 'bin/release WARNING: %s\n' "$*" >&2
+}
+
 # list images
 images() {
   for image_dir in "$root"/*; do
@@ -115,7 +120,7 @@ version_of() {
 }
 
 # Format image name into docker bake version var
-bake_variable() {
+bake_version_variable() {
   printf '%s\n' "$1" | awk '{ gsub(/-/, "_"); print toupper($0) "_VERSION" }'
 }
 
@@ -133,65 +138,67 @@ pending_changesets() {
 # Fail if working tree has any changes
 require_clean_tree() {
   if [ -n "$(git -C "$root" status --porcelain)" ]; then
-    die "the working tree has uncommitted changes (untracked files count); commit or remove them first"
+    die "Working tree has uncommitted changes, commit or remove them first"
   fi
 }
 
-push_commands() {
-  awk '
-    function flush(  i) {
-      if (name != "" && !cacheonly)
-        for (i = 1; i <= count; i++) print "docker push " tags[i]
-      name = ""; count = 0; cacheonly = 0
-    }
-    /^  "target": \{/ { in_targets = 1; next }
-    !in_targets { next }
-    /^  \}/ { flush(); in_targets = 0; next }
-    /^    "[^"]*": \{/ { flush(); name = $1; next }
-    /^      "tags": \[/ { in_tags = 1; next }
-    in_tags && /^      \]/ { in_tags = 0; next }
-    in_tags { tag = $0; gsub(/[ ",]/, "", tag); tags[++count] = tag; next }
-    /"type": "cacheonly"/ { cacheonly = 1 }
-  '
-}
-
+# ..:: Build CMD ::..
 cmd_build() {
+  # validates image names and checks for `--release`
   release=false
-  remaining=$#
+  remaining=$# # number of arguments function received
+  # This loop rotates through $@ args, processing each one and re-appending image names
   while [ "$remaining" -gt 0 ]; do
     arg=$1
-    shift
+    shift # shifts all arguments left, ie. $1 is dropped; $2 becomes $1
     remaining=$((remaining - 1))
-    case $arg in
+    case $arg in # switch statement, parsing args
       --release) release=true ;;
-      -*) usage_error "unknown option: $arg" ;;
-      *)
+      -*) usage_error "unknown option: $arg" ;; # presently no other --args accepted
+      *) # assumed to be image names
         is_image "$arg" || usage_error "unknown image: $arg"
-        set -- "$@" "$arg"
+        set -- "$@" "$arg" # Re-appends previous $1 back to end of $@
         ;;
     esac
   done
 
-  cd "$root"
-
-  if $release; then
-    require_clean_tree
-    pending=$(pending_changesets)
-    if [ -n "$pending" ]; then
-      die "pending changesets must be released before a release build; run 'bin/release cut' on a branch and merge it into main first:
-$pending"
-    fi
-    driver_status=$(docker info --format '{{json .DriverStatus}}') \
-      || die "cannot read 'docker info'; is Docker running?"
-    case $driver_status in
-      *io.containerd.snapshotter.v1*) ;;
-      *) die "Docker is not using the containerd image store, which release builds need for multi-platform images and attestations; enable 'Use containerd for pulling and storing images' in Docker Desktop settings, or set \"features\": {\"containerd-snapshotter\": true} in daemon.json" ;;
-    esac
+  if $release && [ $# -gt 0 ]; then
+    usage_error "--release flag builds every image; no other arguments accepted"
   fi
 
+  # Ensure `docker buildx bake` runs from repo root where docker-bake.hcl sits
+  cd "$root"
+
+  # Run --release checks
+  if $release; then
+    require_clean_tree
+    # Validate no pending changesets
+    pending=$(pending_changesets)
+    if [ -n "$pending" ]; then
+      die "Pending changesets must cut a Release before building with --release; run 'bin/release cut' and merge to branch 'main' first:
+$pending"
+    fi
+    # Validate docker engine running
+    driver_status=$(docker info --format '{{json .DriverStatus}}') \
+      || die "Cannot read 'docker info'; is Docker running?"
+    # Require Docker's containerd docker image store
+    case $driver_status in
+      *io.containerd.snapshotter.v1*) ;;
+      *) die "Docker is not using the containerd image store, which --release builds need for multi-platform images and attestations; enable 'Use containerd for pulling and storing images' in Docker Desktop settings, or set \"features\": {\"containerd-snapshotter\": true} in daemon.json" ;;
+    esac
+    # Ensure no hanging tags
+    existing_tags=$(docker image ls --format '{{.Repository}}:{{.Tag}}' "$repository")
+    if [ -n "$existing_tags" ]; then
+      die "--release builds require zero $repository tags locally; remove these tags first:
+
+docker image rm $(echo $existing_tags)"
+    fi
+  fi
+
+  # export bake version variables
   for image in $(images); do
     version=$(version_of "$image")
-    export "$(bake_variable "$image")=$version"
+    export "$(bake_version_variable "$image")=$version"
   done
   GIT_SHA=$(git rev-parse HEAD)
   SNAPSHOT_DATE=$(date -u +%Y%m%d)
@@ -199,25 +206,29 @@ $pending"
   export GIT_SHA SNAPSHOT_DATE CUT_RELEASE
 
   if $release; then
-    plan=$(docker buildx bake --print --load "$@" 2>/dev/null) \
-      || die "'docker buildx bake --print' failed; run it to see why"
-    pushes=$(printf '%s\n' "$plan" | push_commands)
-    [ -n "$pushes" ] \
-      || die "found no tags to push in 'docker buildx bake --print' output; this buildx may print it in a layout bin/release can't read"
-    docker buildx bake --load --pull --no-cache "$@"
-    printf '\nBuilt and loaded. To publish, run:\n%s\n' "$pushes"
+    # Run full release build, re-pulling all base images
+    docker buildx bake --load --pull --no-cache
+    for image in $(images); do
+      docker image inspect "$repository:$image" >/dev/null 2>&1 \
+        || warn "$image was not built! Add it to the \"default\" group in docker-bake.hcl"
+    done
+    printf '\nBuild success. To publish, run:\ndocker push -a %s\n' "$repository"
   else
+    # Default local build with given image names, or the default group
     docker buildx bake --load "$@"
   fi
 }
 
+# function accepts a prompt and then takes input from user
 ask() {
   printf '%s' "$1" >&2
   if ! IFS= read -r answer && [ -z "$answer" ]; then
     printf '\n' >&2
     die "no input; nothing written"
   fi
+  # Remove leading whitespace
   answer=${answer#"${answer%%[![:space:]]*}"}
+  # Remove trailing whitespace
   answer=${answer%"${answer##*[![:space:]]}"}
 }
 
@@ -251,6 +262,7 @@ choose_image() {
   done
 }
 
+# generate a file-slug from a changeset description
 slugify() {
   printf '%s\n' "$1" | awk '{
     slug = tolower($0)
@@ -262,6 +274,7 @@ slugify() {
   }'
 }
 
+# ..:: Add Changeset CMD ::..
 cmd_add() {
   [ $# -le 1 ] || usage_error "add takes at most one image"
   if [ $# -eq 1 ]; then
@@ -300,20 +313,22 @@ cmd_add() {
   printf '%s\n' "$changeset"
 }
 
-bump_rank() {
-  base=${1%.md}
+# Pull a version size from a changeset filename
+bump_size() {
+  base=${1%.md} # strips `.md` from filepath
   case $base in
-    *.*) size=${base##*.} ;;
+    *.*) size=${base##*.} ;; # strips everything before the last dot, leaving the bump size
     *) size= ;;
   esac
   case $size in
     patch) echo 1 ;;
     minor) echo 2 ;;
     major) echo 3 ;;
-    *) die "$1: name must end in .patch.md, .minor.md, or .major.md" ;;
+    *) die "$1: changeset name must end in .patch.md, .minor.md, or .major.md" ;;
   esac
 }
 
+# Takes a bump size and bumps a given version, ie. major.minor.patch
 bump_version() {
   major=${1%%.*}
   rest=${1#*.}
@@ -323,9 +338,15 @@ bump_version() {
     3) echo "$((major + 1)).0.0" ;;
     2) echo "$major.$((minor + 1)).0" ;;
     1) echo "$major.$minor.$((patch + 1))" ;;
+    *) die "internal error: bump_version got bump size '$2' for $1; expected 1, 2, or 3" ;;
   esac
 }
 
+# Format changeset to be prepended to changelog
+# 1. skips leading blank lines
+# 2. First line concatenated to "- ", mark started
+# 3. Count blank lines
+# 4. Print blank lines, and then indented content
 changelog_entry() {
   awk '
     !started && !NF { next }
@@ -335,6 +356,7 @@ changelog_entry() {
   ' "$1"
 }
 
+# ..:: Cut Release CMD ::..
 cmd_cut() {
   [ $# -eq 0 ] || usage_error "cut takes no arguments"
   cd "$root"
@@ -344,16 +366,22 @@ cmd_cut() {
   fi
 
   plan=
+  # iterate over all images
   for image in $(images); do
     rank=0
+    # iterate over pending changesets
     for changeset in "$image"/.changeset/*.md; do
       [ -f "$changeset" ] || continue
-      changeset_rank=$(bump_rank "$changeset")
-      [ "$changeset_rank" -le "$rank" ] || rank=$changeset_rank
+      # find largest version bump size
+      changeset_size=$(bump_size "$changeset")
+      [ "$changeset_size" -le "$rank" ] || rank=$changeset_size
+      # ensure all pending changesets have content
       awk 'NF { found = 1 } END { exit !found }' "$changeset" || die "$changeset: body is empty"
     done
+    # only plan for images with changes
     if [ "$rank" -gt 0 ]; then
       version=$(version_of "$image")
+      # append <image>=<version> pairs to plan, ie. agent-shell=1.5.0
       plan="$plan $image=$(bump_version "$version" "$rank")"
     fi
   done
@@ -366,43 +394,54 @@ cmd_cut() {
   released_on=$(date -u +%Y-%m-%d)
   message=
   for entry in $plan; do
-    image=${entry%%=*}
-    version=${entry#*=}
+    image=${entry%%=*} # grab image from image=version
+    version=${entry#*=} # grab version from image=version
     changelog="$image/CHANGELOG.md"
     {
+      # Craft changelog entry:
+      ## 0.2.4 — 2026-11-03
       printf '## %s — %s\n' "$version" "$released_on"
+      # Formatted changeset entries (changelog_entry's awk prints to stdout here)
       for changeset in "$image"/.changeset/*.md; do
         changelog_entry "$changeset"
       done
+      # Prepend if file exists
       if [ -f "$changelog" ]; then
         printf '\n'
         cat "$changelog"
       fi
     } > "$changelog.new"
     mv "$changelog.new" "$changelog"
+    # Update <image>/VERSION
     printf '%s\n' "$version" > "$image/VERSION"
+    # Remove consumed changesets
     git rm -q -- "$image"/.changeset/*.md
     git add -- "$image/VERSION" "$changelog"
     message="${message:+$message, }$image $version"
   done
 
+  # Commit cut release
   git commit -q -m "Release $message" \
     || die "commit failed; run 'git reset --hard' to undo the cut, fix the problem, and cut again"
   printf 'Release %s\n' "$message"
 }
 
+# ..:: CMD dispatcher ::..
 main() {
-  [ $# -gt 0 ] || usage_error "missing command"
+  # Print usage when no command given
+  [ $# -gt 0 ] || { usage; exit 0; }
   command=$1
-  shift
+  shift # removes command from arg list "$@"
   case $command in
     build | add | cut)
       help=help_$command
+      # Look for --help arg, print usage and exit
       for arg; do
         case $arg in
           -h | --help) "$help"; exit 0 ;;
         esac
       done
+      # Run the given command, passing in arguments
       "cmd_$command" "$@"
       ;;
     -h | --help | help) usage ;;
@@ -410,4 +449,5 @@ main() {
   esac
 }
 
+# ..:: Program Start ::..
 main "$@"

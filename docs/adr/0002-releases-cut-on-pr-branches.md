@@ -2,9 +2,9 @@
 
 Image versions are set from changeset files by `bin/release`, and a Release is cut by the PR author, not CI.
 - While working, the PR author records each change that materially alters an image with `bin/release add`, which writes a changeset into that image's `.changeset/`.
-- Before merge, the PR author runs `bin/release cut`, which raises each changed image's `VERSION`, prepends `CHANGELOG.md`, removes the consumed changesets, and commits the result onto the branch. It refuses to run on `main`.
+- PR authors run `bin/release cut` before opening their PR, which raises each changed image's `VERSION`, prepends `CHANGELOG.md`, removes the consumed changesets, and commits the result onto the branch. It refuses to run on `main`.
 - PRs merge squashed and by rebase only. Every merge to `main` therefore arrives as a finished Release.
-- A maintainer publishes by running `bin/release build --release`, which rebuilds every image from fresh upstream content for both platforms, then pushing the printed tags by hand.
+- A maintainer publishes by running `bin/release build --release`, which rebuilds every image from fresh upstream content for both platforms, then pushing the built tags by hand.
 - Nothing appears on `main` that a human didn't merge. Any future CI gets no write credential to the repo.
 - Batching changes can be done on a feature / rc branch that is released as a whole when it merges to `main`. In this case the final PR does not need to be squashed, so long as contributions to the feature branch are squashed appropriately.
 

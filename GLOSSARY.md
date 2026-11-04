@@ -55,5 +55,5 @@ A scheduled rebuild of every image from the latest Release, published only when 
 _Avoid_: Nightly release, nightly build (when meaning a publish)
 
 **Snapshot tag**:
-An immutable, dated tag of a single published build, kept briefly for debugging and not meant for users to pin.
+An immutable, dated tag of a single published build, for users to pin immutable builds.
 _Avoid_: Nightly tag, version tag

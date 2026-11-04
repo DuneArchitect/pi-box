@@ -18,9 +18,9 @@ Choose what version to bump by what changes for consumers of the image:
 
 #### Versioning
 
-Images in this repository depend on each other. For example `pi-sbx-docker` builds on `agent-shell-docker`, which builds on `agent-shell`. An update to `agent-shell` should also bump the matching version for all its dependencies, ie. a `minor` update bumps the `minor` version of all the rest.
+Images in this repository depend on each other. For example `pi-sbx-docker` builds on `agent-shell-docker`, which builds on `agent-shell`. An update to `agent-shell` should also bump the matching version for all its descendants, ie. a `minor` update bumps the `minor` version of all the rest.
 
-Note that these images are rebuilt on a schedule. Therefore, individual packages can be updated between builds, while keeping the same version. To utilize a pinned version of an image, use the snapshot tag: `pi-sbx_0.2.3_2026113`, which is immutable.
+Note that in the future these images are rebuilt on a schedule. Therefore, individual packages can be updated between builds, while keeping the same version. To utilize a pinned version of an image, use the snapshot tag: `pi-sbx_0.2.3_20261130`, which is immutable.
 
 ### Workflow
 
@@ -63,25 +63,3 @@ This rebuilds every image from fresh upstream content (`--pull --no-cache`) for 
 _Release builds need Docker's containerd image store, because the classic store can't hold multi-platform images or attestations._
 
 For a local build, `bin/release build [image…]` builds for the host platform and loads only the `<image>` tag. Naming `agent-shell-docker` builds `agent-shell` first locally and uses it directly.
-
-### When `bin/release` refuses
-
-| Command | Message | What to do |
-| -- | -- | -- |
-| any | `missing subcommand`, `unknown subcommand: …` | Use `build`, `add`, or `cut`. |
-| `add`, `build` | `unknown image: …` | Use a top-level directory that has a `VERSION` file. |
-| `build` | `unknown option: …` | The only option is `--release`. |
-| `add` | `add takes at most one image` | Name one image per changeset. |
-| `cut` | `cut takes no arguments` | Run `bin/release cut` alone. It cuts every image with pending changesets. |
-| `add` | `no input; nothing written` | Input ended before all answers were given. Run it again in a terminal. |
-| `cut`, `build --release` | `the working tree has uncommitted changes (untracked files count); commit or remove them first` | Commit, stash, or delete the changes, including untracked files. |
-| `cut` | `refusing to cut a Release on main; …` | Cut on your branch before merging. |
-| `cut` | `…: name must end in .patch.md, .minor.md, or .major.md` | Rename the changeset with a valid size, commit, and cut again. |
-| `cut` | `…: body is empty` | Write a changelog line into the changeset, commit, and cut again. |
-| `cut`, `build` | `<image>/VERSION must be a single line X.Y.Z` | Fix `VERSION` to one line, such as `0.3.0`, and commit. |
-| `cut` | `commit failed; run 'git reset --hard' to undo the cut, …` | Run `git reset --hard`, fix the git error shown above it (often a missing `user.name` or `user.email`), and cut again. |
-| `build --release` | `pending changesets must be released before a release build; …` | A branch merged without its Release. Cut it on a branch and merge that into `main`. |
-| `build --release` | `cannot read 'docker info'; is Docker running?` | Start Docker. |
-| `build --release` | `Docker is not using the containerd image store, …` | In Docker Desktop, enable *Use containerd for pulling and storing images*. On Docker Engine, set `"features": {"containerd-snapshotter": true}` in `daemon.json` and restart the daemon. |
-| `build --release` | `'docker buildx bake --print' failed; …` | `docker-bake.hcl` doesn't evaluate. Run `docker buildx bake --print` to see the error. Nothing was built. |
-| `build --release` | `found no tags to push in 'docker buildx bake --print' output; …` | Nothing was built. Your buildx prints a layout `bin/release` doesn't parse, so update `push_commands` in `bin/release` to match it. |
