@@ -43,17 +43,17 @@ _Avoid_: Kit (when meaning the built artifact)
 ### Publishing
 
 **Changeset**:
-A pending declaration that one or more images changed, with the size of each image's next Release. Consumed when that Release is cut.
+A pending declaration that one image changed, with the size of that image's next Release. Consumed when that Release is cut.
 _Avoid_: Change file, release note
 
 **Release**:
 A new version of one image, cut from its pending changesets. An image's version changes only through a Release, and only when a change materially alters that image.
-_Avoid_: Deploy, bump
+_Avoid_: Deploy
 
 **Nightly rebuild**:
 A scheduled rebuild of every image from the latest Release, published only when its upstream content changed.
 _Avoid_: Nightly release, nightly build (when meaning a publish)
 
 **Snapshot tag**:
-An immutable, dated tag of a single published build, kept briefly for debugging and not meant for users to pin.
+An immutable, dated tag of a single published build, for users to pin immutable builds.
 _Avoid_: Nightly tag, version tag
