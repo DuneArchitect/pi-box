@@ -64,7 +64,7 @@ function "tags" {
     "dunearchitect/pi-box:${image}",
     "dunearchitect/pi-box:${image}_${version}",
     "dunearchitect/pi-box:${image}_${version}_${SNAPSHOT_DATE}",
-  ] : ["dunearchitect/pi-box:${image}"]
+  ] : ["${image}"]
 }
 
 # ..:: build utils ::..
