@@ -1,1 +1,40 @@
-sandbox-kit-spec
+# Environment / secrets
+.env
+.env.*
+!.env.example
+.envrc
+.direnv/
+
+# Docker Buildx / Bake
+docker-bake.override.hcl
+docker-bake.override.json
+*.local.hcl
+bake-metadata.json
+metadata.json
+
+# Build outputs (image tarballs, OCI layouts, SBOM/provenance)
+*.tar
+*.tar.gz
+*.oci
+oci-layout/
+sbom/
+provenance/
+
+# Release script scratch
+dist/
+tmp/
+*.log
+
+# Claude Code local state
+.claude/*.local.*
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db

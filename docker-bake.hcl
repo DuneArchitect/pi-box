@@ -1,0 +1,108 @@
+# ..:: variables ::..
+# --release flag
+variable "CUT_RELEASE" {
+  type    = bool
+  default = false
+}
+
+variable "SEMVER_REGEX" {
+  default = "^((0|[1-9]\\d*)[.](0|[1-9]\\d*)[.](0|[1-9]\\d*))?$"
+}
+
+variable "GIT_SHA" {
+  default = ""
+}
+
+# VERSION from each image
+variable "AGENT_SHELL_VERSION" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || AGENT_SHELL_VERSION != ""
+    error_message = "AGENT_SHELL_VERSION is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex(SEMVER_REGEX, AGENT_SHELL_VERSION))
+    error_message = "Version must be in format <major>.<minor>.<patch>: 0.0.0"
+  }
+}
+
+variable "AGENT_SHELL_DOCKER_VERSION" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || AGENT_SHELL_DOCKER_VERSION != ""
+    error_message = "AGENT_SHELL_DOCKER_VERSION is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex(SEMVER_REGEX, AGENT_SHELL_DOCKER_VERSION))
+    error_message = "Version must be in format <major>.<minor>.<patch>: 0.0.0"
+  }
+}
+
+variable "SNAPSHOT_DATE" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || SNAPSHOT_DATE != ""
+    error_message = "SNAPSHOT_DATE is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex("^(\\d{4}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01]))?$", SNAPSHOT_DATE))
+    error_message = "Snapshot date must be in format YYYYMMDD"
+  }
+}
+
+# ..:: functions ::..
+# Append version and snapshot to tags only when using CUT_RELEASE
+function "tags" {
+  params = [image, version]
+  result = CUT_RELEASE ? [
+    "dunearchitect/pi-box:${image}",
+    "dunearchitect/pi-box:${image}_${version}",
+    "dunearchitect/pi-box:${image}_${version}_${SNAPSHOT_DATE}",
+  ] : ["${image}"]
+}
+
+# ..:: build utils ::..
+# Default build when no image names are passed
+group "default" {
+  targets = ["agent-shell", "agent-shell-docker"]
+}
+
+# Multi-platform build and attestation only when using CUT_RELEASE
+target "_common" {
+  platforms = CUT_RELEASE ? ["linux/amd64", "linux/arm64"] : []
+  attest    = CUT_RELEASE ? ["type=sbom", "type=provenance,mode=max"] : []
+  labels = {
+    "org.opencontainers.image.revision" = GIT_SHA
+  }
+}
+
+# ..:: build targets ::..
+target "agent-shell" {
+  inherits = ["_common"]
+  context  = "agent-shell"
+  tags     = tags("agent-shell", AGENT_SHELL_VERSION)
+  labels = {
+    "org.opencontainers.image.version" = AGENT_SHELL_VERSION
+  }
+}
+
+target "agent-shell-docker" {
+  inherits = ["_common"]
+  context  = "agent-shell-docker"
+  # Replaces the remote agent-shell dependency with the one just built
+  contexts = {
+    "dunearchitect/pi-box:agent-shell" = "target:agent-shell"
+  }
+  tags = tags("agent-shell-docker", AGENT_SHELL_DOCKER_VERSION)
+  labels = {
+    "org.opencontainers.image.version" = AGENT_SHELL_DOCKER_VERSION
+  }
+}
+
+# Future Workload Kit targets go here: pi-sbx, pi-sbx-docker.
