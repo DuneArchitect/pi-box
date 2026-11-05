@@ -468,7 +468,10 @@ cmd_cut() {
       ## 0.2.4 — 2026-11-03
       printf '## %s — %s\n' "$version" "$released_on"
       # Formatted changeset entries (changelog_entry's awk prints to stdout here)
+      first_line=true # no blankline for first entry
       for changeset in "$image"/.changeset/*.md; do
+        $first_line || printf '\n'
+        first_line=false
         changelog_entry "$changeset"
       done
       # Prepend if file exists
