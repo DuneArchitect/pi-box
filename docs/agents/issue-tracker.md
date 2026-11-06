@@ -11,19 +11,9 @@ Issues and specs for this repo live in Linear: team **Spice Runners** (`SR`), pr
 - **Sub-issue**: `save_issue` with `parentId: "<parent identifier>"`. Sub-issues don't get the `Epic` label.
 - **Blocking**: Linear's native relations. `save_issue` with `blockedBy` / `blocks` (append-only) and `removeBlockedBy` / `removeBlocks` to drop an edge. Don't use the `Blocked` label or `Blocked` status to express a dependency.
 - **Comment**: `save_comment` with `issueId`.
-- **Apply / remove labels**: `save_issue` with `addLabels` / `removeLabels`. Never pass `labels`, which replaces the whole set and would strip `Epic` or triage labels.
+- **Apply / remove labels**: `save_issue` with `addLabels` / `removeLabels`. Never pass `labels`, which replaces the whole set and would strip `Epic` or other labels.
 - **Close**: comment first, then `save_issue` with `state: "Done"`. For `wontfix`, use `state: "Canceled"`. For duplicates, use `duplicateOf`.
 
-Triage roles are **labels**, not workflow statuses. See `triage-labels.md`.
-
-## Pull requests as a triage surface
-
-**PRs as a request surface: no.** _(PRs live on GitHub at `DuneArchitect/pi-box`, not in Linear. `/triage` reads this flag.)_
-
-## When a skill says "publish to the issue tracker"
+## When publishing to issue tracker
 
 Create a Linear issue in `SR` / `pi-box`. A spec becomes a parent issue labelled `Epic`, and its tickets become sub-issues of it.
-
-## When a skill says "fetch the relevant ticket"
-
-Read it as in **Read an issue** above. Bare identifiers like `SR-42` are Linear issues. `P-SR-*` identifiers are projects, not issues.
