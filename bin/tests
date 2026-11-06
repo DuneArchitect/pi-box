@@ -1,9 +1,16 @@
 #!/bin/sh
+# -e: exit immediately on errors
+# -u: fail on unset $variables
 set -eu
 
+# subshell navigate to repo root and print path
 root=$(cd "${0%/*}/.." && pwd -P)
+# bats-core and its helper libraries, vendored as git submodules
 libs=$root/tests/libs
 
+# ..:: Help Docs ::..
+# usage: usage
+# prints: help
 usage() {
   cat <<'EOF'
 usage: bin/tests [--all | --int | <file.bats>...]
@@ -20,30 +27,40 @@ agent-shell-docker, or dunearchitect/pi-box tags locally.
 EOF
 }
 
-case ${1-} in
+# ..:: Arg Parsing ::..
+# Rewrites $@ into the test paths handed to bats
+case ${1-} in # ${1-}: empty instead of an unset error when no args given
   -h | --help) usage; exit 0 ;;
-  --all)
-    [ $# -eq 1 ] || { usage >&2; exit 2; }
+  --all) # fast and integration tiers
+    [ $# -eq 1 ] || { usage >&2; exit 2; } # flags take no other arguments
     set -- "$root/tests/release" "$root/tests/integration"
     ;;
-  --int)
-    [ $# -eq 1 ] || { usage >&2; exit 2; }
+  --int) # integration tier only
+    [ $# -eq 1 ] || { usage >&2; exit 2; } # flags take no other arguments
     set -- "$root/tests/integration"
     ;;
-  -*) usage >&2; exit 2 ;;
-  '') set -- "$root/tests/release" ;;
+  -*) usage >&2; exit 2 ;; # presently no other --args accepted
+  '') set -- "$root/tests/release" ;; # no args: fast tier only
 esac
+# Any other args are assumed to be .bats files, passed through to bats as-is
 
+# ..:: Bats Setup ::..
+# Fetch the bats submodules on first run
 if [ ! -x "$libs/bats-core/bin/bats" ]; then
   git -C "$root" submodule update --init -- tests/libs
 fi
 
+# Pretty output and color only when stdout is a terminal
 if [ -t 1 ]; then
-  set -- --pretty "$@"
+  set -- --pretty "$@" # prepends --pretty to bats args
   BIN_TEST_COLOR=1
   export BIN_TEST_COLOR
 fi
 
+# Lets tests load helper libraries with bats_load_library
 BATS_LIB_PATH=$libs
 export BATS_LIB_PATH
+
+# ..:: Program Start ::..
+# exec replaces this shell with bats, so its exit code is ours
 exec "$libs/bats-core/bin/bats" "$@"
