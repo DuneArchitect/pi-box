@@ -2,7 +2,7 @@
 
 ## How to release
 
-Every image (a top-level directory with a `VERSION` file, such as `agent-shell/` and `agent-shell-docker/`) is versioned on its own. `bin/release` writes changesets, cuts Releases from them, and builds the images. `VERSION`, `CHANGELOG.md`, and the Docker version tags are the record of a Release. See `docs/adr/0002-releases-cut-on-pr-branches.md`.
+Every image (a top-level directory with a `VERSION` file, such as `agent-shell/` and `agent-shell-docker/`) is versioned on its own. `bin/release` writes changesets, cuts Releases from them, and builds the images. `VERSION`, `CHANGELOG.md`, and the Docker version tags are the record of a Release.
 
 ### Adding a changeset
 
@@ -30,6 +30,7 @@ Note that in the future these images are rebuilt on a schedule. Therefore, indiv
    * Changesets can also be written by hand: the body is one changelog line without a leading `-`. Indent any further lines under its bullet.
 2. Before opening a pull request into `main`, run `bin/release cut` on the branch as its last commit. For each image with pending changesets it takes the largest bump-size, writes `VERSION`, prepends to `CHANGELOG.md`, removes the changesets and commits, e.g. `Release agent-shell 0.4.1, agent-shell-docker 0.2.1`.
    * Preview first with `bin/release cut --dry-run`, which prints the `image=version` pairs it would release and changes nothing. It runs anywhere, including on `main` or with uncommitted changes.
+3. Open a pull request into `main`. Ensure your branch is properly rebased off `main`; PR's must be rebased so two merges can't cut the same version. PRs are squashed by a maintainer before merge. 
 
 ### Batching
 
@@ -47,6 +48,8 @@ bin/release cut
 ```
 
 ## Publishing
+
+Maintainers publish new images manually after an image updates. Weekly or nightly builds are planned.
 
 ### Creating production builds
 ```sh
