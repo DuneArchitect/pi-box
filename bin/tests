@@ -6,15 +6,17 @@ libs=$root/tests/libs
 
 usage() {
   cat <<'EOF'
-usage: bin/test [--all | <file.bats>...]
+usage: bin/tests [--all | --int | <file.bats>...]
 
 Runs the fast tier: bin/release requirements that need no Docker daemon.
 
-  --all       Also run the integration tier: real Docker builds of the real
-              images. Needs Docker with the containerd image store, jq, curl,
-              and no agent-shell, agent-shell-docker, or dunearchitect/pi-box
-              tags locally.
+  --all       Also run the integration tier.
+  --int       Run only the integration tier.
   -h, --help  Show this help.
+
+The integration tier does real Docker builds of the real images. It needs
+Docker with the containerd image store, jq, curl, and no agent-shell,
+agent-shell-docker, or dunearchitect/pi-box tags locally.
 EOF
 }
 
@@ -23,6 +25,10 @@ case ${1-} in
   --all)
     [ $# -eq 1 ] || { usage >&2; exit 2; }
     set -- "$root/tests/release" "$root/tests/integration"
+    ;;
+  --int)
+    [ $# -eq 1 ] || { usage >&2; exit 2; }
+    set -- "$root/tests/integration"
     ;;
   -*) usage >&2; exit 2 ;;
   '') set -- "$root/tests/release" ;;
@@ -34,6 +40,8 @@ fi
 
 if [ -t 1 ]; then
   set -- --pretty "$@"
+  BIN_TEST_COLOR=1
+  export BIN_TEST_COLOR
 fi
 
 BATS_LIB_PATH=$libs

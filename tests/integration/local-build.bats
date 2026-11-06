@@ -16,7 +16,7 @@ teardown() {
 }
 
 @test "build: builds every image under its bare name, without dunearchitect/pi-box tags" {
-  run -0 release build
+  build_showing_steps "$BATS_TEST_TMPDIR" build
 
   for image in $(images_in "$repo"); do
     assert_image_exists "$image"
@@ -25,7 +25,7 @@ teardown() {
 }
 
 @test "build <image>: builds only the named image" {
-  run -0 release build agent-shell
+  build_showing_steps "$BATS_TEST_TMPDIR" build agent-shell
 
   assert_image_exists agent-shell
   refute_image_exists agent-shell-docker

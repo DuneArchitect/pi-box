@@ -64,3 +64,25 @@ image_label() {
 image_manifests() {
   curl -fsS --unix-socket "$(docker_socket)" "http://localhost/images/$1/json?manifests=1"
 }
+
+show_build_steps() {
+  local grey= reset=
+  if [[ -n ${BIN_TEST_COLOR-} ]]; then
+    grey='\033[90m'
+    reset='\033[0m'
+  fi
+  awk -v grey="$grey" -v reset="$reset" \
+    '/^#[0-9]+ \[/ && !seen[$1]++ { print grey $0 reset; fflush() }' >&3
+}
+
+build_showing_steps() {
+  local capture=$1
+  shift
+  {
+    local status=0
+    release "$@" 3>&- 2>&1 > "$capture/stdout" || status=$?
+    printf '%s\n' "$status" > "$capture/status"
+  } | tee "$capture/stderr" | show_build_steps
+  [[ $(<"$capture/status") -eq 0 ]] || fail "bin/release $* failed; last lines of its output:
+$(tail -n 20 "$capture/stderr")"
+}

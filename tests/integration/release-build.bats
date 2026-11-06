@@ -7,9 +7,7 @@ setup_file() {
   commit_all "Add an image that docker-bake.hcl does not build"
 
   BUILD_DATE_BEFORE=$(date -u +%Y%m%d)
-  release build --release > "$BATS_FILE_TMPDIR/stdout" 2> "$BATS_FILE_TMPDIR/stderr" \
-    || fail "build --release failed; last lines of its output:
-$(tail -n 20 "$BATS_FILE_TMPDIR/stderr")"
+  build_showing_steps "$BATS_FILE_TMPDIR" build --release
   BUILD_DATE_AFTER=$(date -u +%Y%m%d)
   export BUILD_DATE_BEFORE BUILD_DATE_AFTER
 }
