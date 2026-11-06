@@ -1,0 +1,41 @@
+#!/bin/sh
+set -eu
+
+root=$(cd "${0%/*}/.." && pwd -P)
+libs=$root/tests/libs
+
+usage() {
+  cat <<'EOF'
+usage: bin/test [--all | <file.bats>...]
+
+Runs the fast tier: bin/release requirements that need no Docker daemon.
+
+  --all       Also run the integration tier: real Docker builds of the real
+              images. Needs Docker with the containerd image store, jq, curl,
+              and no agent-shell, agent-shell-docker, or dunearchitect/pi-box
+              tags locally.
+  -h, --help  Show this help.
+EOF
+}
+
+case ${1-} in
+  -h | --help) usage; exit 0 ;;
+  --all)
+    [ $# -eq 1 ] || { usage >&2; exit 2; }
+    set -- "$root/tests/release" "$root/tests/integration"
+    ;;
+  -*) usage >&2; exit 2 ;;
+  '') set -- "$root/tests/release" ;;
+esac
+
+if [ ! -x "$libs/bats-core/bin/bats" ]; then
+  git -C "$root" submodule update --init -- tests/libs
+fi
+
+if [ -t 1 ]; then
+  set -- --pretty "$@"
+fi
+
+BATS_LIB_PATH=$libs
+export BATS_LIB_PATH
+exec "$libs/bats-core/bin/bats" "$@"

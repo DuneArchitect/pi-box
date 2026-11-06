@@ -1,0 +1,33 @@
+load ../helpers/integration
+
+setup_file() {
+  require_integration_preconditions
+  make_head_repo "$BATS_FILE_TMPDIR"
+}
+
+setup() {
+  cd "$repo"
+}
+
+teardown() {
+  if owns_tags; then
+    remove_tags $(local_build_tags) $(pibox_tags)
+  fi
+}
+
+@test "build: builds every image under its bare name, without dunearchitect/pi-box tags" {
+  run -0 release build
+
+  for image in $(images_in "$repo"); do
+    assert_image_exists "$image"
+  done
+  assert_equal "$(pibox_tags)" ""
+}
+
+@test "build <image>: builds only the named image" {
+  run -0 release build agent-shell
+
+  assert_image_exists agent-shell
+  refute_image_exists agent-shell-docker
+  assert_equal "$(pibox_tags)" ""
+}
