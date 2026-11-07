@@ -62,5 +62,6 @@ BATS_LIB_PATH=$libs
 export BATS_LIB_PATH
 
 # ..:: Program Start ::..
-# exec replaces this shell with bats, so its exit code is ours
+# exec replaces this shell with bats
+# its exit code is reported back to the terminal
 exec "$libs/bats-core/bin/bats" "$@"

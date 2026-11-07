@@ -2,16 +2,26 @@ source "${BASH_SOURCE[0]%/*}/common.bash"
 
 PIBOX_REPOSITORY=dunearchitect/pi-box
 
+# ..:: Docker Lookups ::..
+# Find the Docker daemon's socket, from $DOCKER_HOST or else the current context
+# usage: docker_socket
+# prints: socket path, without the unix:// prefix
+# returns: 1 if the host is not a unix:// socket
 docker_socket() {
   local host=${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host}}')}
   [[ $host == unix://* ]] || return 1
-  printf '%s\n' "${host#unix://}"
+  printf '%s\n' "${host#unix://}" # strip `unix://`, leaving the socket path
 }
 
+# usage: pibox_tags
+# prints: local dunearchitect/pi-box <repository>:<tag> names, one per line
 pibox_tags() {
   docker image ls --format '{{.Repository}}:{{.Tag}}' "$PIBOX_REPOSITORY"
 }
 
+# Tags a local build makes, one bare-named repository per image
+# usage: local_build_tags
+# prints: local <image>:<tag> names, one per line
 local_build_tags() {
   local image
   for image in $(images_in "$PROJECT_ROOT"); do
@@ -19,20 +29,31 @@ local_build_tags() {
   done
 }
 
+# usage: remove_tags [tag...]
+# Does nothing when given no tags, since `docker image rm` fails without args
 remove_tags() {
   [[ $# -eq 0 ]] || docker image rm "$@" > /dev/null
 }
 
+# ..:: Preconditions ::..
+# Check the tools and Docker setup integration tests need, and that no tags
+# they build already exist locally. Call from setup_file.
+# usage: require_integration_preconditions
+# fails: if a precondition is not met
+# sets: the owns-tags marker in $BATS_FILE_TMPDIR, once every check passes
 require_integration_preconditions() {
   command -v jq > /dev/null || fail "integration tests need jq"
   command -v curl > /dev/null || fail "integration tests need curl"
   local driver
   driver=$(docker info --format '{{json .DriverStatus}}' 2> /dev/null) \
     || fail "integration tests need a running Docker daemon"
+  # --release builds need the containerd image store, as in bin/release
   [[ $driver == *io.containerd.snapshotter.v1* ]] \
     || fail "integration tests need Docker's containerd image store"
+  # image_manifests talks to the daemon's API over this socket
   docker_socket > /dev/null \
     || fail "integration tests need a Docker context on a unix:// socket"
+  # Refuse to run over existing tags, so teardown never removes tags it did not build
   local leftovers
   leftovers=$(pibox_tags; local_build_tags)
   [[ -z $leftovers ]] \
@@ -41,46 +62,76 @@ docker image rm $(echo $leftovers)"
   touch "$BATS_FILE_TMPDIR/owns-tags"
 }
 
+# Whether this .bats file passed its preconditions, so its tags are safe to remove
+# usage: owns_tags
+# returns: 0 if the owns-tags marker exists, 1 otherwise
 owns_tags() {
   [[ -e $BATS_FILE_TMPDIR/owns-tags ]]
 }
 
+# ..:: Image Inspection ::..
+# usage: image_exists <image>
+# returns: 0 if the image exists locally, 1 otherwise
 image_exists() {
   docker image inspect "$1" > /dev/null 2>&1
 }
 
+# usage: assert_image_exists <image>
+# fails: if the image does not exist locally
 assert_image_exists() {
   image_exists "$1" || fail "expected image $1 to exist locally"
 }
 
+# usage: refute_image_exists <image>
+# fails: if the image exists locally
 refute_image_exists() {
   ! image_exists "$1" || fail "expected image $1 not to exist locally"
 }
 
+# usage: image_label <image> <label>
+# prints: the label's value, or an empty line if it is not set
 image_label() {
   docker image inspect --format "{{index .Config.Labels \"$2\"}}" "$1"
 }
 
+# Query the Docker Engine API directly, since `docker image inspect` does not
+# list an image's per-platform manifests or attestations
+# usage: image_manifests <image>
+# prints: the image's inspect JSON, including its manifests list
 image_manifests() {
   curl -fsS --unix-socket "$(docker_socket)" "http://localhost/images/$1/json?manifests=1"
 }
 
+# ..:: Build Progress ::..
+# Filter build output down to the first line of each build step, e.g.
+# `#5 [agent-shell 2/4] RUN ...`, greyed out when bin/tests enables color
+# usage: <build output> | show_build_steps
+# prints: build steps to fd 3, which bats shows on the terminal as the test runs
 show_build_steps() {
   local grey= reset=
   if [[ -n ${BIN_TEST_COLOR-} ]]; then
     grey='\033[90m'
     reset='\033[0m'
   fi
+  # $1 is the step number (#5), so seen[] keeps only each step's first line;
+  # fflush prints each step as it starts, not when the build ends
   awk -v grey="$grey" -v reset="$reset" \
     '/^#[0-9]+ \[/ && !seen[$1]++ { print grey $0 reset; fflush() }' >&3
 }
 
+# Run bin/release, showing its build steps live and saving its output
+# usage: build_showing_steps <capture-dir> <command> [args...]
+# sets: <capture-dir>/stdout, <capture-dir>/stderr, and <capture-dir>/status
+# fails: if bin/release exits nonzero, showing the last lines of its stderr
 build_showing_steps() {
   local capture=$1
-  shift
+  shift # drops the capture dir, leaving the bin/release args in $@
   {
     local status=0
+    # 3>&- closes fd 3, so build processes left running cannot keep bats waiting;
+    # 2>&1 sends stderr (the build output) down the pipe, then stdout goes to a file
     release "$@" 3>&- 2>&1 > "$capture/stdout" || status=$?
+    # A pipeline's status is its last command's, so save bin/release's to a file
     printf '%s\n' "$status" > "$capture/status"
   } | tee "$capture/stderr" | show_build_steps
   [[ $(<"$capture/status") -eq 0 ]] || fail "bin/release $* failed; last lines of its output:
