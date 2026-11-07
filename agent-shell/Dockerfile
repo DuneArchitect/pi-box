@@ -21,9 +21,7 @@ ARG BASE_IMAGE
 
 LABEL org.opencontainers.image.title="agent-shell" \
       org.opencontainers.image.description="Minimal base image for docker sbx kits" \
-      org.opencontainers.image.base.name="${BASE_IMAGE}" \
-      com.docker.sandboxes.flavor="shell" \
-      com.docker.sandboxes.base="${BASE_IMAGE}"
+      org.opencontainers.image.base.name="${BASE_IMAGE}"
 
 # Strict bash for RUN steps: stop on errors, unset variables, and pipe failures
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]

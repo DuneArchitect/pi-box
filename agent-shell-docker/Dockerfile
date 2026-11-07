@@ -16,10 +16,7 @@ FROM dunearchitect/pi-box:agent-shell
 
 LABEL org.opencontainers.image.title="agent-shell-docker" \
       org.opencontainers.image.description="Minimal base image for sbx agent harnesses with a Docker engine" \
-      org.opencontainers.image.base.name="dunearchitect/pi-box:agent-shell" \
-      com.docker.sandboxes.flavor="shell-docker" \
-      com.docker.sandboxes.base="dunearchitect/pi-box:agent-shell" \
-      com.docker.sandboxes.start-docker="true"
+      org.opencontainers.image.base.name="dunearchitect/pi-box:agent-shell"
 
 # Strict bash for RUN steps: stop on errors, unset variables, and pipe failures
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
