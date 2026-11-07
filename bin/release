@@ -155,6 +155,29 @@ bake_version_variable() {
   printf '%s\n' "$1" | awk '{ gsub(/-/, "_"); print toupper($0) "_VERSION" }'
 }
 
+resolve_args() {
+  hook=$root/$1/resolve-args
+  [ -e "$hook" ] || return 0
+  [ -x "$hook" ] || die "$1/resolve-args must be executable"
+  resolved=$("$hook") || die "$1/resolve-args failed"
+  [ -n "$resolved" ] || die "$1/resolve-args printed nothing; expected KEY=VALUE lines"
+  while IFS= read -r line; do
+    case $line in
+      *=*) ;;
+      *) die "$1/resolve-args printed a line that is not KEY=VALUE: $line" ;;
+    esac
+    key=${line%%=*}
+    value=${line#*=}
+    case $key in
+      '' | [!A-Z_]* | *[!A-Z0-9_]*) die "$1/resolve-args printed an invalid key: $key" ;;
+    esac
+    [ -n "$value" ] || die "$1/resolve-args printed an empty value for $key"
+    export "$key=$value"
+  done <<EOF
+$resolved
+EOF
+}
+
 # grabs changeset files for each image and prints filepaths
 # usage: pending_changesets
 # prints: <image>/.changeset/<name>.md paths, one per line
@@ -327,6 +350,14 @@ docker image rm $(echo $existing_tags)"
   for image in $(images); do
     version=$(version_of "$image")
     export "$(bake_version_variable "$image")=$version"
+  done
+  if [ $# -gt 0 ]; then
+    resolve_images=$*
+  else
+    resolve_images=$(images)
+  fi
+  for image in $resolve_images; do
+    resolve_args "$image"
   done
   GIT_SHA=$(git rev-parse HEAD)
   SNAPSHOT_DATE=$(date -u +%Y%m%d)
