@@ -42,6 +42,34 @@ variable "AGENT_SHELL_DOCKER_VERSION" {
   }
 }
 
+variable "PI_SBX_VERSION" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || PI_SBX_VERSION != ""
+    error_message = "PI_SBX_VERSION is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex(SEMVER_REGEX, PI_SBX_VERSION))
+    error_message = "Version must be in format <major>.<minor>.<patch>: 0.0.0"
+  }
+}
+
+variable "PI_VERSION" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || PI_VERSION != ""
+    error_message = "PI_VERSION is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex(SEMVER_REGEX, PI_VERSION))
+    error_message = "Version must be in format <major>.<minor>.<patch>: 0.0.0"
+  }
+}
+
 variable "SNAPSHOT_DATE" {
   default = ""
 
@@ -70,7 +98,7 @@ function "tags" {
 # ..:: build utils ::..
 # Default build when no image names are passed
 group "default" {
-  targets = ["agent-shell", "agent-shell-docker"]
+  targets = ["agent-shell", "agent-shell-docker", "pi-sbx"]
 }
 
 # Multi-platform build and attestation only when using CUT_RELEASE
@@ -102,6 +130,23 @@ target "agent-shell-docker" {
   tags = tags("agent-shell-docker", AGENT_SHELL_DOCKER_VERSION)
   labels = {
     "org.opencontainers.image.version" = AGENT_SHELL_DOCKER_VERSION
+  }
+}
+
+target "pi-sbx" {
+  inherits   = ["_common"]
+  context    = "pi-sbx"
+  dockerfile = "pi.yaml"
+  contexts = {
+    "dunearchitect/pi-box:agent-shell" = "target:agent-shell"
+  }
+  args = {
+    kitVersion = PI_SBX_VERSION
+    piVersion  = PI_VERSION
+  }
+  tags = tags("pi-sbx", PI_SBX_VERSION)
+  labels = {
+    "org.opencontainers.image.version" = PI_SBX_VERSION
   }
 }
 

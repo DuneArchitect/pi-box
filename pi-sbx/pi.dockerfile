@@ -2,41 +2,53 @@
 
 # !!--Add the following:
 # The ARG and RUN go after the pi install.  The labels and CMD don't create layers, so their position doesn't matter.
-# 
+#
 # ARG APT_LISTS_UPDATED=""
 # USER root
 # RUN apt-get update -qq
 # USER agent
-# 
+#
 # CI then passes something that changes on each scheduled run, e.g. --build-arg APT_LISTS_UPDATED=$(date -u +%F).
 
-FROM --platform=$BUILDPLATFORM dhi.io/node:24-debian13-dev AS deps
-WORKDIR /out/opt/pi
-COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/tmp/npm-cache,sharing=locked \
-    npm ci --ignore-scripts --omit=dev --no-audit --no-fund --cache /tmp/npm-cache \
- && chown -R 0:0 /out
-ARG PI_VERSION
-RUN node -e 'const v = require("./node_modules/@earendil-works/pi-coding-agent/package.json").version; if (v !== process.env.PI_VERSION) { console.error("package-lock.json resolves pi " + v + " but the Kit pins " + process.env.PI_VERSION); process.exit(1); }'
+FROM dhi.io/node:24-debian13-dev AS node
 
-FROM dhi.io/sbx-templates:shell
+FROM scratch AS pi-installer
+ADD --chmod=0644 https://pi.dev/install.sh /install.sh
+
+FROM dunearchitect/pi-box:agent-shell
+
 USER root
-RUN node -e 'const [maj, min] = process.versions.node.split(".").map(Number); if (maj < 22 || (maj === 22 && min < 19)) { console.error("Pi needs Node >= 22.19; the base has " + process.versions.node); process.exit(1); }' \
- && install -d -o 1000 -g 1000 /home/agent/.pi /home/agent/.pi/agent
-COPY --link --from=deps /out/opt/pi /opt/pi
-ARG PI_VERSION
-RUN ln -s /opt/pi/node_modules/.bin/pi /usr/local/bin/pi \
- && test "$(command -v pi)" = /usr/local/bin/pi \
- && scratch="$(mktemp -d)" \
- && HOME="$scratch" PI_CODING_AGENT_DIR="$scratch" PI_OFFLINE=1 pi --version | grep -qF "${PI_VERSION}" \
- && rm -rf "$scratch" \
- && ! find /home/agent -uid 0 | grep -q .
-ENV IS_SANDBOX=1 \
+
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        fd-find \
+        libstdc++6 \
+    && ln -sf /usr/bin/fdfind /usr/local/bin/fd \
+    && rm -rf /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
+
+COPY --link --from=node /usr/bin/node /usr/local/bin/node
+COPY --link --from=node /usr/lib/nodejs/npm /usr/local/lib/nodejs/npm
+RUN ln -s ../lib/nodejs/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s ../lib/nodejs/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && node -e 'const [maj, min] = process.versions.node.split(".").map(Number); if (maj < 22 || (maj === 22 && min < 19)) { console.error("Pi needs Node >= 22.19; found " + process.versions.node); process.exit(1); }' \
+    && npm --version
+
+ENV PI_TELEMETRY=0 \
     PI_CODING_AGENT_DIR=/home/agent/.pi/agent \
-    PI_CODING_AGENT_SESSION_DIR=/home/agent/.pi/agent/sessions \
-    PI_SKIP_VERSION_CHECK=1 \
-    PI_TELEMETRY=0
+    PI_CODING_AGENT_SESSION_DIR=/home/agent/.pi/agent/sessions
+
 USER agent
-WORKDIR /home/agent/workspace
+
+ARG PI_VERSION
+RUN --mount=type=bind,from=pi-installer,source=/install.sh,target=/tmp/pi-install.sh \
+    --mount=type=cache,target=/tmp/npm-cache,uid=1000,gid=1000,sharing=locked \
+    test -n "$PI_VERSION" \
+    && npm_config_cache=/tmp/npm-cache sh /tmp/pi-install.sh \
+    && test "$(cat "$PI_CODING_AGENT_DIR/install/current-version")" = "$PI_VERSION" \
+    && test "$(command -v pi)" = /home/agent/.local/bin/pi \
+    && [[ "$(pi --version)" == *"$PI_VERSION"* ]] \
+    && mkdir -p "$PI_CODING_AGENT_SESSION_DIR"
+
 ENTRYPOINT ["pi"]
-CMD []

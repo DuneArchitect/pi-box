@@ -1,5 +1,3 @@
 *
 !pi.yaml
 !pi.dockerfile
-!package.json
-!package-lock.json
