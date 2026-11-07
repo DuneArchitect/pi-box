@@ -36,8 +36,11 @@ make_synthetic_repo() {
 make_head_repo() {
   repo=$(cd "$1" && pwd -P)/repo
   mkdir -p "$repo"
-  git -C "$PROJECT_ROOT" archive HEAD | tar -x -C "$repo"
-  cp "$PROJECT_ROOT/bin/release" "$repo/bin/release"
+  local files=() path
+  while IFS= read -r -d '' path; do
+    [[ -e $PROJECT_ROOT/$path || -L $PROJECT_ROOT/$path ]] && files+=("$path")
+  done < <(git -C "$PROJECT_ROOT" ls-files -z --cached --others --exclude-standard)
+  tar -C "$PROJECT_ROOT" --no-recursion -cf - "${files[@]}" | tar -x -C "$repo"
   rm -rf "$repo"/*/.changeset
   init_fixture_repo
   export repo

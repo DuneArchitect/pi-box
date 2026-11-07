@@ -23,8 +23,7 @@ Runs `bin/release build` and `bin/release build --release` against the real imag
 - A running Docker daemon with the containerd image store
 - No local tags for the publish targets. The suite refuses to start otherwise and prints the `docker image rm` command to clear them. Tagged images created by the test are removed upon completion.
 
-*NOTE: The integration tier builds from a copy of the committed tree* (`git archive HEAD`) plus the working copy of `bin/release`.
-- Commit Dockerfile or `docker-bake.hcl` changes testing.
+*NOTE: Integration tests build from your local tree, but gitignored files are not included.* Therefore if you are using a `docker-bake.override.hcl`, the test build will differ from the actual output.
 
 ### Writing tests
 
