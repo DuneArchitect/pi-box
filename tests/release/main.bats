@@ -35,7 +35,7 @@ setup() {
   done
 }
 
-@test "main: asking a command for help changes nothing" {
+@test "main: --help overrides any actual execution; nothing changes" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
   commit_all "Add a changeset"
   before=$(repo_state)
