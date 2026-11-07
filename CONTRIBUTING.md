@@ -1,5 +1,36 @@
 # Contributing
 
+## Running tests
+
+`bin/tests` runs the [bats](https://github.com/bats-core/bats-core) suite for `bin/release`. On the first run it fetches bats-core, bats-support, and bats-assert as git submodules under `tests/libs/`.
+
+```sh
+bin/tests                              # fast tier only
+bin/tests --int                        # integration tier only
+bin/tests --all                        # both tiers
+bin/tests tests/release/cut.bats       # specific files
+```
+
+### Fast tier (`tests/release/`)
+
+Covers `add`, `cut`, `build` argument checks, and the command dispatcher. It needs no Docker daemon: the helpers point `DOCKER_HOST` at a socket that doesn't exist, so any Docker call fails. Each test runs `bin/release` against a throwaway git repo with synthetic images (`pibox-test-alpha`, `pibox-test-beta-tools`) and ignores your global git config. Run it before every pull request.
+
+### Integration tier (`tests/integration/`)
+
+Runs `bin/release build` and `bin/release build --release` against the real images (this is extremely slow). It needs:
+
+- `jq` and `curl`
+- A running Docker daemon with the containerd image store
+- No local tags for the publish targets. The suite refuses to start otherwise and prints the `docker image rm` command to clear them. Tagged images created by the test are removed upon completion.
+
+*NOTE: Integration tests build from your local tree, but gitignored files are not included.* Therefore if you are using a `docker-bake.override.hcl`, the test build will differ from the actual output.
+
+### Writing tests
+
+- Put fast tests in `tests/release/<command>.bats` and start the file with `load ../helpers/fast`. Integration tests go in `tests/integration/` with `load ../helpers/integration`.
+- Use `make_synthetic_repo` in `setup` and call the script through the `release` helper, never `$PROJECT_ROOT/bin/release` directly. That way the test can't change your real repo.
+- Name tests `"<command>: <behavior>"`, e.g. `"add: accepts its arguments in any order"`.
+
 ## How to release
 
 Every image (a top-level directory with a `VERSION` file, such as `agent-shell/` and `agent-shell-docker/`) is versioned on its own. `bin/release` writes changesets, cuts Releases from them, and builds the images. `VERSION`, `CHANGELOG.md`, and the Docker version tags are the record of a Release.
@@ -28,7 +59,7 @@ Note that in the future these images are rebuilt on a schedule. Therefore, indiv
    * Run from an image's directory, or name the image: `bin/release add agent-shell --patch --description "Refresh CA bundle"`
    * The bump-size is one of `--patch`, `--minor`, or `--major`. The description becomes the changelog line written to `<image>/.changeset/<slug>.<size>.md`. Without `--description`, it asks for a one-line description.
    * Changesets can also be written by hand: the body is one changelog line without a leading `-`. Indent any further lines under its bullet.
-2. Before opening a pull request into `main`, run `bin/release cut` on the branch as its last commit. For each image with pending changesets it takes the largest bump-size, writes `VERSION`, prepends to `CHANGELOG.md`, removes the changesets and commits, e.g. `Release agent-shell 0.4.1, agent-shell-docker 0.2.1`.
+2. Run `bin/tests` (and `bin/tests --int` if the build changed). Then, before opening a pull request into `main`, run `bin/release cut` on the branch as its last commit. For each image with pending changesets it takes the largest bump-size, writes `VERSION`, prepends to `CHANGELOG.md`, removes the changesets and commits, e.g. `Release agent-shell 0.4.1, agent-shell-docker 0.2.1`.
    * Preview first with `bin/release cut --dry-run`, which prints the `image=version` pairs it would release and changes nothing. It runs anywhere, including on `main` or with uncommitted changes.
 3. Open a pull request into `main`. Ensure your branch is properly rebased off `main`; PR's must be rebased so two merges can't cut the same version. PRs are squashed by a maintainer before merge. 
 

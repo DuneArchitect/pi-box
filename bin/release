@@ -21,11 +21,13 @@ usage() {
   cat <<'EOF'
 usage: bin/release <command> [args]
 
-  build [--release]             Build all images (no cache)
-  add [image]
+  build [image | --release]     Build images for local, or with
+                                --release build all images for
+                                publishing.
+  add [image]                   Write a changeset for an image.
     --patch|--minor|--major
-    [--description <text>]      Write a changeset for an image
-  cut [--dry-run]               Cut a Release from pending changesets
+    [--description <text>]
+  cut [--dry-run]               Cut a Release from pending changesets.
 
 Run 'bin/release <command> -h' for details.
 EOF
@@ -365,7 +367,11 @@ cmd_add() {
         ;;
       --description)
         # the message is the next arg, which must exist and not be empty
-        [ "$remaining" -gt 0 ] && [ -n "$1" ] || usage_error "--description requires a message"
+        [ "$remaining" -gt 0 ] || usage_error "--description requires a message"
+        case $1 in
+          *[![:space:]]*) ;;
+          *) usage_error "--description requires a message" ;;
+        esac
         description=$1
         shift # drops the message so it isn't parsed as an arg
         remaining=$((remaining - 1))
