@@ -2,26 +2,43 @@ bats_require_minimum_version 1.5.0
 bats_load_library bats-support
 bats_load_library bats-assert
 
+# subshell navigate to repo root (two levels above this helper) and print path
 PROJECT_ROOT=$(cd "${BASH_SOURCE[0]%/*}/../.." && pwd -P)
 
+# Isolate git from the user's and system's config, so fixture commits behave
+# the same on every machine
 export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_NOSYSTEM=1
+# Fixed identity so `git commit` works without a configured user
 export GIT_AUTHOR_NAME="bin/release tests"
 export GIT_AUTHOR_EMAIL=tests@pi-box.invalid
 export GIT_COMMITTER_NAME="bin/release tests"
 export GIT_COMMITTER_EMAIL=tests@pi-box.invalid
 
+# ..:: Run bin/release ::..
+# Runs the fixture repo's copy of bin/release, so its $root is the fixture repo
+# usage: release <command> [args...]
 release() {
   "$repo/bin/release" "$@"
 }
 
+# ..:: Fixture Repos ::..
+# Make $repo a git repo on main with all its files in one commit
+# usage: init_fixture_repo
+# reads: repo
 init_fixture_repo() {
+  # Stop git from searching above $repo, so it never finds the pi-box repo
   GIT_CEILING_DIRECTORIES=$(cd "$repo/.." && pwd -P)
   export GIT_CEILING_DIRECTORIES
+  # --template= skips the default hooks and sample files
   git -C "$repo" init -q -b main --template=
   commit_all "Fixture"
 }
 
+# Build a small fixture repo with bin/release and two synthetic images,
+# checked out on a feature branch
+# usage: make_synthetic_repo
+# sets: repo; changes the current directory to $repo
 make_synthetic_repo() {
   repo=$(cd "$BATS_TEST_TMPDIR" && pwd -P)/repo
   mkdir -p "$repo/bin"
@@ -29,68 +46,103 @@ make_synthetic_repo() {
   write_version pibox-test-alpha 0.1.0
   write_version pibox-test-beta-tools 1.2.3
   init_fixture_repo
+  # cut refuses on main, so tests start on a feature branch
   git -C "$repo" switch -q -c feature
   cd "$repo"
 }
 
+# Copy the pi-box working tree (tracked and untracked changes,
+# though not ignored files) into a fresh fixture repo with no
+# pending changesets.
+# usage: make_head_repo <parent-dir>
+# sets: repo (exported); changes the current directory to $repo
 make_head_repo() {
   repo=$(cd "$1" && pwd -P)/repo
   mkdir -p "$repo"
   local files=() path
+  # Read NUL-separated paths, keeping only ones that still exist on disk
+  # (ls-files --cached also lists deleted files that are not staged yet)
   while IFS= read -r -d '' path; do
     [[ -e $PROJECT_ROOT/$path || -L $PROJECT_ROOT/$path ]] && files+=("$path")
   done < <(git -C "$PROJECT_ROOT" ls-files -z --cached --others --exclude-standard)
+  # Pipe through tar to copy only the listed files, keeping their paths and modes
   tar -C "$PROJECT_ROOT" --no-recursion -cf - "${files[@]}" | tar -x -C "$repo"
+  # Remove copied changesets so the fixture starts with none pending
   rm -rf "$repo"/*/.changeset
   init_fixture_repo
   export repo
   cd "$repo"
 }
 
+# ..:: Fixture Files ::..
+# Write an image's VERSION file, creating the image directory if needed
+# usage: write_version <image> <X.Y.Z>
 write_version() {
   mkdir -p "$repo/$1"
   printf '%s\n' "$2" > "$repo/$1/VERSION"
 }
 
+# Write a changeset file for an image
+# usage: write_changeset <image> <filename> <body>
 write_changeset() {
   mkdir -p "$repo/$1/.changeset"
   printf '%s\n' "$3" > "$repo/$1/.changeset/$2"
 }
 
+# Stage every change in $repo and commit it
+# usage: commit_all <message>
 commit_all() {
   git -C "$repo" add -A
   git -C "$repo" commit -q -m "$1"
 }
 
+# ..:: Repo Inspection ::..
+# usage: head_commit
+# prints: $repo's HEAD commit SHA
 head_commit() {
   git -C "$repo" rev-parse HEAD
 }
 
+# Snapshot of $repo; compare two snapshots to assert a command changed nothing
+# usage: repo_state
+# prints: HEAD SHA, porcelain status (including untracked files), and diff against HEAD
 repo_state() {
   git -C "$repo" rev-parse HEAD
   git -C "$repo" status --porcelain --untracked-files=all
   git -C "$repo" diff HEAD
 }
 
+# list images, mirroring bin/release's images()
+# usage: images_in <repo-dir>
+# prints: image names, one per line
 images_in() {
   local version_file image
   for version_file in "$1"/*/VERSION; do
-    image=${version_file%/VERSION}
-    printf '%s\n' "${image##*/}"
+    image=${version_file%/VERSION} # strip `/VERSION`, leaving the image dir
+    printf '%s\n' "${image##*/}" # strip everything before the last slash, leaving the image name
   done
 }
 
+# ..:: Assertions ::..
+# These read $stderr, which bats sets only after `run --separate-stderr`
+# usage: assert_stderr_contains <text>
+# fails: if $stderr does not contain text
 assert_stderr_contains() {
   [[ $stderr == *"$1"* ]] || fail "expected stderr to contain: $1
 stderr: $stderr"
 }
 
+# usage: assert_no_stderr
+# fails: if $stderr is not empty
 assert_no_stderr() {
   [[ -z $stderr ]] || fail "expected no stderr
 stderr: $stderr"
 }
 
+# usage: assert_no_changesets <image>
+# fails: if <image>/.changeset has any files
 assert_no_changesets() {
+  # With no matches, the glob stays a literal pattern, so files[0] won't exist
   local files=("$repo/$1"/.changeset/*)
   [[ ! -e ${files[0]} ]] || fail "expected no changesets in $1, found: ${files[*]}"
 }
