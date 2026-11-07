@@ -4,6 +4,24 @@ setup() {
   make_head_repo "$BATS_TEST_TMPDIR"
 }
 
+stub_docker() {
+  local stub_dir=$BATS_TEST_TMPDIR/stub-bin
+  mkdir -p "$stub_dir"
+  cat > "$stub_dir/docker" <<'EOF'
+#!/bin/sh
+printf 'docker %s\n' "$*"
+printf 'PIBOX_TEST_RESOLVED=%s\n' "${PIBOX_TEST_RESOLVED-unset}"
+EOF
+  chmod +x "$stub_dir/docker"
+  PATH=$stub_dir:$PATH
+}
+
+write_resolve_args() {
+  mkdir -p "$repo/$1"
+  printf '#!/bin/sh\n%s\n' "$2" > "$repo/$1/resolve-args"
+  chmod +x "$repo/$1/resolve-args"
+}
+
 @test "build: an unknown option is a usage error" {
   run -2 --separate-stderr release build --bogus
 
@@ -52,4 +70,88 @@ setup() {
   run -1 --separate-stderr release build
 
   assert_stderr_contains "agent-shell/VERSION must be a single line X.Y.Z"
+}
+
+@test "build: exports the KEY=VALUE lines an image's resolve-args prints, before running bake" {
+  stub_docker
+  write_version pibox-test-alpha 0.1.0
+  write_resolve_args pibox-test-alpha "echo PIBOX_TEST_RESOLVED=1.2.3"
+
+  run -0 --separate-stderr release build pibox-test-alpha
+
+  assert_line "docker buildx bake --load pibox-test-alpha"
+  assert_line "PIBOX_TEST_RESOLVED=1.2.3"
+}
+
+@test "build: runs resolve-args only for the named images" {
+  stub_docker
+  write_version pibox-test-alpha 0.1.0
+  write_version pibox-test-beta-tools 1.2.3
+  write_resolve_args pibox-test-beta-tools "exit 1"
+
+  run -0 --separate-stderr release build pibox-test-alpha
+
+  assert_line "docker buildx bake --load pibox-test-alpha"
+}
+
+@test "build: refuses when resolve-args fails, before running bake" {
+  stub_docker
+  write_version pibox-test-alpha 0.1.0
+  write_resolve_args pibox-test-alpha "exit 1"
+
+  run -1 --separate-stderr release build pibox-test-alpha
+
+  assert_stderr_contains "pibox-test-alpha/resolve-args failed"
+  refute_output --partial "docker buildx"
+}
+
+@test "build: refuses when resolve-args prints nothing" {
+  stub_docker
+  write_version pibox-test-alpha 0.1.0
+  write_resolve_args pibox-test-alpha "true"
+
+  run -1 --separate-stderr release build pibox-test-alpha
+
+  assert_stderr_contains "pibox-test-alpha/resolve-args printed nothing"
+}
+
+@test "build: refuses a resolve-args line that is not KEY=VALUE" {
+  stub_docker
+  write_version pibox-test-alpha 0.1.0
+  write_resolve_args pibox-test-alpha "echo 1.2.3"
+
+  run -1 --separate-stderr release build pibox-test-alpha
+
+  assert_stderr_contains "printed a line that is not KEY=VALUE: 1.2.3"
+}
+
+@test "build: refuses a resolve-args key that is not an uppercase name" {
+  stub_docker
+  write_version pibox-test-alpha 0.1.0
+  write_resolve_args pibox-test-alpha "echo pi-version=1.2.3"
+
+  run -1 --separate-stderr release build pibox-test-alpha
+
+  assert_stderr_contains "printed an invalid key: pi-version"
+}
+
+@test "build: refuses a resolve-args empty value" {
+  stub_docker
+  write_version pibox-test-alpha 0.1.0
+  write_resolve_args pibox-test-alpha "echo PIBOX_TEST_RESOLVED="
+
+  run -1 --separate-stderr release build pibox-test-alpha
+
+  assert_stderr_contains "printed an empty value for PIBOX_TEST_RESOLVED"
+}
+
+@test "build: refuses a resolve-args that is not executable" {
+  stub_docker
+  write_version pibox-test-alpha 0.1.0
+  write_resolve_args pibox-test-alpha "echo PIBOX_TEST_RESOLVED=1.2.3"
+  chmod -x "$repo/pibox-test-alpha/resolve-args"
+
+  run -1 --separate-stderr release build pibox-test-alpha
+
+  assert_stderr_contains "pibox-test-alpha/resolve-args must be executable"
 }

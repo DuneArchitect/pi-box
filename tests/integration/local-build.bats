@@ -31,3 +31,11 @@ teardown() {
   refute_image_exists agent-shell-docker
   assert_equal "$(pibox_tags)" ""
 }
+
+@test "build pi-sbx: the Kit image carries its descriptor annotation" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx
+
+  assert_image_exists pi-sbx
+  run -0 image_annotation_keys pi-sbx
+  assert_line vnd.docker.sandbox.kit.descriptor
+}

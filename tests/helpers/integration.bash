@@ -102,6 +102,15 @@ image_manifests() {
   curl -fsS --unix-socket "$(docker_socket)" "http://localhost/images/$1/json?manifests=1"
 }
 
+image_annotation_keys() {
+  local layout file
+  layout=$(mktemp -d "$BATS_TEST_TMPDIR/layout.XXXXXX")
+  docker save "$1" | tar -x -C "$layout"
+  for file in "$layout/index.json" "$layout"/blobs/sha256/*; do
+    jq -r '(.annotations // {} | keys[]), (.manifests[]?.annotations // {} | keys[])' "$file" 2> /dev/null || true
+  done | sort -u
+}
+
 # ..:: Build Progress ::..
 # Filter build output down to the first line of each build step, e.g.
 # `#5 [agent-shell 2/4] RUN ...`, greyed out when bin/tests enables color
