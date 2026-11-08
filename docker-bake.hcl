@@ -70,6 +70,15 @@ variable "PI_VERSION" {
   }
 }
 
+variable "AGENT_SHELL_DIGEST" {
+  default = ""
+
+  validation {
+    condition = can(regex("^(sha256:[0-9a-f]{64})?$", AGENT_SHELL_DIGEST))
+    error_message = "AGENT_SHELL_DIGEST must be in format sha256:<64 hex digits>"
+  }
+}
+
 variable "SNAPSHOT_DATE" {
   default = ""
 
@@ -95,10 +104,23 @@ function "tags" {
   ] : ["${image}"]
 }
 
+function "base_image" {
+  params = [image, digest]
+  result = digest == "" ? "dunearchitect/pi-box:${image}" : "${tags(image, "")[0]}@${digest}"
+}
+
 # ..:: build utils ::..
 # Default build when no image names are passed
 group "default" {
-  targets = ["agent-shell", "agent-shell-docker", "pi-sbx"]
+  targets = ["base-images", "workload-kits"]
+}
+
+group "base-images" {
+  targets = ["agent-shell", "agent-shell-docker"]
+}
+
+group "workload-kits" {
+  targets = ["pi-sbx"]
 }
 
 # Multi-platform build and attestation only when using CUT_RELEASE
@@ -137,12 +159,10 @@ target "pi-sbx" {
   inherits   = ["_common"]
   context    = "pi-sbx"
   dockerfile = "pi.yaml"
-  contexts = {
-    "dunearchitect/pi-box:agent-shell" = "target:agent-shell"
-  }
   args = {
     kitVersion = PI_SBX_VERSION
     piVersion  = PI_VERSION
+    baseImage  = base_image("agent-shell", AGENT_SHELL_DIGEST)
   }
   tags = tags("pi-sbx", PI_SBX_VERSION)
   labels = {

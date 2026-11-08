@@ -102,6 +102,18 @@ image_manifests() {
   curl -fsS --unix-socket "$(docker_socket)" "http://localhost/images/$1/json?manifests=1"
 }
 
+image_layers() {
+  docker image inspect ${2:+--platform "$2"} --format '{{range .RootFS.Layers}}{{println .}}{{end}}' "$1"
+}
+
+assert_builds_on() {
+  local base_layers kit_layers
+  base_layers=$(image_layers "$2" ${3:+"$3"})
+  kit_layers=$(image_layers "$1" ${3:+"$3"})
+  [[ -n $base_layers && $kit_layers == "$base_layers"$'\n'* ]] \
+    || fail "expected $1 to build on the local $2${3:+ for $3}"
+}
+
 image_annotation_keys() {
   local layout file
   layout=$(mktemp -d "$BATS_TEST_TMPDIR/layout.XXXXXX")

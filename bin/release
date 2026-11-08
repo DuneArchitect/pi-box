@@ -155,6 +155,30 @@ bake_version_variable() {
   printf '%s\n' "$1" | awk '{ gsub(/-/, "_"); print toupper($0) "_VERSION" }'
 }
 
+bake_digest_variable() {
+  printf '%s\n' "$1" | awk '{ gsub(/-/, "_"); print toupper($0) "_DIGEST" }'
+}
+
+bake_group_targets() {
+  printed=$(docker buildx bake --print "$1") \
+    || die "Cannot read the \"$1\" group from docker-bake.hcl"
+  printf '%s\n' "$printed" | jq -r '.target | keys[]' \
+    || die "Cannot list the targets of the \"$1\" group in docker-bake.hcl"
+}
+
+export_base_image_digests() {
+  for base_image in $base_images; do
+    if $release; then
+      ref=$repository:$base_image
+    else
+      ref=$base_image
+    fi
+    digest=$(docker image inspect --format '{{.Id}}' "$ref") \
+      || die "Base image $ref was not built; Workload Kits cannot be pinned to it"
+    export "$(bake_digest_variable "$base_image")=$digest"
+  done
+}
+
 resolve_args() {
   hook=$root/$1/resolve-args
   [ -e "$hook" ] || return 0
@@ -364,17 +388,45 @@ docker image rm $(echo $existing_tags)"
   CUT_RELEASE=$release
   export GIT_SHA SNAPSHOT_DATE CUT_RELEASE
 
+  command -v jq >/dev/null || die "bin/release build needs jq to read the groups in docker-bake.hcl"
+  base_images=$(bake_group_targets base-images)
+  workload_kits=$(bake_group_targets workload-kits)
+
+  if [ $# -eq 0 ]; then
+    first_pass="base-images"
+    second_pass="workload-kits"
+  else
+    first_pass=
+    second_pass=
+    for image in "$@"; do
+      case " $(echo $workload_kits) " in
+        *" $image "*) second_pass="$second_pass $image" ;;
+        *) first_pass="$first_pass $image" ;;
+      esac
+    done
+    [ -z "$second_pass" ] || first_pass="base-images$first_pass"
+  fi
+
   if $release; then
     # Run full release build, re-pulling all base images
-    docker buildx bake --load --pull --no-cache
-    for image in $(images); do
-      docker image inspect "$repository:$image" >/dev/null 2>&1 \
-        || warn "$image was not built! Add it to the \"default\" group in docker-bake.hcl"
-    done
-    printf '\nBuild success. To publish, run:\ndocker push -a %s\n' "$repository"
+    bake_options="--load --pull --no-cache"
   else
     # Default local build with given image names, or the default group
-    docker buildx bake --load "$@"
+    bake_options=--load
+  fi
+
+  docker buildx bake $bake_options $first_pass
+  if [ -n "$second_pass" ]; then
+    export_base_image_digests
+    docker buildx bake $bake_options $second_pass
+  fi
+
+  if $release; then
+    for image in $(images); do
+      docker image inspect "$repository:$image" >/dev/null 2>&1 \
+        || warn "$image was not built! Add it to the \"base-images\" or \"workload-kits\" group in docker-bake.hcl"
+    done
+    printf '\nBuild success. To publish, run:\ndocker push -a %s\n' "$repository"
   fi
 }
 

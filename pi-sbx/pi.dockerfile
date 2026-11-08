@@ -7,6 +7,8 @@
 # Build from the repo root with:
 #   docker buildx bake pi-sbx
 
+ARG BASE_IMAGE
+
 # Node source stage: the node binary and npm are copied out of it
 FROM dhi.io/node:24-debian13-dev AS node
 
@@ -14,7 +16,7 @@ FROM dhi.io/node:24-debian13-dev AS node
 FROM scratch AS pi-installer
 ADD --chmod=0644 https://pi.dev/install.sh /install.sh
 
-FROM dunearchitect/pi-box:agent-shell
+FROM ${BASE_IMAGE}
 
 USER root
 
