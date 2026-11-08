@@ -84,23 +84,8 @@ capabilities:
       filename: AGENTS.md
       directory: /home/agent/.pi/agent
       content: |
-        # Pi sandbox
+        # Sandboxed Pi
 
-        This sandbox runs Pi with the OpenCode Zen provider.
-
-        OPENCODE_API_KEY holds a proxy-managed placeholder, not the real key.
-        The sandbox proxy substitutes the real key on requests to opencode.ai.
-
-        Outbound network access is limited to:
-
-        - opencode.ai, for the OpenCode Zen model API.
-        - pi.dev and registry.npmjs.org, for GET and HEAD requests only. These
-          serve Pi's version check, its model catalog, `pi update`, and
-          `pi install`.
-
-        Every other host, and any other request method to pi.dev or
-        registry.npmjs.org, is refused with HTTP 403.
-
-        `pi update` works, but the update lives only in this sandbox's
-        filesystem and is lost when the sandbox is recreated. Session history
-        under ~/.pi/agent/sessions is kept across recreation.
+        Pi is running inside a docker sandbox microVM.
+        Network access is restricted to an allowlist; if a necessary request fails
+        with HTTP 403 ask the user to allow the domain.
