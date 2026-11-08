@@ -27,6 +27,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         fd-find \
         libstdc++6 \
+    && mkdir -p /usr/local/bin \
     && ln -sf /usr/bin/fdfind /usr/local/bin/fd \
     && rm -rf /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
 
