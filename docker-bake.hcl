@@ -24,7 +24,7 @@ variable "AGENT_SHELL_VERSION" {
 
   validation {
     condition = can(regex(SEMVER_REGEX, AGENT_SHELL_VERSION))
-    error_message = "Version must be in format <major>.<minor>.<patch>: 0.0.0"
+    error_message = "AGENT_SHELL_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
   }
 }
 
@@ -38,7 +38,7 @@ variable "AGENT_SHELL_DOCKER_VERSION" {
 
   validation {
     condition = can(regex(SEMVER_REGEX, AGENT_SHELL_DOCKER_VERSION))
-    error_message = "Version must be in format <major>.<minor>.<patch>: 0.0.0"
+    error_message = "AGENT_SHELL_DOCKER_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
   }
 }
 
@@ -52,7 +52,7 @@ variable "PI_SBX_VERSION" {
 
   validation {
     condition = can(regex(SEMVER_REGEX, PI_SBX_VERSION))
-    error_message = "Version must be in format <major>.<minor>.<patch>: 0.0.0"
+    error_message = "PI_SBX_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
   }
 }
 
@@ -66,7 +66,7 @@ variable "PI_VERSION" {
 
   validation {
     condition = can(regex(SEMVER_REGEX, PI_VERSION))
-    error_message = "Version must be in format <major>.<minor>.<patch>: 0.0.0"
+    error_message = "PI_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
   }
 }
 
@@ -80,7 +80,7 @@ variable "SNAPSHOT_DATE" {
 
   validation {
     condition = can(regex("^(\\d{4}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01]))?$", SNAPSHOT_DATE))
-    error_message = "Snapshot date must be in format YYYYMMDD"
+    error_message = "SNAPSHOT_DATE must be in format YYYYMMDD"
   }
 }
 
