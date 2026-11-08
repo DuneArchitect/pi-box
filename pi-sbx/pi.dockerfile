@@ -1,7 +1,16 @@
 # syntax=docker/dockerfile:1
 
+# Image for the `pi-sbx` docker sandbox Workload Kit:
+# Runs the Pi coding agent on the `agent-shell` base image.
+#
+# Built through the Kit descriptor (pi.yaml), which supplies PI_VERSION.
+# Build from the repo root with:
+#   docker buildx bake pi-sbx
+
+# Node source stage: the node binary and npm are copied out of it
 FROM dhi.io/node:24-debian13-dev AS node
 
+# Pi's official installer, fetched once and bind-mounted into the install step
 FROM scratch AS pi-installer
 ADD --chmod=0644 https://pi.dev/install.sh /install.sh
 
@@ -9,6 +18,9 @@ FROM dunearchitect/pi-box:agent-shell
 
 USER root
 
+# Debian Packages needed by Pi on top of agent-shell
+# (apt requires "locked" build cache, it cannot handle concurrent builds)
+# (fd-find ships as `fdfind` on Debian; symlinked to `fd` for Pi's tooling)
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update \
@@ -18,6 +30,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && ln -sf /usr/bin/fdfind /usr/local/bin/fd \
     && rm -rf /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
 
+# Node runtime copied from the node stage, with npm/npx wired onto PATH.
+# Fails the build if Node is older than Pi's minimum (22.19)
 COPY --link --from=node /usr/bin/node /usr/local/bin/node
 COPY --link --from=node /usr/lib/nodejs/npm /usr/local/lib/nodejs/npm
 RUN ln -s ../lib/nodejs/npm/bin/npm-cli.js /usr/local/bin/npm \
@@ -25,12 +39,15 @@ RUN ln -s ../lib/nodejs/npm/bin/npm-cli.js /usr/local/bin/npm \
     && node -e 'const [maj, min] = process.versions.node.split(".").map(Number); if (maj < 22 || (maj === 22 && min < 19)) { console.error("Pi needs Node >= 22.19; found " + process.versions.node); process.exit(1); }' \
     && npm --version
 
+# Environment Variables: disable telemetry and pin Pi's config and session dirs
 ENV PI_TELEMETRY=0 \
     PI_CODING_AGENT_DIR=/home/agent/.pi/agent \
     PI_CODING_AGENT_SESSION_DIR=/home/agent/.pi/agent/sessions
 
 USER agent
 
+# Installs Pi as the agent user, then verifies the installed version matches
+# PI_VERSION and that `pi` resolves to ~/.local/bin
 ARG PI_VERSION
 RUN --mount=type=bind,from=pi-installer,source=/install.sh,target=/tmp/pi-install.sh \
     --mount=type=cache,target=/tmp/npm-cache,uid=1000,gid=1000,sharing=locked \
@@ -43,4 +60,5 @@ RUN --mount=type=bind,from=pi-installer,source=/install.sh,target=/tmp/pi-instal
 
 LABEL com.docker.sandboxes.flavor="pi"
 
+# Run Pi directly
 ENTRYPOINT ["pi"]
