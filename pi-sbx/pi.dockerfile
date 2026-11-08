@@ -51,4 +51,6 @@ RUN --mount=type=bind,from=pi-installer,source=/install.sh,target=/tmp/pi-instal
     && [[ "$(pi --version)" == *"$PI_VERSION"* ]] \
     && mkdir -p "$PI_CODING_AGENT_SESSION_DIR"
 
+LABEL com.docker.sandboxes.flavor="pi"
+
 ENTRYPOINT ["pi"]
