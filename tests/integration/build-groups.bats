@@ -110,7 +110,7 @@ EOF
 
 @test "build pi-sbx: the real docker-bake.hcl groups build Base images first, then pi-sbx with baseImage pinned to the local agent-shell" {
   make_head_repo "$BATS_TEST_TMPDIR"
-  # The hook fetches PI_VERSION from pi.dev, which a build that never runs does not need
+  # The hook fetches PI_VERSION from pi.dev, not needed for a test that does not build
   rm "$repo/pi-sbx/resolve-args"
 
   run -0 --separate-stderr release build pi-sbx
