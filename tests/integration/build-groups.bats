@@ -1,0 +1,122 @@
+load ../helpers/integration
+
+# These tests run in the integration suite to reduce dependencies for
+# the "fast" suite, as these require the docker CLI.  However it may make
+# sense to move them to the fast suite and simply ensure runners have all
+# dependencies installed.
+
+# Point Docker at a socket that does not exist, so any call the stub misses
+# fails instead of building; `buildx bake --print` needs no daemon
+unset DOCKER_CONTEXT
+export DOCKER_HOST="unix://$BATS_RUN_TMPDIR/no-docker.sock"
+
+setup_file() {
+  command -v jq > /dev/null || fail "build group tests need jq"
+  docker buildx version > /dev/null 2>&1 \
+    || fail "build group tests need the docker CLI with the buildx plugin"
+}
+
+setup() {
+  stub_docker
+}
+
+# Put a docker stub first on PATH: it hands `buildx bake --print` to the real
+# docker, fakes `image inspect`, and prints any other command. A build bake
+# also prints the *_DIGEST env vars it was given, and each target's baseImage
+# as the real bake resolves it from them
+# usage: stub_docker
+# sets: PIBOX_REAL_DOCKER (exported), PATH
+stub_docker() {
+  local stub_dir=$BATS_TEST_TMPDIR/stub-bin
+  mkdir -p "$stub_dir"
+  PIBOX_REAL_DOCKER=$(command -v docker)
+  export PIBOX_REAL_DOCKER
+  cat > "$stub_dir/docker" <<'EOF'
+#!/bin/sh
+case $* in
+  'buildx bake --print '*) exec "$PIBOX_REAL_DOCKER" "$@" ;;
+  'image inspect --format {{.Id}} '*)
+    [ -z "${PIBOX_STUB_INSPECT_FAILS-}" ] || exit 1
+    printf 'sha256:%064d\n' 0
+    exit 0
+    ;;
+  'buildx bake '*)
+    printf 'docker %s\n' "$*"
+    env | grep '_DIGEST=' | sort || true
+    shift 2 # drop `buildx bake`, leaving the options and targets
+    "$PIBOX_REAL_DOCKER" buildx bake --print "$@" \
+      | jq -r '.target[].args.baseImage // empty | "baseImage=" + .'
+    exit 0
+    ;;
+esac
+printf 'docker %s\n' "$*"
+EOF
+  chmod +x "$stub_dir/docker"
+  PATH=$stub_dir:$PATH
+}
+
+# Make a synthetic repo whose docker-bake.hcl has pibox-test-beta-tools as its
+# one Base image and pibox-test-alpha as its one Workload Kit
+# usage: make_grouped_repo
+# sets: repo; changes the current directory to $repo
+make_grouped_repo() {
+  make_synthetic_repo
+  cat > "$repo/docker-bake.hcl" <<'EOF'
+group "base-images" {
+  targets = ["pibox-test-beta-tools"]
+}
+
+group "workload-kits" {
+  targets = ["pibox-test-alpha"]
+}
+
+target "pibox-test-beta-tools" {
+  context = "pibox-test-beta-tools"
+}
+
+target "pibox-test-alpha" {
+  context = "pibox-test-alpha"
+}
+EOF
+}
+
+@test "build <Workload Kit>: builds the base-images group first, then the kit pinned to each Base image's digest" {
+  make_grouped_repo
+
+  run -0 --separate-stderr release build pibox-test-alpha
+
+  assert_line --index 0 "docker buildx bake --load base-images"
+  assert_line --index 1 "docker buildx bake --load pibox-test-alpha"
+  assert_line --index 2 "PIBOX_TEST_BETA_TOOLS_DIGEST=sha256:$(printf '%064d' 0)"
+}
+
+@test "build <Base image>: builds only that image, in a single bake" {
+  make_grouped_repo
+
+  run -0 --separate-stderr release build pibox-test-beta-tools
+
+  assert_output "docker buildx bake --load pibox-test-beta-tools"
+}
+
+@test "build <Workload Kit>: refuses when a Base image was not built, before building the kit" {
+  make_grouped_repo
+  export PIBOX_STUB_INSPECT_FAILS=1
+
+  run -1 --separate-stderr release build pibox-test-alpha
+
+  assert_stderr_contains "Base image pibox-test-beta-tools not built"
+  refute_line "docker buildx bake --load pibox-test-alpha"
+}
+
+@test "build pi-sbx: the real docker-bake.hcl groups build Base images first, then pi-sbx with baseImage pinned to the local agent-shell" {
+  make_head_repo "$BATS_TEST_TMPDIR"
+  # The hook fetches PI_VERSION from pi.dev, not needed for a test that does not build
+  rm "$repo/pi-sbx/resolve-args"
+
+  run -0 --separate-stderr release build pi-sbx
+
+  assert_line --index 0 "docker buildx bake --load base-images"
+  assert_line --index 1 "docker buildx bake --load pi-sbx"
+  assert_line "AGENT_SHELL_DIGEST=sha256:$(printf '%064d' 0)"
+  assert_line "baseImage=agent-shell@sha256:$(printf '%064d' 0)"
+}

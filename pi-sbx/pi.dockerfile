@@ -3,9 +3,13 @@
 # Image for the `pi-sbx` docker sandbox Workload Kit:
 # Runs the Pi coding agent on the `agent-shell` base image.
 #
-# Built through the Kit descriptor (pi.yaml), which supplies PI_VERSION.
-# Build from the repo root with:
-#   docker buildx bake pi-sbx
+# Built through the Kit descriptor (pi.yaml), which supplies PI_VERSION and BASE_IMAGE.
+# Build from the repo root, on the agent-shell built in the same run, with:
+#   bin/release build pi-sbx
+# (`docker buildx bake pi-sbx` builds on the docker-hub published agent-shell instead)
+
+# agent-shell Base image, pinned by bin/release as name:tag@sha256:<digest>
+ARG BASE_IMAGE
 
 # Node source stage: the node binary and npm are copied out of it
 FROM dhi.io/node:24-debian13-dev AS node
@@ -14,7 +18,7 @@ FROM dhi.io/node:24-debian13-dev AS node
 FROM scratch AS pi-installer
 ADD --chmod=0644 https://pi.dev/install.sh /install.sh
 
-FROM dunearchitect/pi-box:agent-shell
+FROM ${BASE_IMAGE}
 
 USER root
 

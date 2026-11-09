@@ -39,3 +39,9 @@ teardown() {
   run -0 image_annotation_keys pi-sbx
   assert_line vnd.docker.sandbox.kit.descriptor
 }
+
+@test "build pi-sbx: the Kit image builds on the agent-shell just built, not the published one" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx
+
+  assert_builds_on pi-sbx agent-shell
+}

@@ -102,6 +102,26 @@ image_manifests() {
   curl -fsS --unix-socket "$(docker_socket)" "http://localhost/images/$1/json?manifests=1"
 }
 
+# usage: image_layers <image> [platform]
+# prints: the image's layer digests, base layers first, one per line
+image_layers() {
+  docker image inspect ${2:+--platform "$2"} --format '{{range .RootFS.Layers}}{{println .}}{{end}}' "$1"
+}
+
+# A kit builds on a base when its layers start with all of the base's layers
+# usage: assert_builds_on <kit-image> <base-image> [platform]
+# fails: if the kit's layers do not start with the base's layers
+assert_builds_on() {
+  local base_layers kit_layers
+  base_layers=$(image_layers "$2" ${3:+"$3"})
+  kit_layers=$(image_layers "$1" ${3:+"$3"})
+  [[ -n $base_layers && $kit_layers == "$base_layers"$'\n'* ]] \
+    || fail "expected $1 to build on the local $2${3:+ for $3}"
+}
+
+# Read annotations from the saved OCI layout, since `docker image inspect` does not show them
+# usage: image_annotation_keys <image>
+# prints: annotation keys on the image's index and manifests, sorted and unique
 image_annotation_keys() {
   local layout file
   layout=$(mktemp -d "$BATS_TEST_TMPDIR/layout.XXXXXX")

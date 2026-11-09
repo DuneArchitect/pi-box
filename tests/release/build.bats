@@ -4,11 +4,19 @@ setup() {
   make_head_repo "$BATS_TEST_TMPDIR"
 }
 
+# Put a docker stub first on PATH: it answers `buildx bake --print` with no
+# targets, so named images build in one bake, and prints any other command
+# with PIBOX_TEST_RESOLVED. Build groups are tested in tests/integration/build-groups.bats
+# usage: stub_docker
+# sets: PATH
 stub_docker() {
   local stub_dir=$BATS_TEST_TMPDIR/stub-bin
   mkdir -p "$stub_dir"
   cat > "$stub_dir/docker" <<'EOF'
 #!/bin/sh
+case $* in
+  'buildx bake --print '*) printf '{"target":{}}\n'; exit 0 ;;
+esac
 printf 'docker %s\n' "$*"
 printf 'PIBOX_TEST_RESOLVED=%s\n' "${PIBOX_TEST_RESOLVED-unset}"
 EOF
@@ -16,6 +24,8 @@ EOF
   PATH=$stub_dir:$PATH
 }
 
+# Write an executable resolve-args hook for an image
+# usage: write_resolve_args <image> <shell line>
 write_resolve_args() {
   mkdir -p "$repo/$1"
   printf '#!/bin/sh\n%s\n' "$2" > "$repo/$1/resolve-args"

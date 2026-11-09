@@ -70,6 +70,16 @@ variable "PI_VERSION" {
   }
 }
 
+# Local agent-shell digest, set by bin/release after building Base images
+variable "AGENT_SHELL_DIGEST" {
+  default = ""
+
+  validation {
+    condition = can(regex("^(sha256:[0-9a-f]{64})?$", AGENT_SHELL_DIGEST))
+    error_message = "AGENT_SHELL_DIGEST must be in format sha256:<64 hex digits>"
+  }
+}
+
 variable "SNAPSHOT_DATE" {
   default = ""
 
@@ -86,6 +96,8 @@ variable "SNAPSHOT_DATE" {
 
 # ..:: functions ::..
 # Append version and snapshot to tags only when using CUT_RELEASE
+# usage: tags(<image>, <IMAGE>_VERSION), e.g. tags("agent-shell", AGENT_SHELL_VERSION)
+# returns: [<image>] locally, or the latest, version, and Snapshot tags with CUT_RELEASE
 function "tags" {
   params = [image, version]
   result = CUT_RELEASE ? [
@@ -95,10 +107,29 @@ function "tags" {
   ] : ["${image}"]
 }
 
+# Pin a Workload Kit's Base image to the local digest, or the published image when unset
+# usage: base_image_tag(<image>, <IMAGE>_DIGEST), e.g. base_image_tag("agent-shell", AGENT_SHELL_DIGEST)
+# returns: <first tag of image>@<digest>, or dunearchitect/pi-box:<image> when digest is ""
+function "base_image_tag" {
+  params = [image, digest]
+  result = digest == "" ? "dunearchitect/pi-box:${image}" : "${tags(image, "")[0]}@${digest}"
+}
+
 # ..:: build utils ::..
-# Default build when no image names are passed
+# Default build when no image names are passed to `docker buildx bake`
+# (bin/release bakes base-images and workload-kits separately instead)
 group "default" {
-  targets = ["agent-shell", "agent-shell-docker", "pi-sbx"]
+  targets = ["base-images", "workload-kits"]
+}
+
+# Built first by bin/release, so Workload Kits can pin to their digests
+group "base-images" {
+  targets = ["agent-shell", "agent-shell-docker"]
+}
+
+# Built by bin/release after base-images, in a second bake
+group "workload-kits" {
+  targets = ["pi-sbx"]
 }
 
 # Multi-platform build and attestation only when using CUT_RELEASE
@@ -137,12 +168,11 @@ target "pi-sbx" {
   inherits   = ["_common"]
   context    = "pi-sbx"
   dockerfile = "pi.yaml"
-  contexts = {
-    "dunearchitect/pi-box:agent-shell" = "target:agent-shell"
-  }
   args = {
     kitVersion = PI_SBX_VERSION
     piVersion  = PI_VERSION
+    # The Kit frontend does not support contexts, so the Base image is passed as an arg
+    baseImage  = base_image_tag("agent-shell", AGENT_SHELL_DIGEST)
   }
   tags = tags("pi-sbx", PI_SBX_VERSION)
   labels = {
@@ -150,4 +180,4 @@ target "pi-sbx" {
   }
 }
 
-# Future Workload Kit targets go here: pi-sbx, pi-sbx-docker.
+# Future Workload Kit targets go here, e.g. pi-sbx-docker; add each to workload-kits.
