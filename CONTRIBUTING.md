@@ -97,4 +97,4 @@ This rebuilds every image from fresh upstream content (`--pull --no-cache`) for 
 
 _Release builds need Docker's containerd image store, because the classic store can't hold multi-platform images or attestations._
 
-For a local build, `bin/release build [image…]` builds for the host platform and loads only the `<image>` tag. Naming `agent-shell-docker` builds `agent-shell` first locally and uses it directly.
+For a local build, `bin/release build [image…]` builds for the host platform and loads only the `<image>` tag. Naming `agent-shell-docker` builds `agent-shell` first locally and uses it directly. Naming a Workload Kit such as `pi-sbx` builds every Base image first, then builds the workload kit on the local base images.
