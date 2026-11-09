@@ -30,7 +30,7 @@ USER root
 # - Adds `agent` to the `docker` group so it can use the daemon without sudo
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
-    apt-get update \
+    apt-get update --error-on=any \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         containerd.io \
         docker-buildx-plugin \

@@ -26,7 +26,7 @@ USER root
 # (fd-find ships as `fdfind` on Debian; symlinked to `fd` for Pi's tooling)
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
-    apt-get update \
+    apt-get update --error-on=any \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         fd-find \
         libstdc++6 \
