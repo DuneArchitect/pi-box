@@ -474,12 +474,14 @@ docker image rm $(echo $existing_tags)"
     bake_options="--load"
   fi
 
-  docker buildx bake $bake_options $first_pass
+  docker buildx bake $bake_options $first_pass \
+    || die "Base image pass failed: docker buildx bake $(echo $bake_options $first_pass)"
   if [ -n "$second_pass" ]; then
     # Workload Kits build on the Base images just built, pinned by digest
     export_base_image_digests
     require_pinned_workload_kits
-    docker buildx bake $bake_options $second_pass
+    docker buildx bake $bake_options $second_pass \
+      || die "Workload Kit pass failed: docker buildx bake $(echo $bake_options $second_pass)"
   fi
 
   if $release; then

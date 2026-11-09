@@ -24,7 +24,8 @@ setup() {
 # docker, fakes `image inspect`, `info` (containerd image store) and `image ls`
 # (no local tags) for --release, and prints any other command. A build bake
 # also prints the *_DIGEST env vars it was given, and each target's baseImage
-# as the real bake resolves it from them
+# as the real bake resolves it from them, unless its targets include
+# $PIBOX_STUB_BAKE_FAILS, which makes it exit 1 after printing the command
 # usage: stub_docker
 # sets: PIBOX_REAL_DOCKER (exported), PATH
 stub_docker() {
@@ -49,6 +50,7 @@ case $* in
   'image ls '*) exit 0 ;;
   'buildx bake '*)
     printf 'docker %s\n' "$*"
+    [ -z "${PIBOX_STUB_BAKE_FAILS-}" ] || case " $* " in *" $PIBOX_STUB_BAKE_FAILS "*) exit 1 ;; esac
     env | grep '_DIGEST=' | sort || true
     shift 2 # drop `buildx bake`, leaving the options and targets
     "$PIBOX_REAL_DOCKER" buildx bake --print "$@" \
@@ -192,6 +194,25 @@ EOF
 
   assert_stderr_contains "Base image pibox-test-beta-tools not built"
   refute_line "docker buildx bake --load pibox-test-alpha"
+}
+
+@test "build <Workload Kit>: names the Base image pass when its bake fails, before building the kit" {
+  make_grouped_repo
+  export PIBOX_STUB_BAKE_FAILS=base-images
+
+  run -1 --separate-stderr release build pibox-test-alpha
+
+  assert_stderr_contains "Base image pass failed: docker buildx bake --load base-images"
+  refute_line "docker buildx bake --load pibox-test-alpha"
+}
+
+@test "build <Workload Kit>: names the Workload Kit pass when its bake fails" {
+  make_grouped_repo
+  export PIBOX_STUB_BAKE_FAILS=pibox-test-alpha
+
+  run -1 --separate-stderr release build pibox-test-alpha
+
+  assert_stderr_contains "Workload Kit pass failed: docker buildx bake --load pibox-test-alpha"
 }
 
 @test "build: refuses an image in neither build group, before building anything" {
