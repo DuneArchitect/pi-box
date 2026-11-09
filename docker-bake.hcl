@@ -108,9 +108,9 @@ function "tags" {
 }
 
 # Pin a Workload Kit's Base image to the local digest, or the published image when unset
-# usage: base_image(<image>, <IMAGE>_DIGEST), e.g. base_image("agent-shell", AGENT_SHELL_DIGEST)
+# usage: base_image_tag(<image>, <IMAGE>_DIGEST), e.g. base_image_tag("agent-shell", AGENT_SHELL_DIGEST)
 # returns: <first tag of image>@<digest>, or dunearchitect/pi-box:<image> when digest is ""
-function "base_image" {
+function "base_image_tag" {
   params = [image, digest]
   result = digest == "" ? "dunearchitect/pi-box:${image}" : "${tags(image, "")[0]}@${digest}"
 }
@@ -172,7 +172,7 @@ target "pi-sbx" {
     kitVersion = PI_SBX_VERSION
     piVersion  = PI_VERSION
     # The Kit frontend does not support contexts, so the Base image is passed as an arg
-    baseImage  = base_image("agent-shell", AGENT_SHELL_DIGEST)
+    baseImage  = base_image_tag("agent-shell", AGENT_SHELL_DIGEST)
   }
   tags = tags("pi-sbx", PI_SBX_VERSION)
   labels = {
