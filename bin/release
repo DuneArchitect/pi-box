@@ -161,7 +161,8 @@ bake_digest_variable() {
 # usage: bake_group_targets <group>
 # prints: target names, one per line; exits if bake or jq fails
 bake_group_targets() {
-  printed=$(docker buildx bake --print "$1") \
+  # CUT_RELEASE false here to bypass --release validation while getting group targets
+  printed=$(CUT_RELEASE=false docker buildx bake --print "$1") \
     || die "Cannot read the \"$1\" group from docker-bake.hcl"
   printf '%s\n' "$printed" | jq -r '.target | keys[]' \
     || die "Cannot list the targets of the \"$1\" group in docker-bake.hcl"
@@ -414,14 +415,6 @@ docker image rm $(echo $existing_tags)"
     version=$(version_of "$image")
     export "$(bake_version_variable "$image")=$version"
   done
-  if [ $# -gt 0 ]; then
-    resolve_images=$*
-  else
-    resolve_images=$(images)
-  fi
-  for image in $resolve_images; do
-    resolve_args "$image"
-  done
   GIT_SHA=$(git rev-parse HEAD)
   SNAPSHOT_DATE=$(date -u +%Y%m%d)
   CUT_RELEASE=$release
@@ -461,6 +454,18 @@ docker image rm $(echo $existing_tags)"
     done
     [ -z "$second_pass" ] || first_pass="base-images$first_pass"
   fi
+
+  # Run resolve-args once for every image that builds
+  if [ $# -eq 0 ]; then
+    resolve_images=$(images)
+  elif [ -n "$second_pass" ]; then
+    resolve_images=$(printf '%s\n' $base_images "$@" | awk '!seen[$0]++')
+  else
+    resolve_images=$*
+  fi
+  for image in $resolve_images; do
+    resolve_args "$image"
+  done
 
   if $release; then
     # Full release build, re-pulling all Upstream images and skipping the build cache, in both passes
