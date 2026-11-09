@@ -6,7 +6,6 @@
 # Built through the Kit descriptor (pi.yaml), which supplies PI_VERSION and BASE_IMAGE.
 # Build from the repo root, on the agent-shell built in the same run, with:
 #   bin/release build pi-sbx
-# (`docker buildx bake pi-sbx` builds on the docker-hub published agent-shell instead)
 
 # agent-shell Base image, pinned by bin/release as name:tag@sha256:<digest>
 ARG BASE_IMAGE
@@ -63,7 +62,10 @@ RUN --mount=type=bind,from=pi-installer,source=/install.sh,target=/tmp/pi-instal
     && [[ "$(pi --version)" == *"$PI_VERSION"* ]] \
     && mkdir -p "$PI_CODING_AGENT_SESSION_DIR"
 
-LABEL com.docker.sandboxes.flavor="pi"
+LABEL org.opencontainers.image.title="pi-sbx" \
+      org.opencontainers.image.description="sbx Workload Kit running the Pi coding agent on agent-shell" \
+      org.opencontainers.image.base.name="dunearchitect/pi-box:agent-shell" \
+      com.docker.sandboxes.flavor="pi"
 
 # Run Pi directly
 ENTRYPOINT ["pi"]

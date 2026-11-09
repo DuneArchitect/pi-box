@@ -40,6 +40,14 @@ teardown() {
   assert_line vnd.docker.sandbox.kit.descriptor
 }
 
+@test "build pi-sbx: the Kit image carries its own OCI labels, not agent-shell's" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx
+
+  assert_equal "$(image_label pi-sbx org.opencontainers.image.title)" "pi-sbx"
+  assert_equal "$(image_label pi-sbx org.opencontainers.image.description)" "sbx Workload Kit running the Pi coding agent on agent-shell"
+  assert_equal "$(image_label pi-sbx org.opencontainers.image.base.name)" "dunearchitect/pi-box:agent-shell"
+}
+
 @test "build pi-sbx: the Kit image builds on the agent-shell just built, not the published one" {
   build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx
 
