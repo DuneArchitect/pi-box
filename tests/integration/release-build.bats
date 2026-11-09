@@ -3,8 +3,6 @@ load ../helpers/integration
 setup_file() {
   require_integration_preconditions
   make_head_repo "$BATS_FILE_TMPDIR"
-  write_version pibox-test-unlisted 0.1.0
-  commit_all "Add an image that docker-bake.hcl does not build"
 
   BUILD_DATE_BEFORE=$(date -u +%Y%m%d)
   build_showing_steps "$BATS_FILE_TMPDIR" build --release
@@ -23,7 +21,7 @@ setup() {
 }
 
 released_images() {
-  images_in "$repo" | grep -vx pibox-test-unlisted
+  images_in "$repo"
 }
 
 @test "build --release: tags every image with its name, its version, and a Snapshot tag" {
@@ -70,11 +68,6 @@ released_images() {
 
 @test "build --release: ends by printing the push command" {
   assert_equal "$(tail -n 1 "$BATS_FILE_TMPDIR/stdout")" "docker push -a $PIBOX_REPOSITORY"
-}
-
-@test "build --release: warns about an image the build did not produce, and still succeeds" {
-  [[ $(<"$BATS_FILE_TMPDIR/stderr") == *"pibox-test-unlisted was not built!"* ]] \
-    || fail "expected a warning that pibox-test-unlisted was not built"
 }
 
 @test "build --release: refuses while dunearchitect/pi-box tags exist locally" {

@@ -40,6 +40,12 @@ case $* in
     printf 'sha256:%064d\n' 0
     exit 0
     ;;
+  'image inspect '*)
+    [ -z "${PIBOX_STUB_RELEASE_INSPECT_FAILS-}" ] || exit 1
+    exit 0
+    ;;
+  'info '*) printf '[["io.containerd.snapshotter.v1"]]\n'; exit 0 ;;
+  'image ls '*) exit 0 ;;
   'buildx bake '*)
     printf 'docker %s\n' "$*"
     env | grep '_DIGEST=' | sort || true
@@ -106,6 +112,29 @@ EOF
 
   assert_stderr_contains "Base image pibox-test-beta-tools not built"
   refute_line "docker buildx bake --load pibox-test-alpha"
+}
+
+@test "build --release: refuses an image in neither build group, before building anything" {
+  make_grouped_repo
+  write_version pibox-test-unlisted 0.1.0
+  commit_all "Add an image in neither build group"
+
+  run -1 --separate-stderr release build --release
+
+  assert_stderr_contains "pibox-test-unlisted"
+  assert_stderr_contains "\"base-images\" or \"workload-kits\" group"
+  refute_output --partial "docker buildx bake"
+}
+
+@test "build --release: refuses when a grouped image was not built, without printing the push command" {
+  make_grouped_repo
+  commit_all "Group the images"
+  export PIBOX_STUB_RELEASE_INSPECT_FAILS=1
+
+  run -1 --separate-stderr release build --release
+
+  assert_stderr_contains "pibox-test-alpha was not built"
+  refute_output --partial "docker push"
 }
 
 @test "build pi-sbx: the real docker-bake.hcl groups build Base images first, then pi-sbx with baseImage pinned to the local agent-shell" {

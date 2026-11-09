@@ -104,12 +104,6 @@ usage_error() {
 }
 
 # ..:: utils ::..
-# usage: warn <message...>
-# prints: message to stderr
-warn() {
-  printf 'bin/release WARNING: %s\n' "$*" >&2
-}
-
 # list images
 # usage: images
 # prints: image names, one per line
@@ -407,6 +401,19 @@ docker image rm $(echo $existing_tags)"
   base_images=$(bake_group_targets base-images)
   workload_kits=$(bake_group_targets workload-kits)
 
+  # Validate images exist in docker-bake.hcl groups
+  if $release; then
+    ungrouped=
+    for image in $(images); do
+      case " $(echo $base_images $workload_kits) " in
+        *" $image "*) ;;
+        *) ungrouped="$ungrouped $image" ;;
+      esac
+    done
+    [ -z "$ungrouped" ] \
+      || die "Every image with a VERSION must be in the \"base-images\" or \"workload-kits\" group in docker-bake.hcl; add Base images to base-images and Workload Kits to workload-kits: $ungrouped"
+  fi
+
   # Base images build in the first pass, Workload Kits in the second.
   # When naming an image to build, Workload Kits cause every Base Image to build
   if [ $# -eq 0 ]; then
@@ -441,7 +448,7 @@ docker image rm $(echo $existing_tags)"
   if $release; then
     for image in $(images); do
       docker image inspect "$repository:$image" >/dev/null 2>&1 \
-        || warn "$image was not built! Add it to the \"base-images\" or \"workload-kits\" group in docker-bake.hcl"
+        || die "$image was not built, so it cannot be pushed; check its target in docker-bake.hcl"
     done
     printf '\nBuild success. To publish, run:\ndocker push -a %s\n' "$repository"
   fi
