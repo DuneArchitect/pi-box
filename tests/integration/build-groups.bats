@@ -63,12 +63,25 @@ EOF
 }
 
 # Make a synthetic repo whose docker-bake.hcl has pibox-test-beta-tools as its
-# one Base image and pibox-test-alpha as its one Workload Kit
-# usage: make_grouped_repo
+# one Base image and pibox-test-alpha as its one Workload Kit, whose baseImage
+# arg is pinned to the Base image digest as the real docker-bake.hcl does
+# usage: make_grouped_repo [<kit args>]
+#   <kit args>: HCL for the kit's args block, replacing the pinned baseImage;
+#   '' gives the kit no args
 # sets: repo; changes the current directory to $repo
 make_grouped_repo() {
+  local kit_args=${1-'baseImage = PIBOX_TEST_BETA_TOOLS_DIGEST == "" ? "dunearchitect/pi-box:pibox-test-beta-tools" : "${CUT_RELEASE ? "dunearchitect/pi-box:" : ""}pibox-test-beta-tools@${PIBOX_TEST_BETA_TOOLS_DIGEST}"'}
   make_synthetic_repo
-  cat > "$repo/docker-bake.hcl" <<'EOF'
+  cat > "$repo/docker-bake.hcl" <<EOF
+variable "CUT_RELEASE" {
+  type    = bool
+  default = false
+}
+
+variable "PIBOX_TEST_BETA_TOOLS_DIGEST" {
+  default = ""
+}
+
 group "base-images" {
   targets = ["pibox-test-beta-tools"]
 }
@@ -83,6 +96,9 @@ target "pibox-test-beta-tools" {
 
 target "pibox-test-alpha" {
   context = "pibox-test-alpha"
+  args = {
+    $kit_args
+  }
 }
 EOF
 }
@@ -95,6 +111,45 @@ EOF
   assert_line --index 0 "docker buildx bake --load base-images"
   assert_line --index 1 "docker buildx bake --load pibox-test-alpha"
   assert_line --index 2 "PIBOX_TEST_BETA_TOOLS_DIGEST=sha256:$(printf '%064d' 0)"
+}
+
+@test "build <Workload Kit>: refuses a kit built on the published Base image, before building the kit" {
+  make_grouped_repo 'baseImage = "dunearchitect/pi-box:pibox-test-beta-tools"'
+
+  run -1 --separate-stderr release build pibox-test-alpha
+
+  assert_stderr_contains "not pinned to a Base image built in this run: pibox-test-alpha"
+  assert_stderr_contains "dunearchitect/pi-box:pibox-test-beta-tools"
+  refute_line "docker buildx bake --load pibox-test-alpha"
+}
+
+@test "build <Workload Kit>: refuses a kit pinned to a Base image digest from another run, before building the kit" {
+  make_grouped_repo "baseImage = \"pibox-test-beta-tools@sha256:$(printf '%064d' 1)\""
+
+  run -1 --separate-stderr release build pibox-test-alpha
+
+  assert_stderr_contains "not pinned to a Base image built in this run: pibox-test-alpha"
+  refute_line "docker buildx bake --load pibox-test-alpha"
+}
+
+@test "build <Workload Kit>: refuses a kit with no baseImage arg, before building the kit" {
+  make_grouped_repo ''
+
+  run -1 --separate-stderr release build pibox-test-alpha
+
+  assert_stderr_contains "not pinned to a Base image built in this run: pibox-test-alpha"
+  assert_stderr_contains "baseImage: unset"
+  refute_line "docker buildx bake --load pibox-test-alpha"
+}
+
+@test "build --release: pins each Workload Kit to the published name of the Base image just built" {
+  make_grouped_repo
+  commit_all "Group the images"
+
+  run -0 --separate-stderr release build --release
+
+  assert_line "docker buildx bake --load --pull --no-cache workload-kits"
+  assert_line "baseImage=dunearchitect/pi-box:pibox-test-beta-tools@sha256:$(printf '%064d' 0)"
 }
 
 @test "build <Base image>: builds only that image, in a single bake" {
