@@ -402,7 +402,7 @@ docker image rm $(echo $existing_tags)"
   workload_kits=$(bake_group_targets workload-kits)
 
   # Validate images exist in docker-bake.hcl groups
-  if $release; then
+  if [ $# -eq 0 ]; then
     ungrouped=
     for image in $(images); do
       case " $(echo $base_images $workload_kits) " in
@@ -415,7 +415,7 @@ docker image rm $(echo $existing_tags)"
   fi
 
   # Base images build in the first pass, Workload Kits in the second.
-  # When naming an image to build, Workload Kits cause every Base Image to build
+  # Naming any Workload Kit adds the whole base-images group to the first pass
   if [ $# -eq 0 ]; then
     first_pass="base-images"
     second_pass="workload-kits"
@@ -432,7 +432,7 @@ docker image rm $(echo $existing_tags)"
   fi
 
   if $release; then
-    # Full release build, re-pulling all Upstream images
+    # Full release build, re-pulling all Upstream images and skipping the build cache, in both passes
     bake_options="--load --pull --no-cache"
   else # Local build
     bake_options="--load"
@@ -440,7 +440,7 @@ docker image rm $(echo $existing_tags)"
 
   docker buildx bake $bake_options $first_pass
   if [ -n "$second_pass" ]; then
-    # Workload Kits build against the pinned freshly-built base images
+    # Workload Kits build on the Base images just built, pinned by digest
     export_base_image_digests
     docker buildx bake $bake_options $second_pass
   fi

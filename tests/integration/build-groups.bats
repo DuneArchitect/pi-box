@@ -21,7 +21,8 @@ setup() {
 }
 
 # Put a docker stub first on PATH: it hands `buildx bake --print` to the real
-# docker, fakes `image inspect`, and prints any other command. A build bake
+# docker, fakes `image inspect`, `info` (containerd image store) and `image ls`
+# (no local tags) for --release, and prints any other command. A build bake
 # also prints the *_DIGEST env vars it was given, and each target's baseImage
 # as the real bake resolves it from them
 # usage: stub_docker
@@ -112,6 +113,17 @@ EOF
 
   assert_stderr_contains "Base image pibox-test-beta-tools not built"
   refute_line "docker buildx bake --load pibox-test-alpha"
+}
+
+@test "build: refuses an image in neither build group, before building anything" {
+  make_grouped_repo
+  write_version pibox-test-unlisted 0.1.0
+
+  run -1 --separate-stderr release build
+
+  assert_stderr_contains "pibox-test-unlisted"
+  assert_stderr_contains "\"base-images\" or \"workload-kits\" group"
+  refute_output --partial "docker buildx bake"
 }
 
 @test "build --release: refuses an image in neither build group, before building anything" {
