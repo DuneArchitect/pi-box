@@ -4,37 +4,28 @@ setup() {
   make_head_repo "$BATS_TEST_TMPDIR"
 }
 
+# Put a docker stub first on PATH: it answers `buildx bake --print` with no
+# targets, so named images build in one bake, and prints any other command
+# with PIBOX_TEST_RESOLVED. Build groups are tested in tests/integration/build-groups.bats
+# usage: stub_docker
+# sets: PATH
 stub_docker() {
   local stub_dir=$BATS_TEST_TMPDIR/stub-bin
   mkdir -p "$stub_dir"
   cat > "$stub_dir/docker" <<'EOF'
 #!/bin/sh
-targets_json() {
-  printf '{"target":{'
-  separator=
-  for target in $1; do
-    printf '%s"%s":{}' "$separator" "$target"
-    separator=,
-  done
-  printf '}}\n'
-}
 case $* in
-  'buildx bake --print base-images') targets_json "${PIBOX_STUB_BASE_IMAGES-}"; exit 0 ;;
-  'buildx bake --print workload-kits') targets_json "${PIBOX_STUB_WORKLOAD_KITS-}"; exit 0 ;;
-  'image inspect --format {{.Id}} '*)
-    [ -z "${PIBOX_STUB_INSPECT_FAILS-}" ] || exit 1
-    printf 'sha256:%064d\n' 0
-    exit 0
-    ;;
+  'buildx bake --print '*) printf '{"target":{}}\n'; exit 0 ;;
 esac
 printf 'docker %s\n' "$*"
 printf 'PIBOX_TEST_RESOLVED=%s\n' "${PIBOX_TEST_RESOLVED-unset}"
-env | grep '_DIGEST=' | sort || true
 EOF
   chmod +x "$stub_dir/docker"
   PATH=$stub_dir:$PATH
 }
 
+# Write an executable resolve-args hook for an image
+# usage: write_resolve_args <image> <shell line>
 write_resolve_args() {
   mkdir -p "$repo/$1"
   printf '#!/bin/sh\n%s\n' "$2" > "$repo/$1/resolve-args"
@@ -111,44 +102,6 @@ write_resolve_args() {
   run -0 --separate-stderr release build pibox-test-alpha
 
   assert_line "docker buildx bake --load pibox-test-alpha"
-}
-
-@test "build <Workload Kit>: builds the base-images group first, then the kit pinned to each Base image's digest" {
-  stub_docker
-  write_version pibox-test-alpha 0.1.0
-  write_version pibox-test-beta-tools 1.2.3
-  export PIBOX_STUB_BASE_IMAGES=pibox-test-beta-tools PIBOX_STUB_WORKLOAD_KITS=pibox-test-alpha
-
-  run -0 --separate-stderr release build pibox-test-alpha
-
-  assert_line --index 0 "docker buildx bake --load base-images"
-  assert_line --index 2 "docker buildx bake --load pibox-test-alpha"
-  assert_line --index 4 "PIBOX_TEST_BETA_TOOLS_DIGEST=sha256:$(printf '%064d' 0)"
-}
-
-@test "build <Base image>: builds only that image, in a single bake" {
-  stub_docker
-  write_version pibox-test-alpha 0.1.0
-  write_version pibox-test-beta-tools 1.2.3
-  export PIBOX_STUB_BASE_IMAGES=pibox-test-beta-tools PIBOX_STUB_WORKLOAD_KITS=pibox-test-alpha
-
-  run -0 --separate-stderr release build pibox-test-beta-tools
-
-  assert_output "docker buildx bake --load pibox-test-beta-tools
-PIBOX_TEST_RESOLVED=unset"
-}
-
-@test "build <Workload Kit>: refuses when a Base image was not built, before building the kit" {
-  stub_docker
-  write_version pibox-test-alpha 0.1.0
-  write_version pibox-test-beta-tools 1.2.3
-  export PIBOX_STUB_BASE_IMAGES=pibox-test-beta-tools PIBOX_STUB_WORKLOAD_KITS=pibox-test-alpha
-  export PIBOX_STUB_INSPECT_FAILS=1
-
-  run -1 --separate-stderr release build pibox-test-alpha
-
-  assert_stderr_contains "Base image pibox-test-beta-tools was not built"
-  refute_line "docker buildx bake --load pibox-test-alpha"
 }
 
 @test "build: refuses when resolve-args fails, before running bake" {

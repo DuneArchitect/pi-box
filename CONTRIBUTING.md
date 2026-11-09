@@ -13,7 +13,7 @@ bin/tests tests/release/cut.bats       # specific files
 
 ### Fast tier (`tests/release/`)
 
-Covers `add`, `cut`, `build` argument checks, and the command dispatcher. It needs no Docker daemon: the helpers point `DOCKER_HOST` at a socket that doesn't exist, so any Docker call fails. Each test runs `bin/release` against a throwaway git repo with synthetic images (`pibox-test-alpha`, `pibox-test-beta-tools`) and ignores your global git config. Run it before every pull request.
+Covers `add`, `cut`, `build` argument checks, and the command dispatcher. It needs `jq`, but no Docker daemon: the helpers point `DOCKER_HOST` at a socket that doesn't exist, so any Docker call fails. Each test runs `bin/release` against a throwaway git repo with synthetic images (`pibox-test-alpha`, `pibox-test-beta-tools`) and ignores your global git config. Run it before every pull request.
 
 ### Integration tier (`tests/integration/`)
 
@@ -22,6 +22,7 @@ Runs `bin/release build` and `bin/release build --release` against the real imag
 - `jq` and `curl`
 - A running Docker daemon with the containerd image store
 - No local tags for the publish targets. The suite refuses to start otherwise and prints the `docker image rm` command to clear them. Tagged images created by the test are removed upon completion.
+- `tests/integration/build-groups.bats` is the exception: it checks how `bin/release build` reads the `base-images` and `workload-kits` groups from `docker-bake.hcl`, using the real `docker buildx bake --print` and a stub for every other Docker call.
 
 *NOTE: Integration tests build from your local tree, but gitignored files are not included.* Therefore if you are using a `docker-bake.override.hcl`, the test build will differ from the actual output.
 
