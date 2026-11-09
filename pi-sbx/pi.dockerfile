@@ -32,6 +32,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         libstdc++6 \
     && mkdir -p /usr/local/bin \
     && ln -sf /usr/bin/fdfind /usr/local/bin/fd \
+    && fd --version \
     && rm -rf /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
 
 # Node runtime copied from the node stage, with npm/npx wired onto PATH.
@@ -41,7 +42,8 @@ COPY --link --from=node /usr/lib/nodejs/npm /usr/local/lib/nodejs/npm
 RUN ln -s ../lib/nodejs/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/nodejs/npm/bin/npx-cli.js /usr/local/bin/npx \
     && node -e 'const [maj, min] = process.versions.node.split(".").map(Number); if (maj < 22 || (maj === 22 && min < 19)) { console.error("Pi needs Node >= 22.19; found " + process.versions.node); process.exit(1); }' \
-    && npm --version
+    && npm --version \
+    && npx --version
 
 # Environment Variables: disable telemetry and pin Pi's config and session dirs
 ENV PI_TELEMETRY=0 \
