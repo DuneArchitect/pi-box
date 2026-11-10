@@ -58,6 +58,12 @@ released_images() {
   done
 }
 
+@test "build --release: pi-sbx-docker builds on the agent-shell-docker from the same build, on every platform" {
+  for platform in linux/amd64 linux/arm64; do
+    assert_builds_on "$PIBOX_REPOSITORY:pi-sbx-docker" "$PIBOX_REPOSITORY:agent-shell-docker" "$platform"
+  done
+}
+
 @test "build --release: labels every image with the commit it was built from and its version" {
   revision=$(head_commit)
   for image in $(released_images); do
