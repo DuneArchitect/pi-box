@@ -7,8 +7,8 @@
 # Build from the repo root, on the agent-shell built in the same run, with:
 #   bin/release build pi-sbx
 
-# agent-shell Base image, pinned by bin/release as name:tag@sha256:<digest>
-ARG BASE_IMAGE
+# agent-shell Base image, replaced by bin/release as name:tag@sha256:<digest>
+ARG BASE_IMAGE=dunearchitect/pi-box:agent-shell
 
 # Node source stage: the node binary and npm are copied out of it
 FROM dhi.io/node:24-debian13-dev AS node
