@@ -131,6 +131,15 @@ image_annotation_keys() {
   done | sort -u
 }
 
+image_annotation() {
+  local layout file
+  layout=$(mktemp -d "$BATS_TEST_TMPDIR/layout.XXXXXX")
+  docker save "$1" | tar -x -C "$layout"
+  for file in "$layout/index.json" "$layout"/blobs/sha256/*; do
+    jq -r --arg key "$2" '(.annotations // {})[$key] // empty, (.manifests[]?.annotations // {})[$key] // empty' "$file" 2> /dev/null || true
+  done | sort -u
+}
+
 # ..:: Build Progress ::..
 # Filter build output down to the first line of each build step, e.g.
 # `#5 [agent-shell 2/4] RUN ...`, greyed out when bin/tests enables color

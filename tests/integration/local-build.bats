@@ -62,6 +62,30 @@ teardown() {
   assert_line vnd.docker.sandbox.kit.descriptor
 }
 
+@test "build pi-sbx-docker: the Kit descriptor requests the in-sandbox Docker Engine" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx-docker
+
+  run -0 jq -r '.capabilities[].type' <<< "$(image_annotation pi-sbx-docker vnd.docker.sandbox.kit.descriptor)"
+  assert_line com.docker.sandbox/dockerd@1
+}
+
+@test "build pi-sbx-docker: the Kit descriptor allows image pulls from Docker registries, but not pushes" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx-docker
+
+  run -0 jq -r '
+    [.capabilities[] | select(.type == "com.docker.sandbox/network-policy@2")
+      | .config.runtime.allow[] | if type == "string" then {hosts: [.]} else . end
+      | (.methods // ["any"] | join(",")) as $methods
+      | .hosts[] | select(test("(^|[.])docker[.](io|com):|^dhi[.]io:"))
+      | "\(.) \($methods)"]
+    | sort[]
+  ' <<< "$(image_annotation pi-sbx-docker vnd.docker.sandbox.kit.descriptor)"
+  assert_output "auth.docker.io:443 GET,HEAD
+dhi.io:443 GET,HEAD
+production.cloudfront.docker.com:443 GET,HEAD
+registry-1.docker.io:443 GET,HEAD"
+}
+
 @test "build pi-sbx-docker: the Kit image carries its own OCI labels, not agent-shell-docker's" {
   build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx-docker
 
