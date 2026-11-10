@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+version=$(curl -fsSL https://pi.dev/api/installer/releases/latest | jq -er .version)
+printf 'PI_VERSION=%s\n' "$version"
