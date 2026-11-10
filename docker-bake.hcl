@@ -96,8 +96,6 @@ variable "SNAPSHOT_DATE" {
 
 # ..:: functions ::..
 # Append version and snapshot to tags only when using CUT_RELEASE
-# usage: tags(<image>, <IMAGE>_VERSION), e.g. tags("agent-shell", AGENT_SHELL_VERSION)
-# returns: [<image>] locally, or the latest, version, and Snapshot tags with CUT_RELEASE
 function "tags" {
   params = [image, version]
   result = CUT_RELEASE ? [
@@ -107,9 +105,7 @@ function "tags" {
   ] : ["${image}"]
 }
 
-# Pin a Workload Kit's Base image to the local digest, or the published image when unset
-# usage: base_image_tag(<image>, <IMAGE>_DIGEST), e.g. base_image_tag("agent-shell", AGENT_SHELL_DIGEST)
-# returns: <first tag of image>@<digest>, or dunearchitect/pi-box:<image> when digest is ""
+# Returns the Base image digest, used by Workload kit builds
 function "base_image_tag" {
   params = [image, digest]
   result = digest == "" ? "dunearchitect/pi-box:${image}" : "${tags(image, "")[0]}@${digest}"

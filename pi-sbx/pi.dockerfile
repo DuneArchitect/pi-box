@@ -52,8 +52,8 @@ ENV PI_TELEMETRY=0 \
 
 USER agent
 
-# Installs Pi as the agent user, then verifies the installed version matches
-# PI_VERSION and that `pi` resolves to ~/.local/bin
+# Installs Pi as the agent user, then verifies the installed
+# version == PI_VERSION and that `pi` resolves to ~/.local/bin
 ARG PI_VERSION
 RUN --mount=type=bind,from=pi-installer,source=/install.sh,target=/tmp/pi-install.sh \
     --mount=type=cache,target=/tmp/npm-cache,uid=1000,gid=1000,sharing=locked \
@@ -69,5 +69,4 @@ LABEL org.opencontainers.image.title="pi-sbx" \
       org.opencontainers.image.base.name="dunearchitect/pi-box:agent-shell" \
       com.docker.sandboxes.flavor="pi"
 
-# Run Pi directly
 ENTRYPOINT ["pi"]

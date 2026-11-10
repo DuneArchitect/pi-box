@@ -468,7 +468,7 @@ docker image rm $(echo $existing_tags)"
   done
 
   if $release; then
-    # Full release build, re-pulling all Upstream images and skipping the build cache, in both passes
+    # Full release build, re-pulling all Upstream images and skipping the build cache
     bake_options="--load --pull --no-cache"
   else # Local build
     bake_options="--load"

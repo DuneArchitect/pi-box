@@ -13,6 +13,8 @@ licenses: [MIT]
 version: "${{ kit.args.kitVersion }}"
 dockerfile: ./pi.dockerfile
 
+# kitVersion is used only to set the version of this kit,
+# the PI_SBX_VERSON buildArg is unused, but fails if missing
 args:
   kitVersion:
     required: true
