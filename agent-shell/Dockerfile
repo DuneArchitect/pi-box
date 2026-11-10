@@ -22,8 +22,7 @@ ARG BASE_IMAGE
 LABEL org.opencontainers.image.title="agent-shell" \
       org.opencontainers.image.description="Minimal base image for docker sbx kits" \
       org.opencontainers.image.base.name="${BASE_IMAGE}" \
-      com.docker.sandboxes.flavor="shell" \
-      com.docker.sandboxes.base="${BASE_IMAGE}"
+      com.docker.sandboxes.flavor="shell"
 
 # Strict bash for RUN steps: stop on errors, unset variables, and pipe failures
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
@@ -36,7 +35,7 @@ USER root
 #   Remove once Debian's security tracker marks this fixed for trixie.
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
-    apt-get update \
+    apt-get update --error-on=any \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         bash \
         ca-certificates \

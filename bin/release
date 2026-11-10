@@ -40,7 +40,8 @@ help_build() {
 usage: bin/release build [--release | image...]
 
 Build images and load them into the local image store. With no image named,
-or with --release, builds every image. A named image builds images it depends on first.
+or with --release, builds every image. Naming a Workload Kit builds every Base
+image first, then builds the kit on the Base images just built.
 
   --release   Release build: linux/amd64 and linux/arm64, SBOM and provenance,
               fresh upstream content, and the version and Snapshot tags.
@@ -103,12 +104,6 @@ usage_error() {
 }
 
 # ..:: utils ::..
-# usage: warn <message...>
-# prints: message to stderr
-warn() {
-  printf 'bin/release WARNING: %s\n' "$*" >&2
-}
-
 # list images
 # usage: images
 # prints: image names, one per line
@@ -148,11 +143,103 @@ version_of() {
   ' "$root/$1/VERSION" || die "$1/VERSION must be a single line X.Y.Z"
 }
 
-# Format image name into docker bake version var
+# Format image name into docker-bake var
 # usage: bake_version_variable <image>
 # prints: bake variable name, e.g. AGENT_SHELL_VERSION
 bake_version_variable() {
   printf '%s\n' "$1" | awk '{ gsub(/-/, "_"); print toupper($0) "_VERSION" }'
+}
+
+# Format image name into docker-bake var
+# usage: bake_digest_variable <image>
+# prints: bake variable name, e.g. AGENT_SHELL_DIGEST
+bake_digest_variable() {
+  printf '%s\n' "$1" | awk '{ gsub(/-/, "_"); print toupper($0) "_DIGEST" }'
+}
+
+# List the targets a docker-bake.hcl group resolves to
+# usage: bake_group_targets <group>
+# prints: target names, one per line; exits if bake or jq fails
+bake_group_targets() {
+  # CUT_RELEASE false here to bypass --release validation while getting group targets
+  printed=$(CUT_RELEASE=false docker buildx bake --print "$1") \
+    || die "Cannot read the \"$1\" group from docker-bake.hcl"
+  printf '%s\n' "$printed" | jq -r '.target | keys[]' \
+    || die "Cannot list the targets of the \"$1\" group in docker-bake.hcl"
+}
+
+# Pin Workload Kits to the Base images just built
+# usage: export_base_image_digests
+# reads: base_images (names, one per line), release (true or false)
+# sets: <IMAGE>_DIGEST env var per Base image, pinned_refs (<ref>@<digest> per Base image);
+#   exits if image not found
+export_base_image_digests() {
+  pinned_refs=
+  for base_image in $base_images; do
+    if $release; then
+      ref=$repository:$base_image
+    else
+      ref=$base_image
+    fi
+    digest=$(docker image inspect --format '{{.Id}}' "$ref") \
+      || die "Base image $ref not built; Workload Kits cannot be pinned to it"
+    export "$(bake_digest_variable "$base_image")=$digest" # eg. AGENT_SHELL_DIGEST=$digest
+    pinned_refs="$pinned_refs$ref@$digest
+"
+  done
+}
+
+# Refuse Workload Kits whose baseImage, is not a Base image just built
+# usage: require_pinned_workload_kits
+# reads: second_pass (Workload Kit targets), pinned_refs (from export_base_image_digests)
+# exits: if any Workload Kit's baseImage is unset or not in pinned_refs
+require_pinned_workload_kits() {
+  # Read each Workload Kit's baseImage arg as bake resolves it, then list as unpinned
+  # any kit whose baseImage is unset or not in pinned_refs, ie. "pi-sbx (baseImage: <value>)"
+  printed=$(docker buildx bake --print $second_pass) \
+    || die "Cannot read the Workload Kit targets from docker-bake.hcl:$second_pass"
+  # 1. jq reads bake's JSON and prints one line per unpinned Workload Kit
+  # 2. passes $pinned_refs into jq as the string $pinned
+  # 3. turns $pinned into an array of <ref>@<digest> strings,
+  #    dropping the empty entry after the trailing newline
+  # 4. emits each kit as {key: <kit name>, value: <kit target>}
+  # 5. keeps only kits whose baseImage is not in $refs;
+  # 6. prints the kit name and its baseImage, or "unset"
+  unpinned=$(printf '%s\n' "$printed" | jq -r --arg pinned "$pinned_refs" '
+    ($pinned | split("\n") | map(select(. != ""))) as $refs
+    | .target | to_entries[]
+    | select((.value.args.baseImage // "") | IN($refs[]) | not)
+    | "\(.key) (baseImage: \(.value.args.baseImage // "unset"))"') \
+    || die "Cannot read the baseImage args of the Workload Kits in docker-bake.hcl"
+  # Empty when every kit is pinned, otherwise `echo $unpinned` joins the kit lines with spaces
+  [ -z "$unpinned" ] \
+    || die "Workload Kits not pinned to a Base image built in this run: $(echo $unpinned). Set each kit's baseImage arg to base_image_tag(<image>, <IMAGE>_DIGEST) for an image in the \"base-images\" group in docker-bake.hcl"
+}
+
+# Run an image's optional resolve-args hook, which prints build args for export
+# usage: resolve_args <image>
+# sets: an env var per KEY=VALUE line the hook prints; exits if the hook fails or prints an invalid line
+resolve_args() {
+  hook=$root/$1/resolve-args
+  [ -e "$hook" ] || return 0
+  [ -x "$hook" ] || die "$1/resolve-args must be executable"
+  resolved=$("$hook") || die "$1/resolve-args failed"
+  [ -n "$resolved" ] || die "$1/resolve-args printed nothing; expected KEY=VALUE lines"
+  while IFS= read -r line; do
+    case $line in
+      *=*) ;;
+      *) die "$1/resolve-args printed a line that is not KEY=VALUE: $line" ;;
+    esac
+    key=${line%%=*}
+    value=${line#*=}
+    case $key in # Validates ENV_VAR formatting
+      '' | [!A-Z_]* | *[!A-Z0-9_]*) die "$1/resolve-args printed an invalid key: $key" ;;
+    esac
+    [ -n "$value" ] || die "$1/resolve-args printed an empty value for $key"
+    export "$key=$value"
+  done <<EOF
+$resolved
+EOF
 }
 
 # grabs changeset files for each image and prints filepaths
@@ -333,17 +420,76 @@ docker image rm $(echo $existing_tags)"
   CUT_RELEASE=$release
   export GIT_SHA SNAPSHOT_DATE CUT_RELEASE
 
+  # Separate base_images from workload_kits
+  command -v jq >/dev/null || die "bin/release build needs jq to read the groups in docker-bake.hcl"
+  base_images=$(bake_group_targets base-images)
+  workload_kits=$(bake_group_targets workload-kits)
+
+  # Validate images exist in docker-bake.hcl groups
+  if [ $# -eq 0 ]; then
+    ungrouped=
+    for image in $(images); do
+      case " $(echo $base_images $workload_kits) " in
+        *" $image "*) ;;
+        *) ungrouped="$ungrouped $image" ;;
+      esac
+    done
+    [ -z "$ungrouped" ] \
+      || die "Every image with a VERSION must be in the \"base-images\" or \"workload-kits\" group in docker-bake.hcl; add Base images to base-images and Workload Kits to workload-kits: $ungrouped"
+  fi
+
+  # Base images build in the first pass, Workload Kits in the second.
+  # Naming any Workload Kit adds the whole base-images group to the first pass
+  if [ $# -eq 0 ]; then
+    first_pass="base-images"
+    second_pass="workload-kits"
+  else
+    first_pass=
+    second_pass=
+    for image in "$@"; do
+      case " $(echo $workload_kits) " in
+        *" $image "*) second_pass="$second_pass $image" ;;
+        *) first_pass="$first_pass $image" ;;
+      esac
+    done
+    [ -z "$second_pass" ] || first_pass="base-images$first_pass"
+  fi
+
+  # Run resolve-args once for every image that builds
+  if [ $# -eq 0 ]; then
+    resolve_images=$(images)
+  elif [ -n "$second_pass" ]; then
+    resolve_images=$(printf '%s\n' $base_images "$@" | awk '!seen[$0]++')
+  else
+    resolve_images=$*
+  fi
+  for image in $resolve_images; do
+    resolve_args "$image"
+  done
+
   if $release; then
-    # Run full release build, re-pulling all base images
-    docker buildx bake --load --pull --no-cache
+    # Full release build, re-pulling all Upstream images and skipping the build cache
+    bake_options="--load --pull --no-cache"
+  else # Local build
+    bake_options="--load"
+  fi
+
+  docker buildx bake $bake_options $first_pass \
+    || die "Base image pass failed: docker buildx bake $(echo $bake_options $first_pass)"
+  if [ -n "$second_pass" ]; then
+    # Workload Kits build on the Base images just built, pinned by digest
+    export_base_image_digests
+    require_pinned_workload_kits
+    docker buildx bake $bake_options $second_pass \
+      || die "Workload Kit pass failed: docker buildx bake $(echo $bake_options $second_pass)"
+  fi
+
+  if $release; then
     for image in $(images); do
       docker image inspect "$repository:$image" >/dev/null 2>&1 \
-        || warn "$image was not built! Add it to the \"default\" group in docker-bake.hcl"
+        || die "$image was not built, so it cannot be pushed; check its target in docker-bake.hcl"
     done
     printf '\nBuild success. To publish, run:\ndocker push -a %s\n' "$repository"
-  else
-    # Default local build with given image names, or the default group
-    docker buildx bake --load "$@"
   fi
 }
 

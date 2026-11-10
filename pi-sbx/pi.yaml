@@ -3,31 +3,46 @@
 schemaVersion: "3"
 kind: workload
 displayName: Pi
+author: DuneArchitect
 description: >-
-  The Pi coding agent on the hardened shell template, installed from a
-  lockfile with every dependency integrity-checked, using OpenCode Zen as
-  its model provider.
-sourceUrl: https://github.com/earendil-works/pi
+  The Pi coding agent (https://github.com/earendil-works/pi) on the pi-box
+  agent-shell base image, installed with Pi's official installer and using
+  OpenCode Zen as its model provider.
+sourceUrl: https://github.com/DuneArchitect/pi-box
 licenses: [MIT]
-version: "${{ kit.args.version }}"
+version: "${{ kit.args.kitVersion }}"
+dockerfile: ./pi.dockerfile
 
+# kitVersion is used only to set the version of this kit,
+# the PI_SBX_VERSON buildArg is unused, but fails if missing
 args:
-  version:
-    default: "1.4.0"
+  kitVersion:
+    required: true
     pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
-    description: Pi release to install; must match package-lock.json
+    description: pi-sbx Release version, from pi-sbx/VERSION
+    buildArg: PI_SBX_VERSION
+  piVersion:
+    required: true
+    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+    description: Pi release to install, as published by pi.dev
     buildArg: PI_VERSION
+  baseImage:
+    required: true
+    description: agent-shell Base image the Kit image builds on, pinned by bin/release as name:tag@sha256:<digest>
+    buildArg: BASE_IMAGE
 
-provides: ["pi@${{ kit.args.version }}"]
+provides: ["pi@${{ kit.args.piVersion }}"]
 
 capabilities:
   - type: com.docker.sandbox/sbx@1
 
-  - type: com.docker.sandbox/network-policy@1
+  - type: com.docker.sandbox/network-policy@2
     config:
       runtime:
         allow:
           - opencode.ai:443
+          - hosts: [pi.dev:443, registry.npmjs.org:443]
+            methods: [GET, HEAD]
 
   - type: com.docker.sandbox/credential@1
     name: OpenCode Zen
@@ -48,17 +63,6 @@ capabilities:
     config:
       path: /home/agent/.pi/agent/sessions
       size: 2g
-
-  - type: com.docker.sandbox/lifecycle@1
-    config:
-      install:
-        - command: mkdir -p /home/agent/.pi/agent/sessions && chown 1000:1000 /home/agent/.pi /home/agent/.pi/agent /home/agent/.pi/agent/sessions
-          user: "0"
-          description: Hand Pi's agent dir and the sessions volume root to the agent user
-      startup:
-        - command: [sh, -c, "chown 1000:1000 /home/agent/.pi/agent/sessions 2>/dev/null || true"]
-          user: "0"
-          description: Re-own the sessions volume root after a container swap
 
   - type: com.docker.sandbox/agent-sessions@1
     description: Drive Pi sessions headlessly
@@ -81,19 +85,13 @@ capabilities:
     config:
       path: /home/agent/.pi/agent/skills
 
-  - type: com.docker.sandbox/agent-context@1
-    optional: true
-    config: &agent-context
+  - type: com.docker.sandbox/agent-context@2
+    config:
       filename: AGENTS.md
       directory: /home/agent/.pi/agent
       content: |
-        # Pi sandbox
+        # Sandboxed Pi
 
-        This sandbox runs Pi with the OpenCode Zen provider. OPENCODE_API_KEY
-        holds a proxy-managed sentinel, not the real key. Outbound network
-        access is limited to opencode.ai; other hosts are refused. Pi itself
-        is installed read-only under /opt/pi, so `pi update` is unavailable.
-
-  - type: com.docker.sandbox/agent-context@2
-    optional: true
-    config: *agent-context
+        Pi is running inside a docker sandbox microVM.
+        Network access is restricted to an allowlist; if a necessary request fails
+        with HTTP 403 ask the user to allow the domain.
