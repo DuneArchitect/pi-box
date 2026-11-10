@@ -17,9 +17,7 @@ FROM dunearchitect/pi-box:agent-shell
 LABEL org.opencontainers.image.title="agent-shell-docker" \
       org.opencontainers.image.description="Minimal base image for sbx agent harnesses with a Docker engine" \
       org.opencontainers.image.base.name="dunearchitect/pi-box:agent-shell" \
-      com.docker.sandboxes.flavor="shell-docker" \
-      com.docker.sandboxes.base="dunearchitect/pi-box:agent-shell" \
-      com.docker.sandboxes.start-docker="true"
+      com.docker.sandboxes.flavor="shell-docker"
 
 # Strict bash for RUN steps: stop on errors, unset variables, and pipe failures
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
@@ -32,7 +30,7 @@ USER root
 # - Adds `agent` to the `docker` group so it can use the daemon without sudo
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
-    apt-get update \
+    apt-get update --error-on=any \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         containerd.io \
         docker-buildx-plugin \
