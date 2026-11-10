@@ -56,6 +56,20 @@ variable "PI_SBX_VERSION" {
   }
 }
 
+variable "PI_SBX_DOCKER_VERSION" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || PI_SBX_DOCKER_VERSION != ""
+    error_message = "PI_SBX_DOCKER_VERSION is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex(SEMVER_REGEX, PI_SBX_DOCKER_VERSION))
+    error_message = "PI_SBX_DOCKER_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
+  }
+}
+
 variable "PI_VERSION" {
   default = ""
 
@@ -77,6 +91,16 @@ variable "AGENT_SHELL_DIGEST" {
   validation {
     condition = can(regex("^(sha256:[0-9a-f]{64})?$", AGENT_SHELL_DIGEST))
     error_message = "AGENT_SHELL_DIGEST must be in format sha256:<64 hex digits>"
+  }
+}
+
+# Local agent-shell-docker digest, set by bin/release after building Base images
+variable "AGENT_SHELL_DOCKER_DIGEST" {
+  default = ""
+
+  validation {
+    condition = can(regex("^(sha256:[0-9a-f]{64})?$", AGENT_SHELL_DOCKER_DIGEST))
+    error_message = "AGENT_SHELL_DOCKER_DIGEST must be in format sha256:<64 hex digits>"
   }
 }
 
@@ -125,7 +149,7 @@ group "base-images" {
 
 # Built by bin/release after base-images, in a second bake
 group "workload-kits" {
-  targets = ["pi-sbx"]
+  targets = ["pi-sbx", "pi-sbx-docker"]
 }
 
 # Multi-platform build and attestation only when using CUT_RELEASE
@@ -176,4 +200,18 @@ target "pi-sbx" {
   }
 }
 
-# Future Workload Kit targets go here, e.g. pi-sbx-docker; add each to workload-kits.
+target "pi-sbx-docker" {
+  inherits   = ["_common"]
+  context    = "pi-sbx-docker"
+  dockerfile = "pi.yaml"
+  args = {
+    kitVersion = PI_SBX_DOCKER_VERSION
+    piVersion  = PI_VERSION
+    # The Kit frontend does not support contexts, so the Base image is passed as an arg
+    baseImage  = base_image_tag("agent-shell-docker", AGENT_SHELL_DOCKER_DIGEST)
+  }
+  tags = tags("pi-sbx-docker", PI_SBX_DOCKER_VERSION)
+  labels = {
+    "org.opencontainers.image.version" = PI_SBX_DOCKER_VERSION
+  }
+}

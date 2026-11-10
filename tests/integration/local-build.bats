@@ -53,3 +53,25 @@ teardown() {
 
   assert_builds_on pi-sbx agent-shell
 }
+
+@test "build pi-sbx-docker: the Kit image carries its descriptor annotation" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx-docker
+
+  assert_image_exists pi-sbx-docker
+  run -0 image_annotation_keys pi-sbx-docker
+  assert_line vnd.docker.sandbox.kit.descriptor
+}
+
+@test "build pi-sbx-docker: the Kit image carries its own OCI labels, not agent-shell-docker's" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx-docker
+
+  assert_equal "$(image_label pi-sbx-docker org.opencontainers.image.title)" "pi-sbx-docker"
+  assert_equal "$(image_label pi-sbx-docker org.opencontainers.image.description)" "sbx Workload Kit running the Pi coding agent on agent-shell-docker"
+  assert_equal "$(image_label pi-sbx-docker org.opencontainers.image.base.name)" "dunearchitect/pi-box:agent-shell-docker"
+}
+
+@test "build pi-sbx-docker: the Kit image builds on the agent-shell-docker just built, not the published one" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx-docker
+
+  assert_builds_on pi-sbx-docker agent-shell-docker
+}

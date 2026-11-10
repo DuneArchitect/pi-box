@@ -262,11 +262,25 @@ EOF
   assert_line "baseImage=agent-shell@sha256:$(printf '%064d' 0)"
 }
 
-@test "build --release: the real docker-bake.hcl groups build with PI_VERSION from pi-sbx/resolve-args" {
+@test "build pi-sbx-docker: the real docker-bake.hcl groups build Base images first, then pi-sbx-docker with baseImage pinned to the local agent-shell-docker" {
+  make_head_repo "$BATS_TEST_TMPDIR"
+  # The hook fetches PI_VERSION from pi.dev, not needed for a test that does not build
+  rm "$repo/pi-sbx-docker/resolve-args"
+
+  run -0 --separate-stderr release build pi-sbx-docker
+
+  assert_line --index 0 "docker buildx bake --load base-images"
+  assert_line --index 1 "docker buildx bake --load pi-sbx-docker"
+  assert_line "AGENT_SHELL_DOCKER_DIGEST=sha256:$(printf '%064d' 0)"
+  assert_line "baseImage=agent-shell-docker@sha256:$(printf '%064d' 0)"
+}
+
+@test "build --release: the real docker-bake.hcl groups build with PI_VERSION from the Workload Kits' resolve-args" {
   make_head_repo "$BATS_TEST_TMPDIR"
   # The groups are read before resolve-args sets PI_VERSION, which CUT_RELEASE requires;
   # the stub hook stands in for the pi.dev lookup
   printf '#!/bin/sh\necho PI_VERSION=1.2.3\n' > "$repo/pi-sbx/resolve-args"
+  printf '#!/bin/sh\necho PI_VERSION=1.2.3\n' > "$repo/pi-sbx-docker/resolve-args"
   commit_all "Stub the pi.dev lookup"
 
   run -0 --separate-stderr release build --release
@@ -274,4 +288,5 @@ EOF
   assert_line "docker buildx bake --load --pull --no-cache base-images"
   assert_line "docker buildx bake --load --pull --no-cache workload-kits"
   assert_line "baseImage=dunearchitect/pi-box:agent-shell@sha256:$(printf '%064d' 0)"
+  assert_line "baseImage=dunearchitect/pi-box:agent-shell-docker@sha256:$(printf '%064d' 0)"
 }
