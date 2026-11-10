@@ -45,9 +45,10 @@ image first, then builds the kit on the Base images just built.
 
   --release   Release build: linux/amd64 and linux/arm64, SBOM and provenance,
               fresh upstream content, and the version and Snapshot tags.
-              Needs a clean tree, no pending changesets, Docker's containerd
-              image store, and no dunearchitect/pi-box tags locally. Provides
-              push command to the user, publishes nothing.
+              Needs main matching origin/main, a clean tree, no pending
+              changesets, Docker's containerd image store, and no
+              dunearchitect/pi-box tags locally. Provides push command to the
+              user, publishes nothing.
   -h, --help  Show this help.
 EOF
 }
@@ -78,11 +79,12 @@ usage: bin/release cut [--dry-run]
 
 Cut a Release of every image with pending changesets: set VERSION from the
 largest size, prepend CHANGELOG.md, remove the changesets, and make one commit.
-Run it on your branch as the last commit before merging into main. Refuses on
-main or with uncommitted changes, except with --dry-run.
+Maintainers run it on main, then push. Refuses off main, with uncommitted
+changes, or when main does not match origin/main after fetching it, except
+with --dry-run. Does not push.
 
   --dry-run   Print the image=version pairs a cut would release, and change
-              nothing. Skips the main and clean-tree checks.
+              nothing. Skips the main, origin, and clean-tree checks.
   -h, --help  Show this help.
 EOF
 }
@@ -264,6 +266,15 @@ require_clean_tree() {
   fi
 }
 
+require_synced_main() {
+  [ "$(git -C "$root" symbolic-ref --quiet --short HEAD || true)" = main ] \
+    || die "$1 runs only on main; switch to main"
+  git -C "$root" fetch -q origin main \
+    || die "Cannot fetch main from origin; $1 needs main to match origin/main"
+  [ "$(git -C "$root" rev-parse HEAD)" = "$(git -C "$root" rev-parse FETCH_HEAD)" ] \
+    || die "main does not match origin/main; pull or push main so they match before running $1"
+}
+
 # function accepts a prompt and then takes input from user
 # usage: ask <prompt>
 # sets: answer (trimmed line from stdin); exits on EOF with no input
@@ -387,10 +398,11 @@ cmd_build() {
   # Run --release checks
   if $release; then
     require_clean_tree
+    require_synced_main "bin/release build --release"
     # Validate no pending changesets
     pending=$(pending_changesets)
     if [ -n "$pending" ]; then
-      die "Pending changesets must cut a Release before building with --release; run 'bin/release cut' and merge to branch 'main' first:
+      die "Pending changesets must cut a Release before building with --release; run 'bin/release cut' on main and push it first:
 $pending"
     fi
     # Validate docker engine running
@@ -573,9 +585,7 @@ cmd_cut() {
   cd "$root"
   if ! $dry_run; then
     require_clean_tree
-    if [ "$(git symbolic-ref --quiet --short HEAD || true)" = main ]; then
-      die "refusing to cut a Release on main; cut it on your branch as its last commit before merging"
-    fi
+    require_synced_main "bin/release cut"
   fi
 
   plan=

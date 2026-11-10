@@ -60,33 +60,49 @@ Note that in the future these images are rebuilt on a schedule. Therefore, indiv
    * Run from an image's directory, or name the image: `bin/release add agent-shell --patch --description "Refresh CA bundle"`
    * The bump-size is one of `--patch`, `--minor`, or `--major`. The description becomes the changelog line written to `<image>/.changeset/<slug>.<size>.md`. Without `--description`, it asks for a one-line description.
    * Changesets can also be written by hand: the body is one changelog line without a leading `-`. Indent any further lines under its bullet.
-2. Run `bin/tests` (and `bin/tests --int` if the build changed). Then, before opening a pull request into `main`, run `bin/release cut` on the branch as its last commit. For each image with pending changesets it takes the largest bump-size, writes `VERSION`, prepends to `CHANGELOG.md`, removes the changesets and commits, e.g. `Release agent-shell 0.4.1, agent-shell-docker 0.2.1`.
-   * Preview first with `bin/release cut --dry-run`, which prints the `image=version` pairs it would release and changes nothing. It runs anywhere, including on `main` or with uncommitted changes.
-3. Open a pull request into `main`. Ensure your branch is properly rebased off `main`; PR's must be rebased so two merges can't cut the same version. PRs are squashed by a maintainer before merge. 
+2. Run `bin/tests` (and `bin/tests --int` if the build changed).
+3. Open a pull request into `main`. Ensure your branch is properly rebased off `main`. PRs carry changesets but never cut a Release. PRs are squashed by a maintainer before merge.
 
-### Batching
+Merged changesets stay pending on `main` until a maintainer cuts a Release.
 
-Changes can be batched by utilizing a feature or rc branch to keep their changesets pending. When the feature branch is ready to be merged to `main`, then cut the release as above.
+### Cutting a Release (maintainers)
+
+Releases are cut only on `main`, by a maintainer. One cut releases every image with pending changesets.
+
+```sh
+git switch main
+git pull
+bin/release cut --dry-run   # preview the image=version pairs
+bin/release cut
+git push origin main
+```
+
+`bin/release cut` refuses unless it is on `main`, the working tree is clean, and `main` matches `origin/main` after fetching it. For each image with pending changesets it takes the largest bump-size, writes `VERSION`, prepends to `CHANGELOG.md`, removes the changesets and commits, e.g. `Release agent-shell 0.4.1, agent-shell-docker 0.2.1`. It does not push.
+
+`bin/release cut --dry-run` prints the `image=version` pairs it would release and changes nothing. It runs anywhere, including off `main` or with uncommitted changes.
 
 ### Redoing a cut
 
-If more changes land after the cut, drop the Release commit, commit the changes, and cut again:
+Before pushing, drop the Release commit and cut again:
 
 ```sh
 # brings the changesets back
 git reset --hard HEAD~1
-# Commit new changes and add new changeset
 bin/release cut
 ```
 
+After pushing, a Release is permanent. Never rewrite it; cut a new Release instead.
+
 ## Publishing
 
-Maintainers publish new images manually after an image updates. Weekly or nightly builds are planned.
+Maintainers publish new images manually after pushing a Release. Weekly or nightly builds are planned.
 
 ### Creating production builds
 ```sh
 bin/release build --release
 ```
+
+Like `bin/release cut`, it refuses unless it is on `main`, the working tree is clean, and `main` matches `origin/main` after fetching it, so every published image is built from a pushed commit. It also refuses while changesets are pending.
 
 This rebuilds every image from fresh upstream content (`--pull --no-cache`) for `linux/amd64` and `linux/arm64` with SBOM and provenance attestations, and loads the images into the local store. Publishing the images is done in a separate step.
 
