@@ -19,4 +19,4 @@ If the concept you need isn't in the glossary yet, that's a signal: either you'r
 A set of Docker images to provide Docker Sandbox workload and mixin kits.
 
 The image build graph lives in `docker-bake.hcl`.
-The image build graph (Upstream image → Base images → Workload Kits), build order, platforms, and tags are defined in `docker-bake.hcl` at the repo root. Future CI tooling is limited to triggering the build, providing secrets, and running `bin/release --release`.
+The image build graph (Upstream image → Base images → Workload Kits), build order, platforms, and tags are defined in `docker-bake.hcl` at the repo root.

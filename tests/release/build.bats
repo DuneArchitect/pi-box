@@ -58,14 +58,51 @@ write_resolve_args() {
   assert_stderr_contains "uncommitted changes"
 }
 
+@test "build --release: refuses off main" {
+  git -C "$repo" switch -q -c feature
+
+  run -1 --separate-stderr release build --release
+
+  assert_stderr_contains "bin/release build --release runs only on main"
+}
+
+@test "build --release: refuses when main has commits origin/main does not" {
+  printf 'note\n' > "$repo/notes.md"
+  commit_all "Add notes"
+
+  run -1 --separate-stderr release build --release
+
+  assert_stderr_contains "main does not match origin/main"
+}
+
+@test "build --release: refuses when origin cannot be fetched" {
+  git -C "$repo" remote set-url origin "$BATS_TEST_TMPDIR/missing.git"
+
+  run -1 --separate-stderr release build --release
+
+  assert_stderr_contains "Cannot fetch main from origin"
+}
+
 @test "build --release: refuses while changesets are pending, and lists them" {
   write_changeset agent-shell refresh.patch.md "Refresh CA bundle"
-  commit_all "Add a changeset"
+  commit_and_push "Add a changeset"
 
   run -1 --separate-stderr release build --release
 
   assert_stderr_contains "Pending changesets must cut a Release"
+  assert_stderr_contains "run 'bin/release cut' on main and push it first"
   assert_stderr_contains "agent-shell/.changeset/refresh.patch.md"
+}
+
+@test "build: a local build runs off main without an origin" {
+  stub_docker
+  git -C "$repo" switch -q -c feature
+  git -C "$repo" remote remove origin
+  write_version pibox-test-alpha 0.1.0
+
+  run -0 --separate-stderr release build pibox-test-alpha
+
+  assert_line "docker buildx bake --load pibox-test-alpha"
 }
 
 @test "build --release: refuses when Docker is not reachable" {

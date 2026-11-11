@@ -46,9 +46,19 @@ make_synthetic_repo() {
   write_version pibox-test-alpha 0.1.0
   write_version pibox-test-beta-tools 1.2.3
   init_fixture_repo
-  # cut refuses on main, so tests start on a feature branch
-  git -C "$repo" switch -q -c feature
+  add_fixture_origin
   cd "$repo"
+}
+
+# Clone $repo into a bare origin.git beside it and add that clone as $repo's origin remote
+# usage: add_fixture_origin
+# reads: repo
+# sets: origin
+add_fixture_origin() {
+  origin=$(cd "$repo/.." && pwd -P)/origin.git
+  git clone -q --bare "$repo" "$origin"
+  git -C "$repo" remote add origin "$origin"
+  git -C "$repo" fetch -q origin
 }
 
 # Copy the pi-box working tree (tracked and untracked changes,
@@ -70,6 +80,7 @@ make_head_repo() {
   # Remove copied changesets so the fixture starts with none pending
   rm -rf "$repo"/*/.changeset
   init_fixture_repo
+  add_fixture_origin
   export repo
   cd "$repo"
 }
@@ -94,6 +105,13 @@ write_changeset() {
 commit_all() {
   git -C "$repo" add -A
   git -C "$repo" commit -q -m "$1"
+}
+
+# Stage every change in $repo, commit it, and push main to origin
+# usage: commit_and_push <message>
+commit_and_push() {
+  commit_all "$1"
+  git -C "$repo" push -q origin main
 }
 
 # ..:: Repo Inspection ::..

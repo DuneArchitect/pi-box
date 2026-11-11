@@ -47,8 +47,12 @@ A pending declaration that one image changed, with the size of that image's next
 _Avoid_: Change file, release note
 
 **Release**:
-A new version of one image, cut from its pending changesets. An image's version changes only through a Release, and only when a change materially alters that image.
+A new version of one image, cut by a Maintainer from the pending Changesets on `main`. An image's version changes only through a Release, and only when a change materially alters that image.
 _Avoid_: Deploy
+
+**Maintainer**:
+A GitHub user with push and merge permissions to `main`. Responsible for cutting and publishing Releases.
+_Avoid_: Releaser, owner, admin
 
 **Nightly rebuild**:
 A scheduled rebuild of every image from the latest Release, published only when its upstream content changed.

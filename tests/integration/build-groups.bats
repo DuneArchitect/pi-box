@@ -170,7 +170,7 @@ EOF
 
 @test "build --release: pins each Workload Kit to the published name of the Base image just built" {
   make_grouped_repo
-  commit_all "Group the images"
+  commit_and_push "Group the images"
 
   run -0 --separate-stderr release build --release
 
@@ -229,7 +229,7 @@ EOF
 @test "build --release: refuses an image in neither build group, before building anything" {
   make_grouped_repo
   write_version pibox-test-unlisted 0.1.0
-  commit_all "Add an image in neither build group"
+  commit_and_push "Add an image in neither build group"
 
   run -1 --separate-stderr release build --release
 
@@ -240,7 +240,7 @@ EOF
 
 @test "build --release: refuses when a grouped image was not built, without printing the push command" {
   make_grouped_repo
-  commit_all "Group the images"
+  commit_and_push "Group the images"
   export PIBOX_STUB_RELEASE_INSPECT_FAILS=1
 
   run -1 --separate-stderr release build --release
@@ -281,7 +281,7 @@ EOF
   # the stub hook stands in for the pi.dev lookup
   printf '#!/bin/sh\necho PI_VERSION=1.2.3\n' > "$repo/pi-sbx/resolve-args"
   printf '#!/bin/sh\necho PI_VERSION=1.2.3\n' > "$repo/pi-sbx-docker/resolve-args"
-  commit_all "Stub the pi.dev lookup"
+  commit_and_push "Stub the pi.dev lookup"
 
   run -0 --separate-stderr release build --release
 
