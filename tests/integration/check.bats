@@ -55,6 +55,17 @@ edit_bake() {
   [[ $stderr != *"agent-shell"* && $stderr != *"pi-sbx has"* ]]
 }
 
+@test "check: a change to how a Release pins a Base image digest is a Material change to the Workload Kits" {
+  edit_bake '"${tags(image, "")[0]}@${digest}"' '"${tags(image, "")[1]}@${digest}"'
+  commit_all "Pin Base images by version tag"
+
+  run -1 --separate-stderr release check
+
+  assert_stderr_contains "pi-sbx has a Material change but no changeset"
+  assert_stderr_contains "pi-sbx-docker has a Material change but no changeset"
+  [[ $stderr != *"agent-shell has"* && $stderr != *"agent-shell-docker has"* ]]
+}
+
 @test "check: a change to the Release platforms is a Material change to every image" {
   edit_bake '["linux/amd64", "linux/arm64"]' '["linux/amd64"]'
   commit_all "Drop arm64"

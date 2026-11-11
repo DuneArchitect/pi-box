@@ -796,8 +796,10 @@ EOF
   # Both commits resolve with the same placeholder values for the variables a
   # Release build sets, so only edits to docker-bake.hcl itself show up.
   base_images=$(images_at "$base")
+  placeholder_digest=sha256:0000000000000000000000000000000000000000000000000000000000000000
   for image in $head_images $base_images; do
     export "$(bake_version_variable "$image")=0.0.0"
+    export "$(bake_digest_variable "$image")=$placeholder_digest"
   done
   CUT_RELEASE=true
   PI_VERSION=0.0.0
