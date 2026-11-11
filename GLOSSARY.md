@@ -36,11 +36,19 @@ _Avoid_: Parent image
 An image this repo publishes for Workload Kits to build on top of. It builds on an Upstream image or on another Base image.
 _Avoid_: Parent image, child image, template
 
+**Downstream image**:
+An image that builds on another image in this repo, directly or through other images.
+_Avoid_: Descendant, child image
+
 **Kit image**:
 The published image a Docker Sandbox Kit is built into, carrying the kit's descriptor; what `sbx` pulls from the registry.
 _Avoid_: Kit (when meaning the built artifact)
 
 ### Publishing
+
+**Material change**:
+A change that alters an image's published content or how it is built. Changes to documentation alone are not Material changes.
+_Avoid_: Meaningful change
 
 **Changeset**:
 A pending declaration that one image changed, with the size of that image's next Release. Consumed when that Release is cut.

@@ -28,6 +28,8 @@ usage: bin/release <command> [args]
     --patch|--minor|--major
     [--description <text>]
   cut [--dry-run]               Cut a Release from pending changesets.
+  check                         Check this branch has a changeset for
+                                every Material change.
 
 Run 'bin/release <command> -h' for details.
 EOF
@@ -88,6 +90,31 @@ with no working changes. Commits the new versions to main.
 EOF
 }
 
+# usage: help_check
+# prints: check help
+help_check() {
+  cat <<'EOF'
+usage: bin/release check
+
+Check the commits since this branch left origin/main, as CI does on pull
+requests into main. Fails when:
+
+  - an image has a Material change but no changeset added or edited
+  - a Downstream image has no changeset at least as large as the largest
+    changeset of a changed image it builds on
+  - an image's VERSION or CHANGELOG.md was edited (only 'cut' writes them)
+  - an added or edited changeset has an invalid name or an empty body
+
+Material changes are changes to an image's directory, other than *.md,
+scout/, and .changeset/, and changes to its target in docker-bake.hcl.
+Compares committed changes only; run 'git fetch origin main' first. Needs
+docker buildx and jq. Under GitHub Actions, also writes error annotations
+and a job summary.
+
+  -h, --help  Show this help.
+EOF
+}
+
 # ..:: Failure Exits ::..
 # usage: die <message...>
 # exits: 1, after printing message to stderr
@@ -114,6 +141,14 @@ images() {
       printf '%s\n' "${image_dir##*/}"
     fi
   done
+}
+
+# list images in a commit, mirroring images()
+# usage: images_at <commit>
+# prints: image names, one per line
+images_at() {
+  git -C "$root" ls-tree -r --name-only "$1" \
+    | awk -F/ 'NF == 2 && $2 == "VERSION" && $1 !~ /^\./ { print $1 }'
 }
 
 # image arg validation:
@@ -215,6 +250,25 @@ require_pinned_workload_kits() {
   # Empty when every kit is pinned, otherwise `echo $unpinned` joins the kit lines with spaces
   [ -z "$unpinned" ] \
     || die "Workload Kits not pinned to a Base image built in this run: $(echo $unpinned). Set each kit's baseImage arg to base_image_tag(<image>, <IMAGE>_DIGEST) for an image in the \"base-images\" group in docker-bake.hcl"
+}
+
+# Resolve a commit's docker-bake.hcl, read from stdin so the working tree is not used
+# usage: bake_definition <commit>
+# prints: bake's JSON for the default group, or no targets if the commit has no docker-bake.hcl
+bake_definition() {
+  if ! git -C "$root" cat-file -e "$1:docker-bake.hcl" 2>/dev/null; then
+    printf '{"target":{}}\n'
+    return 0
+  fi
+  git -C "$root" show "$1:docker-bake.hcl" \
+    | docker buildx bake -f - --progress=quiet --print \
+    || die "Cannot read docker-bake.hcl at $1"
+}
+
+# usage: bake_target <bake-json> <target>
+# prints: the target's definition as compact JSON with sorted keys, or null
+bake_target() {
+  printf '%s\n' "$1" | jq -cS --arg target "$2" '.target[$target]'
 }
 
 # Run an image's optional resolve-args hook, which prints build args for export
@@ -333,6 +387,16 @@ bump_size() {
     minor) echo 2 ;;
     major) echo 3 ;;
     *) die "$1: changeset name must end in .patch.md, .minor.md, or .major.md" ;;
+  esac
+}
+
+# usage: size_name <1|2|3>
+# prints: patch, minor, or major
+size_name() {
+  case $1 in
+    1) echo patch ;;
+    2) echo minor ;;
+    3) echo major ;;
   esac
 }
 
@@ -659,6 +723,188 @@ cmd_cut() {
   printf 'Release %s\n' "$message"
 }
 
+# ..:: Check Changesets CMD ::..
+# Report a failed check; under GitHub Actions, also annotate the file
+# usage: check_failure <file, or empty> <message>
+# sets: failures (incremented), failure_list (one markdown bullet appended)
+check_failure() {
+  failures=$((failures + 1))
+  failure_list="$failure_list- $2
+"
+  printf 'bin/release ERROR: %s\n' "$2" >&2
+  if [ "${GITHUB_ACTIONS-}" = true ]; then
+    printf '::error%s::%s\n' "${1:+ file=$1}" "$2"
+  fi
+}
+
+# usage: cmd_check
+# prints: one line on success; each failure to stderr, exiting 1.
+#   Under GitHub Actions, also error annotations and a job summary
+cmd_check() {
+  for arg; do
+    case $arg in
+      -*) usage_error "unknown option: $arg" ;;
+      *) usage_error "check takes no arguments: $arg" ;;
+    esac
+  done
+  command -v jq >/dev/null || die "bin/release check needs jq to read docker-bake.hcl"
+  cd "$root"
+  base=$(git merge-base origin/main HEAD) \
+    || die "Cannot find where this branch left origin/main; run 'git fetch origin main' first"
+
+  head_images=$(images_at HEAD)
+  failures=0
+  failure_list=
+  missing_rows=
+  material= # "material <image> <path>" lines
+
+  # 1. Material changes and release file edits inside image directories
+  while IFS= read -r path; do
+    case $path in
+      */*) ;;
+      *) continue ;; # root files; docker-bake.hcl is compared in step 2
+    esac
+    image=${path%%/*}
+    case " $(echo $head_images) " in
+      *" $image "*) ;;
+      *) continue ;;
+    esac
+    case ${path#*/} in
+      VERSION | CHANGELOG.md)
+        # A new image adds its own VERSION, so only files that already existed are refused
+        if git cat-file -e "$base:$path" 2>/dev/null; then
+          check_failure "$path" "$path is written only by 'bin/release cut' on main; undo the edit and add a changeset with 'bin/release add $image'"
+        fi
+        ;;
+      *.md | scout/* | .changeset/*) ;;
+      *) material="${material}material $image $path
+" ;;
+    esac
+  done <<EOF
+$(git diff --name-only --no-renames "$base" HEAD)
+EOF
+
+  # 2. Material changes to an image's target in docker-bake.hcl.
+  # Both commits resolve with the same placeholder values for the variables a
+  # Release build sets, so only edits to docker-bake.hcl itself show up.
+  for image in $head_images $(images_at "$base"); do
+    export "$(bake_version_variable "$image")=0.0.0"
+  done
+  CUT_RELEASE=true
+  PI_VERSION=0.0.0
+  SNAPSHOT_DATE=20000101
+  GIT_SHA=check
+  export CUT_RELEASE PI_VERSION SNAPSHOT_DATE GIT_SHA
+  head_bake=$(bake_definition HEAD)
+  base_bake=$(bake_definition "$base")
+  for image in $head_images; do
+    [ "$(bake_target "$base_bake" "$image")" = "$(bake_target "$head_bake" "$image")" ] \
+      || material="${material}material $image docker-bake.hcl
+"
+  done
+
+  # 3. Which image builds on which, as "edge <image> <Downstream image>" lines:
+  # a `target:<image>` context, or a baseImage arg naming a published image
+  edges=$(printf '%s\n' "$head_bake" | jq -r --arg repo "$repository" '
+    .target | to_entries[] | .key as $downstream
+    | ( ((.value.contexts // {})[] | select(startswith("target:")) | ltrimstr("target:")),
+        ((.value.args.baseImage // "") | select(startswith($repo + ":")) | ltrimstr($repo + ":") | sub("@.*"; "")) )
+    | "edge \(.) \($downstream)"') \
+    || die "Cannot read which images build on which from docker-bake.hcl"
+
+  # 4. Changesets added or edited on this branch, each of which must be valid
+  sizes= # "size <image> <1|2|3>" lines
+  while IFS= read -r path; do
+    case ${path#*/} in
+      .changeset/*/*) continue ;;
+      .changeset/*.md) ;;
+      *) continue ;;
+    esac
+    image=${path%%/*}
+    case " $(echo $head_images) " in
+      *" $image "*) ;;
+      *) continue ;;
+    esac
+    if ! changeset_size=$(bump_size "$path" 2>/dev/null); then
+      check_failure "$path" "$path: changeset name must end in .patch.md, .minor.md, or .major.md"
+    elif ! git show "HEAD:$path" | awk 'NF { found = 1 } END { exit !found }'; then
+      check_failure "$path" "$path: body is empty"
+    else
+      sizes="${sizes}size $image $changeset_size
+"
+    fi
+  done <<EOF
+$(git diff --name-only --no-renames --diff-filter=AM "$base" HEAD)
+EOF
+
+  # 5. Find images whose largest changeset is smaller than required.
+  # A Material change requires a patch. Through each edge, a changed image
+  # raises its Downstream image to its own requirement or largest changeset,
+  # whichever is larger. One pass per image reaches the end of any chain.
+  # prints: "<image> <required> <largest> <image it builds on, or ->" lines
+  shortfalls=$({
+    printf 'image %s\n' $head_images
+    printf '%s%s%s\n' "$material" "$sizes" "$edges"
+  } | awk '
+    $1 == "image" { images[++count] = $2 }
+    $1 == "material" { required[$2] = 1 }
+    $1 == "size" && $3 > largest[$2] { largest[$2] = $3 }
+    $1 == "edge" { up[++edges] = $2; down[edges] = $3 }
+    END {
+      for (pass = 1; pass <= count; pass++) {
+        for (i = 1; i <= edges; i++) {
+          if (!required[up[i]]) continue
+          need = largest[up[i]] > required[up[i]] ? largest[up[i]] : required[up[i]]
+          if (need > required[down[i]]) {
+            required[down[i]] = need
+            because[down[i]] = up[i]
+          }
+        }
+      }
+      for (i = 1; i <= count; i++) {
+        image = images[i]
+        if (required[image] > largest[image] + 0)
+          print image, required[image], largest[image] + 0, ((image in because) ? because[image] : "-")
+      }
+    }')
+
+  while read -r image required largest because; do
+    [ -n "$image" ] || continue
+    size=$(size_name "$required")
+    # Annotate the image's first Material change, if it has one of its own
+    file=$(printf '%s' "$material" | awk -v image="$image" '$2 == image { print $3; exit }')
+    if [ "$because" = - ]; then
+      reason="$image has a Material change but no changeset"
+    else
+      reason="$image builds on $because, so it needs a $size or larger changeset"
+      [ "$largest" -eq 0 ] || reason="$reason; its largest is $(size_name "$largest")"
+    fi
+    check_failure "$file" "$reason; add one with: bin/release add $image --$size"
+    missing_rows="$missing_rows| $image | $size or larger | \`bin/release add $image --$size --description \"…\"\` |
+"
+  done <<EOF
+$shortfalls
+EOF
+
+  if [ "${GITHUB_ACTIONS-}" = true ] && [ -n "${GITHUB_STEP_SUMMARY-}" ]; then
+    {
+      printf '## Changesets\n\n'
+      if [ "$failures" -eq 0 ]; then
+        printf 'Every Material change has a changeset.\n'
+      else
+        printf '%s' "$failure_list"
+        if [ -n "$missing_rows" ]; then
+          printf '\n| Image | Needs | Add with |\n| -- | -- | -- |\n%s' "$missing_rows"
+        fi
+        printf '\nA Maintainer can skip this check with the `no-changeset` label.\n'
+      fi
+    } >> "$GITHUB_STEP_SUMMARY"
+  fi
+
+  [ "$failures" -eq 0 ] || exit 1
+  echo "Every Material change has a changeset"
+}
+
 # ..:: CMD dispatcher ::..
 # usage: main <command> [args...]
 main() {
@@ -667,7 +913,7 @@ main() {
   command=$1
   shift # removes command from arg list "$@"
   case $command in
-    build | add | cut)
+    build | add | cut | check)
       help=help_$command
       # Look for --help arg, print usage and exit
       for arg; do

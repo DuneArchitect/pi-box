@@ -89,8 +89,8 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build --release
 
-  assert_stderr_contains "Pending changesets must cut a Release"
-  assert_stderr_contains "run 'bin/release cut' on main and push it first"
+  assert_stderr_contains "changesets must cut a Release"
+  assert_stderr_contains "run 'bin/release cut' on main"
   assert_stderr_contains "agent-shell/.changeset/refresh.patch.md"
 }
 

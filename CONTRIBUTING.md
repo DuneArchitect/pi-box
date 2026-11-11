@@ -13,7 +13,7 @@ bin/tests tests/release/cut.bats       # specific files
 
 ### Fast tier (`tests/release/`)
 
-Covers `add`, `cut`, `build` argument checks, and the command dispatcher. It needs `jq`, but no Docker daemon: the helpers point `DOCKER_HOST` at a socket that doesn't exist, so any Docker call fails. Each test runs `bin/release` against a throwaway git repo with synthetic images (`pibox-test-alpha`, `pibox-test-beta-tools`) and ignores your global git config. Run it before every pull request.
+Covers `add`, `cut`, `check`, `build` argument checks, and the command dispatcher. It needs `jq`, but no Docker daemon: the helpers point `DOCKER_HOST` at a socket that doesn't exist, so any Docker call fails. Each test runs `bin/release` against a throwaway git repo with synthetic images (`pibox-test-alpha`, `pibox-test-beta-tools`) and ignores your global git config. Run it before every pull request.
 
 ### Integration tier (`tests/integration/`)
 
@@ -23,6 +23,7 @@ Runs `bin/release build` and `bin/release build --release` against the real imag
 - A running Docker daemon with the containerd image store
 - No local tags for the publish targets. The suite refuses to start otherwise and prints the `docker image rm` command to clear them. Tagged images created by the test are removed upon completion.
 - `tests/integration/build-groups.bats` is the exception: it checks how `bin/release build` reads the `base-images` and `workload-kits` groups from `docker-bake.hcl`, using the real `docker buildx bake --print` and a stub for every other Docker call.
+- `tests/integration/check.bats` is another: it runs `bin/release check` against the real `docker-bake.hcl` with `docker buildx bake --print`, which needs no daemon.
 
 *NOTE: Integration tests build from your local tree, but gitignored files are not included.* Therefore if you are using a `docker-bake.override.hcl`, the test build will differ from the actual output.
 
@@ -50,7 +51,7 @@ Choose what version to bump by what changes for consumers of the image:
 
 #### Versioning
 
-Images in this repository depend on each other. For example `pi-sbx-docker` builds on `agent-shell-docker`, which builds on `agent-shell`. An update to `agent-shell` should also bump the matching version for all its descendants, ie. a `minor` update bumps the `minor` version of all the rest.
+Images in this repository depend on each other. For example `pi-sbx-docker` builds on `agent-shell-docker`, which builds on `agent-shell`. An update to `agent-shell` should also bump the matching version for all its Downstream images, ie. a `minor` update bumps the `minor` version of all the rest.
 
 Note that in the future these images are rebuilt on a schedule. Therefore, individual packages can be updated between builds, while keeping the same version. To utilize a pinned version of an image, use the snapshot tag: `pi-sbx_0.2.3_20261130`, which is immutable.
 
@@ -61,7 +62,12 @@ Note that in the future these images are rebuilt on a schedule. Therefore, indiv
    * The bump-size is one of `--patch`, `--minor`, or `--major`. The description becomes the changelog line written to `<image>/.changeset/<slug>.<size>.md`. Without `--description`, it asks for a one-line description.
    * Changesets can also be written by hand: the body is one changelog line without a leading `-`. Indent any further lines under its bullet.
 2. Run `bin/tests` (and `bin/tests --int` if the build changed).
-3. Open a pull request into `main`. Ensure your branch is properly rebased off `main`, and you've added changesets for every material change to an image.
+3. Run `bin/release check` to confirm you've added changesets for every Material change to an image. CI runs the same check on every pull request into `main`, and a pull request cannot merge until it passes.
+   * A Material change is a change to an image's directory, other than `*.md`, `scout/`, or `.changeset/`, or to its target in `docker-bake.hcl`.
+   * Every Downstream image of a changed image needs its own changeset, at least as large as the changed image's largest.
+   * `VERSION` and `CHANGELOG.md` are written only by `bin/release cut`; don't edit them in a pull request.
+   * When a change looks material but isn't, such as reformatting a `Dockerfile`, a Maintainer can add the `no-changeset` label to skip the check.
+4. Open a pull request into `main`. Ensure your branch is properly rebased off `main`.
    * Changes will be squashed on merge, and Releases are cut and published by Maintainers.
 
 ### Cutting a Release (Maintainers)
