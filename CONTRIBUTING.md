@@ -61,16 +61,15 @@ Note that in the future these images are rebuilt on a schedule. Therefore, indiv
    * The bump-size is one of `--patch`, `--minor`, or `--major`. The description becomes the changelog line written to `<image>/.changeset/<slug>.<size>.md`. Without `--description`, it asks for a one-line description.
    * Changesets can also be written by hand: the body is one changelog line without a leading `-`. Indent any further lines under its bullet.
 2. Run `bin/tests` (and `bin/tests --int` if the build changed).
-3. Open a pull request into `main`. Ensure your branch is properly rebased off `main`. PRs carry changesets but never cut a Release. PRs are squashed by a maintainer before merge.
+3. Open a pull request into `main`. Ensure your branch is properly rebased off `main`, and you've added changesets for every material change to an image.
+   * Changes will be squashed on merge, and Releases are cut and published by Maintainers.
 
-Merged changesets stay pending on `main` until a maintainer cuts a Release.
+### Cutting a Release (Maintainers)
 
-### Cutting a Release (maintainers)
-
-Releases are cut only on `main`, by a maintainer. One cut releases every image with pending changesets.
+Releases are cut only on `main`, by a maintainer. All images with pending changesets are cut and released at once.
 
 ```sh
-git switch main
+git checkout main
 git pull
 bin/release cut --dry-run   # preview the image=version pairs
 bin/release cut
@@ -102,7 +101,7 @@ Maintainers publish new images manually after pushing a Release. Weekly or night
 bin/release build --release
 ```
 
-Like `bin/release cut`, it refuses unless it is on `main`, the working tree is clean, and `main` matches `origin/main` after fetching it, so every published image is built from a pushed commit. It also refuses while changesets are pending.
+Like `bin/release cut`, it refuses unless on `main`, the working tree is clean, and `main` matches `origin/main` after fetching it. Also refuses if there are any changesets are pending.
 
 This rebuilds every image from fresh upstream content (`--pull --no-cache`) for `linux/amd64` and `linux/arm64` with SBOM and provenance attestations, and loads the images into the local store. Publishing the images is done in a separate step.
 

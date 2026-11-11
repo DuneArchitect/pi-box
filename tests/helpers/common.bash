@@ -50,6 +50,10 @@ make_synthetic_repo() {
   cd "$repo"
 }
 
+# Clone $repo into a bare origin.git beside it and add that clone as $repo's origin remote
+# usage: add_fixture_origin
+# reads: repo
+# sets: origin
 add_fixture_origin() {
   origin=$(cd "$repo/.." && pwd -P)/origin.git
   git clone -q --bare "$repo" "$origin"
@@ -103,6 +107,8 @@ commit_all() {
   git -C "$repo" commit -q -m "$1"
 }
 
+# Stage every change in $repo, commit it, and push main to origin
+# usage: commit_and_push <message>
 commit_and_push() {
   commit_all "$1"
   git -C "$repo" push -q origin main

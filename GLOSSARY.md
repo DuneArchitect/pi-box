@@ -51,7 +51,7 @@ A new version of one image, cut by a Maintainer from the pending Changesets on `
 _Avoid_: Deploy
 
 **Maintainer**:
-A GitHub user with push permissions to `main`. Responsible for cutting and publishing Releases.
+A GitHub user with push and merge permissions to `main`. Responsible for cutting and publishing Releases.
 _Avoid_: Releaser, owner, admin
 
 **Nightly rebuild**:
