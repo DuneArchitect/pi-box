@@ -45,10 +45,10 @@ image first, then builds the kit on the Base images just built.
 
   --release   Release build: linux/amd64 and linux/arm64, SBOM and provenance,
               fresh upstream content, and the version and Snapshot tags.
-              Needs main matching origin/main, a clean tree, no pending
-              changesets, Docker's containerd image store, and no
-              dunearchitect/pi-box tags locally. Provides push command to the
-              user, publishes nothing.
+              Requires main up-to-date with origin/main, a clean working tree,
+              no pending changesets, no dunearchitect/pi-box tags locally, and
+              the Docker containerd store.
+
   -h, --help  Show this help.
 EOF
 }
@@ -79,12 +79,11 @@ usage: bin/release cut [--dry-run]
 
 Cut a Release of every image with pending changesets: set VERSION from the
 largest size, prepend CHANGELOG.md, remove the changesets, and make one commit.
-Maintainers run it on main, then push. Refuses off main, with uncommitted
-changes, or when main does not match origin/main after fetching it, except
-with --dry-run. Does not push.
+Run by maintainers before publishing. Refuses unless on an up-to-date main branch
+with no working changes. Commits the new versions to main.
 
   --dry-run   Print the image=version pairs a cut would release, and change
-              nothing. Skips the main, origin, and clean-tree checks.
+              nothing. Skips the main / origin / clean-tree checks.
   -h, --help  Show this help.
 EOF
 }
@@ -266,6 +265,9 @@ require_clean_tree() {
   fi
 }
 
+# Fail unless on main and synced with origin/main
+# usage: require_synced_main <command>
+# exits: 1 if not on branch main, origin cannot be fetched, or HEAD differs from origin/main
 require_synced_main() {
   [ "$(git -C "$root" symbolic-ref --quiet --short HEAD || true)" = main ] \
     || die "$1 runs only on main; switch to main"
@@ -398,11 +400,11 @@ cmd_build() {
   # Run --release checks
   if $release; then
     require_clean_tree
-    require_synced_main "bin/release build --release"
+    require_synced_main "bin/release build --release" # command arg used for error output
     # Validate no pending changesets
     pending=$(pending_changesets)
     if [ -n "$pending" ]; then
-      die "Pending changesets must cut a Release before building with --release; run 'bin/release cut' on main and push it first:
+      die "Pending changesets must cut a Release before building with --release; run 'bin/release cut' on main and push first:
 $pending"
     fi
     # Validate docker engine running
