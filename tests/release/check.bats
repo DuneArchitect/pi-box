@@ -82,6 +82,14 @@ EOF
   chmod +x "$stub_dir/git"
 }
 
+fail_docker() {
+  cat > "$BATS_TEST_TMPDIR/stub-bin/docker" <<'EOF'
+#!/bin/sh
+printf 'stub docker failure\n' >&2
+exit 1
+EOF
+}
+
 @test "check: passes with no commits since origin/main" {
   run -0 --separate-stderr release check
 
@@ -126,6 +134,15 @@ EOF
   run -1 --separate-stderr release check
 
   assert_stderr_contains "pibox-test-gamma has a Material change"
+}
+
+@test "check: a deleted file in an image's directory is a Material change" {
+  rm "$repo/pibox-test-gamma/Dockerfile"
+  commit_all "Remove gamma's Dockerfile"
+
+  run -1 --separate-stderr release check
+
+  assert_stderr_contains "pibox-test-gamma has a Material change but no changeset"
 }
 
 @test "check: a file with a non-ASCII name is a Material change" {
@@ -233,6 +250,24 @@ EOF
   assert_no_stderr
 }
 
+@test "check: an image with two upstreams needs the larger of their requirements" {
+  git -C "$repo" switch -q main
+  write_version pibox-test-delta 0.1.0
+  printf 'FROM scratch\n' > "$repo/pibox-test-delta/Dockerfile"
+  edit_bake '.target["pibox-test-delta"] = {"context": "pibox-test-delta", "contexts": {"dunearchitect/pi-box:pibox-test-alpha": "target:pibox-test-alpha"}, "args": {"baseImage": "dunearchitect/pi-box:pibox-test-gamma"}}'
+  commit_and_push "Add delta"
+  git -C "$repo" switch -q -C feature
+  change_image pibox-test-alpha
+  write_changeset pibox-test-alpha new-tool.patch.md "Add a tool"
+  write_changeset pibox-test-beta-tools new-tool.patch.md "Add a tool"
+  write_changeset pibox-test-gamma new-tool.major.md "Remove a tool"
+  commit_all "Change alpha"
+
+  run -1 --separate-stderr release check
+
+  assert_stderr_contains "pibox-test-delta builds on pibox-test-gamma, so it needs a major or larger changeset; add one with: bin/release add pibox-test-delta --major"
+}
+
 @test "check: a change to an image's target in docker-bake.hcl is a Material change to that image" {
   edit_bake '.target["pibox-test-gamma"].platforms = ["linux/arm64"]'
   commit_all "Change gamma's target"
@@ -302,6 +337,16 @@ EOF
   run -1 --separate-stderr release check
 
   assert_stderr_contains "pibox-test-gamma/.changeset/empty.patch.md: body is empty"
+}
+
+@test "check: refuses a README.md in .changeset/" {
+  mkdir -p "$repo/pibox-test-gamma/.changeset"
+  printf 'notes\n' > "$repo/pibox-test-gamma/.changeset/README.md"
+  commit_all "Changeset notes"
+
+  run -1 --separate-stderr release check
+
+  assert_stderr_contains "pibox-test-gamma/.changeset/README.md: changeset name must end in .patch.md, .minor.md, or .major.md"
 }
 
 @test "check: a changeset without a Material change passes" {
@@ -390,6 +435,17 @@ EOF
   run -1 --separate-stderr release check
 
   assert_stderr_contains "Cannot list the images at $base"
+}
+
+@test "check: fails when docker buildx bake cannot read docker-bake.hcl" {
+  change_image pibox-test-gamma
+  write_changeset pibox-test-gamma run-true.patch.md "Run true"
+  commit_all "Change gamma"
+  fail_docker
+
+  run -1 --separate-stderr release check
+
+  assert_stderr_contains "Cannot read docker-bake.hcl at HEAD"
 }
 
 @test "check: any argument is a usage error" {
