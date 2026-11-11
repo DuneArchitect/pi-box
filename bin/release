@@ -759,6 +759,8 @@ cmd_check() {
   material= # "material <image> <path>" lines
 
   # 1. Material changes and release file edits inside image directories
+  changed=$(git -c core.quotePath=false diff --name-only --no-renames "$base" HEAD) \
+    || die "Cannot list the files changed since $base"
   while IFS= read -r path; do
     case $path in
       '"'*)
@@ -785,7 +787,7 @@ cmd_check() {
 " ;;
     esac
   done <<EOF
-$(git -c core.quotePath=false diff --name-only --no-renames "$base" HEAD)
+$changed
 EOF
 
   # 2. Material changes to an image's target in docker-bake.hcl.
@@ -818,6 +820,8 @@ EOF
 
   # 4. Changesets added or edited on this branch, each of which must be valid
   sizes= # "size <image> <1|2|3>" lines
+  changesets=$(git -c core.quotePath=false diff --name-only --no-renames --diff-filter=AM "$base" HEAD) \
+    || die "Cannot list the changesets added or edited since $base"
   while IFS= read -r path; do
     case ${path#*/} in
       .changeset/*/*) continue ;;
@@ -838,7 +842,7 @@ EOF
 "
     fi
   done <<EOF
-$(git -c core.quotePath=false diff --name-only --no-renames --diff-filter=AM "$base" HEAD)
+$changesets
 EOF
 
   # 5. Find images whose largest changeset is smaller than required.

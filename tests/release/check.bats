@@ -58,6 +58,18 @@ change_image() {
   printf 'RUN true\n' >> "$repo/$1/Dockerfile"
 }
 
+fail_git_diff() {
+  local stub_dir=$BATS_TEST_TMPDIR/stub-bin
+  cat > "$stub_dir/git" <<EOF
+#!/bin/sh
+case " \$* " in
+  *" diff --name-only "*$1*) printf 'fatal: stub git diff failure\n' >&2; exit 128 ;;
+esac
+exec $(command -v git) "\$@"
+EOF
+  chmod +x "$stub_dir/git"
+}
+
 @test "check: passes with no commits since origin/main" {
   run -0 --separate-stderr release check
 
@@ -325,6 +337,26 @@ change_image() {
   run -1 --separate-stderr release check
 
   assert_stderr_contains "run 'git fetch origin main' first"
+}
+
+@test "check: fails when git cannot list the changed files" {
+  change_image pibox-test-gamma
+  commit_all "Change gamma"
+  fail_git_diff ""
+
+  run -1 --separate-stderr release check
+
+  assert_stderr_contains "Cannot list the files changed since"
+}
+
+@test "check: fails when git cannot list the added or edited changesets" {
+  write_changeset pibox-test-gamma oops.huge.md "Oops"
+  commit_all "Bad changeset"
+  fail_git_diff "--diff-filter=AM"
+
+  run -1 --separate-stderr release check
+
+  assert_stderr_contains "Cannot list the changesets added or edited since"
 }
 
 @test "check: any argument is a usage error" {
