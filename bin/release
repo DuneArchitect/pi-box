@@ -147,7 +147,9 @@ images() {
 # usage: images_at <commit>
 # prints: image names, one per line
 images_at() {
-  git -C "$root" ls-tree -r --name-only "$1" \
+  files=$(git -C "$root" ls-tree -r --name-only "$1") \
+    || die "Cannot list the images at $1"
+  printf '%s\n' "$files" \
     | awk -F/ 'NF == 2 && $2 == "VERSION" && $1 !~ /^\./ { print $1 }'
 }
 
@@ -793,7 +795,8 @@ EOF
   # 2. Material changes to an image's target in docker-bake.hcl.
   # Both commits resolve with the same placeholder values for the variables a
   # Release build sets, so only edits to docker-bake.hcl itself show up.
-  for image in $head_images $(images_at "$base"); do
+  base_images=$(images_at "$base")
+  for image in $head_images $base_images; do
     export "$(bake_version_variable "$image")=0.0.0"
   done
   CUT_RELEASE=true

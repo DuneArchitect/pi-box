@@ -70,6 +70,18 @@ EOF
   chmod +x "$stub_dir/git"
 }
 
+fail_git_ls_tree() {
+  local stub_dir=$BATS_TEST_TMPDIR/stub-bin
+  cat > "$stub_dir/git" <<EOF
+#!/bin/sh
+case " \$* " in
+  *" ls-tree -r --name-only $1 "*) printf 'fatal: stub git ls-tree failure\n' >&2; exit 128 ;;
+esac
+exec $(command -v git) "\$@"
+EOF
+  chmod +x "$stub_dir/git"
+}
+
 @test "check: passes with no commits since origin/main" {
   run -0 --separate-stderr release check
 
@@ -357,6 +369,27 @@ EOF
   run -1 --separate-stderr release check
 
   assert_stderr_contains "Cannot list the changesets added or edited since"
+}
+
+@test "check: fails when git cannot list the images at HEAD" {
+  change_image pibox-test-gamma
+  commit_all "Change gamma"
+  fail_git_ls_tree HEAD
+
+  run -1 --separate-stderr release check
+
+  assert_stderr_contains "Cannot list the images at HEAD"
+}
+
+@test "check: fails when git cannot list the images where the branch left origin/main" {
+  printf 'notes\n' > "$repo/pibox-test-gamma/README.md"
+  commit_all "Docs"
+  base=$(git -C "$repo" rev-parse origin/main)
+  fail_git_ls_tree "$base"
+
+  run -1 --separate-stderr release check
+
+  assert_stderr_contains "Cannot list the images at $base"
 }
 
 @test "check: any argument is a usage error" {
