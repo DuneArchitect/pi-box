@@ -104,6 +104,25 @@ change_image() {
   assert_stderr_contains "pibox-test-gamma has a Material change"
 }
 
+@test "check: a file with a non-ASCII name is a Material change" {
+  printf 'echo hi\n' > "$repo/pibox-test-gamma/café.sh"
+  commit_all "Add café"
+
+  run -1 --separate-stderr release check
+
+  assert_stderr_contains "pibox-test-gamma has a Material change but no changeset"
+}
+
+@test "check: refuses a file name git must quote" {
+  printf 'echo hi\n' > "$repo/pibox-test-gamma/tab"$'\t'"name.sh"
+  write_changeset pibox-test-gamma add-file.patch.md "Add a file"
+  commit_all "Add a file with a tab in its name"
+
+  run -1 --separate-stderr release check
+
+  assert_stderr_contains 'Cannot check "pibox-test-gamma/tab\tname.sh"'
+}
+
 @test "check: a changeset already pending on origin/main does not count" {
   git -C "$repo" switch -q main
   write_changeset pibox-test-gamma earlier.patch.md "Earlier change"

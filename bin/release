@@ -761,6 +761,10 @@ cmd_check() {
   # 1. Material changes and release file edits inside image directories
   while IFS= read -r path; do
     case $path in
+      '"'*)
+        check_failure "" "Cannot check $path: its name has a control character, a double quote, or a backslash; rename it"
+        continue
+        ;;
       */*) ;;
       *) continue ;; # root files; docker-bake.hcl is compared in step 2
     esac
@@ -781,7 +785,7 @@ cmd_check() {
 " ;;
     esac
   done <<EOF
-$(git diff --name-only --no-renames "$base" HEAD)
+$(git -c core.quotePath=false diff --name-only --no-renames "$base" HEAD)
 EOF
 
   # 2. Material changes to an image's target in docker-bake.hcl.
@@ -834,7 +838,7 @@ EOF
 "
     fi
   done <<EOF
-$(git diff --name-only --no-renames --diff-filter=AM "$base" HEAD)
+$(git -c core.quotePath=false diff --name-only --no-renames --diff-filter=AM "$base" HEAD)
 EOF
 
   # 5. Find images whose largest changeset is smaller than required.
