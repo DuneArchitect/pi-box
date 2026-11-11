@@ -62,7 +62,8 @@ Note that in the future these images are rebuilt on a schedule. Therefore, indiv
    * The bump-size is one of `--patch`, `--minor`, or `--major`. The description becomes the changelog line written to `<image>/.changeset/<slug>.<size>.md`. Without `--description`, it asks for a one-line description.
    * Changesets can also be written by hand: the body is one changelog line without a leading `-`. Indent any further lines under its bullet.
 2. Run `bin/tests` (and `bin/tests --int` if the build changed).
-3. Run `bin/release check` to confirm you've added changesets for every Material change to an image. CI runs the same check on every pull request into `main`, and a pull request cannot merge until it passes.
+3. Commit your changes, run `git fetch origin main`, then run `bin/release check` to confirm you've added changesets for every Material change to an image. CI runs the same check on every pull request into `main`, and a pull request cannot merge until it passes.
+   * The check compares only the commits since your branch left `origin/main`; uncommitted changes, including changesets not yet committed, are not checked.
    * A Material change is a change to an image's directory, other than `*.md`, `scout/`, or `.changeset/`, or to its target in `docker-bake.hcl`.
    * Every Downstream image of a changed image needs its own changeset, at least as large as the changed image's largest.
    * `VERSION` and `CHANGELOG.md` are written only by `bin/release cut`; don't edit them in a pull request.
