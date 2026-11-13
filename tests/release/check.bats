@@ -330,6 +330,16 @@ EOF
   assert_stderr_contains "pibox-test-gamma/.changeset/oops.huge.md: changeset name must end in .patch.md, .minor.md, or .major.md"
 }
 
+@test "check: refuses a changeset name starting with a dot, which cut would skip" {
+  change_image pibox-test-gamma
+  write_changeset pibox-test-gamma .hidden.patch.md "Hidden"
+  commit_all "Hidden changeset"
+
+  run -1 --separate-stderr release check
+
+  assert_stderr_contains "must not start with a dot"
+}
+
 @test "check: refuses a changeset with an empty body" {
   write_changeset pibox-test-gamma empty.patch.md ""
   commit_all "Empty changeset"
