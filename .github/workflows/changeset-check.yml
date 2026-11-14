@@ -1,8 +1,7 @@
 name: Changesets
 
-# Runs on every pull request into main, with no path filter: a required check
-# that never runs blocks the merge. Label events re-run it, so adding or
-# removing the no-changeset label takes effect without a push.
+# Validates that changes to docker images are accompanied by
+# changeset files, that are pulled into the changelog on release.
 on:
   pull_request:
     branches: [main]
@@ -11,7 +10,7 @@ on:
 permissions:
   contents: read
 
-# A newer push or label change cancels the older run, so a stale result never lands last
+# Cancel in-progress runs of the same PR
 concurrency:
   group: changesets-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -20,18 +19,17 @@ jobs:
   changesets:
     runs-on: ubuntu-24.04
     steps:
-      # Checks out the pull request merged into main, with its two parents:
-      # HEAD^1 is main and HEAD^2 is the pull request, so history depth stays fixed
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      # Checks out the pull request merged into main:
+      # HEAD^1 is tip of main and HEAD^2 is the pull request head
+      - name: Clone repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 2
           persist-credentials: false
 
-      # A Maintainer skips the whole check with the no-changeset label; the
-      # skipped step still passes the job
+      # skipped when `no-changeset` label is applied
       - name: Check every Material change has a changeset
         if: ${{ !contains(github.event.pull_request.labels.*.name, 'no-changeset') }}
         run: |
-          # bin/release check compares against origin/main, which the merge commit's first parent is
           git update-ref refs/remotes/origin/main HEAD^1
           bin/release check
