@@ -730,10 +730,17 @@ check_failure() {
   fi
 }
 
+# Check every Material change on this branch has a changeset
+# 1. find Material changes in image directories, and edits to release files
+# 2. find Material changes to image targets in docker-bake.hcl
+# 3. read which image builds on which from docker-bake.hcl
+# 4. validate the changesets added or edited on this branch
+# 5. find images whose largest changeset is smaller than required, and report them
 # usage: cmd_check
 # prints: one line on success; each failure to stderr, exiting 1.
 #   Under GitHub Actions, also error annotations and a job summary
 cmd_check() {
+  # check takes no arguments; main already handled -h/--help
   for arg; do
     case $arg in
       -*) usage_error "unknown option: $arg" ;;
@@ -741,37 +748,50 @@ cmd_check() {
     esac
   done
   command -v jq >/dev/null || die "bin/release check needs jq to read docker-bake.hcl"
+  # The diff below reads the working tree, so it must match HEAD
   require_clean_tree
+  # Ensure `docker buildx bake` and the relative paths from git run from repo root
   cd "$root"
+  # Compare against where this branch left origin/main, not origin/main's tip,
+  # so commits added to main after branching aren't counted as this branch's changes.
+  # (In CI, origin/main is set to the PR's merge parent, so this is main's tip)
   base=$(git merge-base origin/main HEAD) \
     || die "Cannot find where this branch left origin/main; run 'git fetch origin main' first"
 
   head_images=$(images)
-  failures=0
-  failure_list=
-  missing_rows=
+  failures=0 # incremented by check_failure
+  failure_list= # markdown bullets for the job summary, appended by check_failure
+  missing_rows= # markdown table rows for the job summary, one per image short a changeset
+  # Each step below appends tagged lines, ie. "material <image> <path>",
+  # that the final awk reads together to work out what each image needs
   material= # "material <image> <path>" lines
 
+  # ..:: 1. Material changes in image directories ::..
+  # List every path changed since $base, one per line:
+  #   - core.quotePath=false prints non-ASCII names as-is, ie. café.sh not "caf\303\251.sh"
+  #   - --no-renames lists a rename as a deletion plus an addition, so both paths are checked
   changed=$(git -c core.quotePath=false diff --name-only --no-renames "$base") \
     || die "Cannot list the files changed since $base"
   while IFS= read -r path; do
     case $path in
+      # git still quotes names with control characters, '"', or '\', which can't be matched to an image
       '"'*)
         check_failure "" "Cannot check $path: its name has a control character, a double quote, or a backslash; rename it"
         continue
         ;;
       */*) ;;
-      *) continue ;;
+      *) continue ;; # files at repo root; docker-bake.hcl is compared in step 2
     esac
-    image=${path%%/*}
-    is_image "$image" || continue
-    case ${path#*/} in
+    image=${path%%/*} # grab image from <image>/<path>
+    is_image "$image" || continue # skip directories that aren't images, ie. tests/
+    case ${path#*/} in # path within the image directory
       VERSION | CHANGELOG.md)
+        # Only `cut` writes these; a new image's own VERSION is allowed, since it did not exist at $base
         if git cat-file -e "$base:$path" 2>/dev/null; then
           check_failure "$path" "$path is written only by 'bin/release cut' on main; undo the edit and add a changeset with 'bin/release add $image'"
         fi
         ;;
-      *.md | scout/* | .changeset/*) ;;
+      *.md | scout/* | .changeset/*) ;; # not Material changes; changesets are checked in step 4
       *) material="${material}material $image $path
 " ;;
     esac
@@ -779,15 +799,21 @@ cmd_check() {
 $changed
 EOF
 
+  # ..:: 2. Material changes to image targets in docker-bake.hcl ::..
+  # Resolve docker-bake.hcl at $base and at HEAD, then compare each image's target.
+  # Both resolve with the same placeholder values, so only edits to docker-bake.hcl
+  # itself show up, not version bumps or the date.
+  # CUT_RELEASE=true resolves the Release-only settings too, ie. platforms and attestations,
+  # and requires every version variable to be set
   placeholder_digest=sha256:0000000000000000000000000000000000000000000000000000000000000000
   for image in $head_images; do
-    export "$(bake_version_variable "$image")=0.0.0"
-    export "$(bake_digest_variable "$image")=$placeholder_digest"
+    export "$(bake_version_variable "$image")=0.0.0" # eg. AGENT_SHELL_VERSION=0.0.0
+    export "$(bake_digest_variable "$image")=$placeholder_digest" # pins Workload Kits as a Release does
   done
   CUT_RELEASE=true
-  PI_VERSION=0.0.0
+  PI_VERSION=0.0.0 # normally set by pi-sbx/resolve-args
   SNAPSHOT_DATE=20000101
-  GIT_SHA=check
+  GIT_SHA=check # the revision label would otherwise differ between the two commits
   export CUT_RELEASE PI_VERSION SNAPSHOT_DATE GIT_SHA
   head_bake=$(bake_print < docker-bake.hcl) \
     || die "Cannot read docker-bake.hcl"
@@ -795,12 +821,22 @@ EOF
     || die "Cannot read docker-bake.hcl at $base"
   base_bake=$(printf '%s\n' "$base_hcl" | bake_print) \
     || die "Cannot read docker-bake.hcl at $base"
+  # bake_target prints null for a target missing at $base, so a new image is a Material change
   for image in $head_images; do
     [ "$(bake_target "$base_bake" "$image")" = "$(bake_target "$head_bake" "$image")" ] \
       || material="${material}material $image docker-bake.hcl
 "
   done
 
+  # ..:: 3. Which image builds on which ::..
+  # Read HEAD's resolved targets into "edge <image> <Downstream image>" lines
+  # 1. passes $repository into jq as the string $repo
+  # 2. emits each target as {key: <target name>, value: <target>}, saving the name as $downstream
+  # 3. Base images link through a `target:<image>` context, ie. agent-shell-docker's
+  #    "dunearchitect/pi-box:agent-shell" = "target:agent-shell"
+  # 4. Workload Kits link through a baseImage arg, ie. dunearchitect/pi-box:agent-shell@sha256:...,
+  #    stripping the repository prefix and the @digest to leave the image name
+  # 5. prints one edge per link; a target with no links prints nothing
   edges=$(printf '%s\n' "$head_bake" | jq -r --arg repo "$repository" '
     .target | to_entries[] | .key as $downstream
     | ( ((.value.contexts // {})[] | select(startswith("target:")) | ltrimstr("target:")),
@@ -808,9 +844,13 @@ EOF
     | "edge \(.) \($downstream)"') \
     || die "Cannot read which images build on which from docker-bake.hcl"
 
+  # ..:: 4. Changesets added or edited on this branch ::..
+  # Reuses the changed paths from step 1. Changesets already pending on origin/main
+  # aren't in the diff, so they don't count toward this branch's Material changes
   sizes= # "size <image> <1|2|3>" lines
   while IFS= read -r path; do
-    [ -f "$path" ] || continue
+    [ -f "$path" ] || continue # skip deleted files, including changesets removed on this branch
+    # Only <image>/.changeset/*.md files are changesets, matching the files `cut` reads
     case ${path#*/} in
       .changeset/*/*) continue ;;
       .changeset/*.md) ;;
@@ -818,12 +858,14 @@ EOF
     esac
     image=${path%%/*}
     is_image "$image" || continue
-    case ${path##*/} in
+    case ${path##*/} in # file name
+      # `cut` skips dot-files, so this changeset would never be released
       .*)
         check_failure "$path" "$path: changeset name must not start with a dot"
         continue
         ;;
     esac
+    # Same rules `cut` enforces; bump_size's die only exits the $(...) subshell, so check keeps going
     if ! changeset_size=$(bump_size "$path" 2>/dev/null); then
       check_failure "$path" "$path: changeset name must end in .patch.md, .minor.md, or .major.md"
     elif ! has_body "$path"; then
@@ -836,6 +878,19 @@ EOF
 $changed
 EOF
 
+  # ..:: 5. Images whose largest changeset is smaller than required ::..
+  # Feed every tagged line from steps 1-4 into one awk program, which:
+  # 1. records each image, in order, from the "image" lines
+  # 2. requires a patch (1) for each image with a Material change
+  # 3. keeps each image's largest changeset size, as `cut` does
+  # 4. records each edge as up[i] (the image) and down[i] (its Downstream image)
+  # 5. through each edge from an image with a Material change, raises its Downstream image's
+  #    requirement to the image's requirement or largest changeset, whichever is larger,
+  #    and remembers which image raised it in because[]
+  # 6. repeats step 5 once per image, so a requirement reaches the end of any chain,
+  #    ie. agent-shell -> agent-shell-docker -> pi-sbx-docker
+  # 7. prints each image whose largest changeset (0 when it has none) is below its requirement
+  # prints: "<image> <required> <largest> <image it builds on, or ->" lines
   shortfalls=$({
     printf 'image %s\n' $head_images
     printf '%s%s%s\n' "$material" "$sizes" "$edges"
@@ -862,11 +917,13 @@ EOF
       }
     }')
 
+  # Report each shortfall, with the command that adds the missing changeset
   while read -r image required largest because; do
-    [ -n "$image" ] || continue
+    [ -n "$image" ] || continue # skip the empty line when there are no shortfalls
     size=$(size_name "$required")
     # Annotate the image's first Material change, if it has one of its own
     file=$(printf '%s' "$material" | awk -v image="$image" '$2 == image { print $3; exit }')
+    # "-" means the requirement is from the image's own Material change, not from an image it builds on
     if [ "$because" = - ]; then
       reason="$image has a Material change but no changeset"
     else
@@ -880,6 +937,7 @@ EOF
 $shortfalls
 EOF
 
+  # For GitHub Actions, append a markdown job summary to the file GitHub shows on the run page
   if [ "${GITHUB_ACTIONS-}" = true ] && [ -n "${GITHUB_STEP_SUMMARY-}" ]; then
     {
       printf '## Changesets\n\n'
@@ -895,6 +953,7 @@ EOF
     } >> "$GITHUB_STEP_SUMMARY"
   fi
 
+  # Failures were already printed by check_failure, so exit without another message
   [ "$failures" -eq 0 ] || exit 1
   echo "Every Material change has a changeset"
 }
