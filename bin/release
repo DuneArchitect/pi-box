@@ -96,7 +96,7 @@ help_check() {
   cat <<'EOF'
 usage: bin/release check
 
-Check the changes since this branch left origin/main, as CI does on pull
+Check the changes on this branch vs. origin/main, as CI does on pull
 requests into main. Fails when:
 
   - an image has a Material change but no changeset added or edited
@@ -375,6 +375,9 @@ bump_size() {
   esac
 }
 
+# Check a changeset has content
+# usage: has_body <changeset-path>
+# returns: 0 if any line has a non-whitespace character, 1 otherwise
 has_body() {
   awk 'NF { found = 1 } END { exit !found }' "$1"
 }
@@ -713,7 +716,7 @@ cmd_cut() {
 }
 
 # ..:: Check Changesets CMD ::..
-# Report a failed check; under GitHub Actions, also annotate the file
+# Report a failed check
 # usage: check_failure <file, or empty> <message>
 # sets: failures (incremented), failure_list (one markdown bullet appended)
 check_failure() {
@@ -721,6 +724,7 @@ check_failure() {
   failure_list="$failure_list- $2
 "
   printf 'bin/release ERROR: %s\n' "$2" >&2
+  # for GitHub Actions, also annotate the file
   if [ "${GITHUB_ACTIONS-}" = true ]; then
     printf '::error%s::%s\n' "${1:+ file=$1}" "$2"
   fi
