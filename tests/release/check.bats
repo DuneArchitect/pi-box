@@ -63,19 +63,7 @@ fail_git_diff() {
   cat > "$stub_dir/git" <<EOF
 #!/bin/sh
 case " \$* " in
-  *" diff --name-only "*$1*) printf 'fatal: stub git diff failure\n' >&2; exit 128 ;;
-esac
-exec $(command -v git) "\$@"
-EOF
-  chmod +x "$stub_dir/git"
-}
-
-fail_git_ls_tree() {
-  local stub_dir=$BATS_TEST_TMPDIR/stub-bin
-  cat > "$stub_dir/git" <<EOF
-#!/bin/sh
-case " \$* " in
-  *" ls-tree -r --name-only $1 "*) printf 'fatal: stub git ls-tree failure\n' >&2; exit 128 ;;
+  *" diff --name-only "*) printf 'fatal: stub git diff failure\n' >&2; exit 128 ;;
 esac
 exec $(command -v git) "\$@"
 EOF
@@ -368,12 +356,12 @@ EOF
   assert_no_stderr
 }
 
-@test "check: ignores uncommitted changes" {
-  change_image pibox-test-gamma
+@test "check: refuses with uncommitted changes, including untracked files" {
+  write_changeset pibox-test-gamma run-true.patch.md "Run true"
 
-  run -0 --separate-stderr release check
+  run -1 --separate-stderr release check
 
-  assert_no_stderr
+  assert_stderr_contains "uncommitted changes"
 }
 
 @test "check: under GitHub Actions, annotates the changed file and writes a job summary" {
@@ -409,42 +397,11 @@ EOF
 @test "check: fails when git cannot list the changed files" {
   change_image pibox-test-gamma
   commit_all "Change gamma"
-  fail_git_diff ""
+  fail_git_diff
 
   run -1 --separate-stderr release check
 
   assert_stderr_contains "Cannot list the files changed since"
-}
-
-@test "check: fails when git cannot list the added or edited changesets" {
-  write_changeset pibox-test-gamma oops.huge.md "Oops"
-  commit_all "Bad changeset"
-  fail_git_diff "--diff-filter=AM"
-
-  run -1 --separate-stderr release check
-
-  assert_stderr_contains "Cannot list the changesets added or edited since"
-}
-
-@test "check: fails when git cannot list the images at HEAD" {
-  change_image pibox-test-gamma
-  commit_all "Change gamma"
-  fail_git_ls_tree HEAD
-
-  run -1 --separate-stderr release check
-
-  assert_stderr_contains "Cannot list the images at HEAD"
-}
-
-@test "check: fails when git cannot list the images where the branch left origin/main" {
-  printf 'notes\n' > "$repo/pibox-test-gamma/README.md"
-  commit_all "Docs"
-  base=$(git -C "$repo" rev-parse origin/main)
-  fail_git_ls_tree "$base"
-
-  run -1 --separate-stderr release check
-
-  assert_stderr_contains "Cannot list the images at $base"
 }
 
 @test "check: fails when docker buildx bake cannot read docker-bake.hcl" {
@@ -455,7 +412,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "Cannot read docker-bake.hcl at HEAD"
+  assert_stderr_contains "Cannot read docker-bake.hcl"
 }
 
 @test "check: any argument is a usage error" {

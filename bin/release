@@ -96,7 +96,7 @@ help_check() {
   cat <<'EOF'
 usage: bin/release check
 
-Check the commits since this branch left origin/main, as CI does on pull
+Check the changes since this branch left origin/main, as CI does on pull
 requests into main. Fails when:
 
   - an image has a Material change but no changeset added or edited
@@ -107,7 +107,7 @@ requests into main. Fails when:
 
 Material changes are changes to an image's target in docker-bake.hcl,
 or its image directory (excluding *.md files, scout/, and .changeset/).
-Compares committed changes only! Run 'git fetch origin main' first. Needs
+Fails with uncommitted changes. Run 'git fetch origin main' first. Needs
 docker buildx and jq. For GitHub Actions also writes error annotations
 and a job summary.
 
@@ -141,16 +141,6 @@ images() {
       printf '%s\n' "${image_dir##*/}"
     fi
   done
-}
-
-# list images in the repository at a given commit
-# usage: images_at <commit>
-# prints: image names, one per line
-images_at() {
-  files=$(git -C "$root" ls-tree -r --name-only "$1") \
-    || die "Cannot list the images at $1"
-  printf '%s\n' "$files" \
-    | awk -F/ 'NF == 2 && $2 == "VERSION" && $1 !~ /^\./ { print $1 }'
 }
 
 # image arg validation:
@@ -254,17 +244,12 @@ require_pinned_workload_kits() {
     || die "Workload Kits not pinned to a Base image built in this run: $(echo $unpinned). Set each kit's baseImage arg to base_image_tag(<image>, <IMAGE>_DIGEST) for an image in the \"base-images\" group in docker-bake.hcl"
 }
 
-# Resolve a commit's docker-bake.hcl, read from stdin so the working tree is not used
-# usage: bake_definition <commit>
-# prints: bake's JSON for the default group, or no targets if the commit has no docker-bake.hcl
-bake_definition() {
-  if ! git -C "$root" cat-file -e "$1:docker-bake.hcl" 2>/dev/null; then
-    printf '{"target":{}}\n'
-    return 0
-  fi
-  git -C "$root" show "$1:docker-bake.hcl" \
-    | docker buildx bake -f - --progress=quiet --print \
-    || die "Cannot read docker-bake.hcl at $1"
+# Resolve a docker-bake.hcl read from stdin
+# (skips any docker-bake.override.hcl)
+# usage: bake_print < <docker-bake.hcl>
+# prints: bake's JSON for the default group
+bake_print() {
+  docker buildx bake -f - --progress=quiet --print
 }
 
 # usage: bake_target <bake-json> <target>
@@ -382,14 +367,16 @@ slugify() {
 # usage: bump_size <changeset-path>
 # prints: 1, 2, or 3; exits on an unknown size
 bump_size() {
-  base=${1%.md} # strips `.md` from filepath
-  size=${base##*.} # strips everything before the last dot, leaving the bump size
-  case $size in
-    patch) echo 1 ;;
-    minor) echo 2 ;;
-    major) echo 3 ;;
+  case ${1%.md} in
+    *.patch) echo 1 ;;
+    *.minor) echo 2 ;;
+    *.major) echo 3 ;;
     *) die "$1: changeset name must end in .patch.md, .minor.md, or .major.md" ;;
   esac
+}
+
+has_body() {
+  awk 'NF { found = 1 } END { exit !found }' "$1"
 }
 
 # usage: size_name <1|2|3>
@@ -667,7 +654,7 @@ cmd_cut() {
       changeset_size=$(bump_size "$changeset")
       [ "$changeset_size" -le "$rank" ] || rank=$changeset_size
       # ensure all pending changesets have content
-      awk 'NF { found = 1 } END { exit !found }' "$changeset" || die "$changeset: body is empty"
+      has_body "$changeset" || die "$changeset: body is empty"
     done
     # only plan for images with changes
     if [ "$rank" -gt 0 ]; then
@@ -750,18 +737,19 @@ cmd_check() {
     esac
   done
   command -v jq >/dev/null || die "bin/release check needs jq to read docker-bake.hcl"
+  require_clean_tree
   cd "$root"
   base=$(git merge-base origin/main HEAD) \
     || die "Cannot find where this branch left origin/main; run 'git fetch origin main' first"
 
-  head_images=$(images_at HEAD)
+  head_images=$(images)
   failures=0
   failure_list=
   missing_rows=
   material= # "material <image> <path>" lines
 
   # 1. Material changes and release file edits inside image directories
-  changed=$(git -c core.quotePath=false diff --name-only --no-renames "$base" HEAD) \
+  changed=$(git -c core.quotePath=false diff --name-only --no-renames "$base") \
     || die "Cannot list the files changed since $base"
   while IFS= read -r path; do
     case $path in
@@ -773,10 +761,7 @@ cmd_check() {
       *) continue ;; # root files; docker-bake.hcl is compared in step 2
     esac
     image=${path%%/*}
-    case " $(echo $head_images) " in
-      *" $image "*) ;;
-      *) continue ;;
-    esac
+    is_image "$image" || continue
     case ${path#*/} in
       VERSION | CHANGELOG.md)
         # A new image adds its own VERSION, so only files that already existed are refused
@@ -795,9 +780,8 @@ EOF
   # 2. Material changes to an image's target in docker-bake.hcl.
   # Both commits resolve with the same placeholder values for the variables a
   # Release build sets, so only edits to docker-bake.hcl itself show up.
-  base_images=$(images_at "$base")
   placeholder_digest=sha256:0000000000000000000000000000000000000000000000000000000000000000
-  for image in $head_images $base_images; do
+  for image in $head_images; do
     export "$(bake_version_variable "$image")=0.0.0"
     export "$(bake_digest_variable "$image")=$placeholder_digest"
   done
@@ -806,8 +790,12 @@ EOF
   SNAPSHOT_DATE=20000101
   GIT_SHA=check
   export CUT_RELEASE PI_VERSION SNAPSHOT_DATE GIT_SHA
-  head_bake=$(bake_definition HEAD)
-  base_bake=$(bake_definition "$base")
+  head_bake=$(bake_print < docker-bake.hcl) \
+    || die "Cannot read docker-bake.hcl"
+  base_hcl=$(git show "$base:docker-bake.hcl") \
+    || die "Cannot read docker-bake.hcl at $base"
+  base_bake=$(printf '%s\n' "$base_hcl" | bake_print) \
+    || die "Cannot read docker-bake.hcl at $base"
   for image in $head_images; do
     [ "$(bake_target "$base_bake" "$image")" = "$(bake_target "$head_bake" "$image")" ] \
       || material="${material}material $image docker-bake.hcl
@@ -825,19 +813,15 @@ EOF
 
   # 4. Changesets added or edited on this branch, each of which must be valid
   sizes= # "size <image> <1|2|3>" lines
-  changesets=$(git -c core.quotePath=false diff --name-only --no-renames --diff-filter=AM "$base" HEAD) \
-    || die "Cannot list the changesets added or edited since $base"
   while IFS= read -r path; do
+    [ -f "$path" ] || continue
     case ${path#*/} in
       .changeset/*/*) continue ;;
       .changeset/*.md) ;;
       *) continue ;;
     esac
     image=${path%%/*}
-    case " $(echo $head_images) " in
-      *" $image "*) ;;
-      *) continue ;;
-    esac
+    is_image "$image" || continue
     case ${path##*/} in
       .*)
         check_failure "$path" "$path: changeset name must not start with a dot"
@@ -846,14 +830,14 @@ EOF
     esac
     if ! changeset_size=$(bump_size "$path" 2>/dev/null); then
       check_failure "$path" "$path: changeset name must end in .patch.md, .minor.md, or .major.md"
-    elif ! git show "HEAD:$path" | awk 'NF { found = 1 } END { exit !found }'; then
+    elif ! has_body "$path"; then
       check_failure "$path" "$path: body is empty"
     else
       sizes="${sizes}size $image $changeset_size
 "
     fi
   done <<EOF
-$changesets
+$changed
 EOF
 
   # 5. Find images whose largest changeset is smaller than required.
