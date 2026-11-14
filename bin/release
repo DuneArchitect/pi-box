@@ -102,13 +102,13 @@ requests into main. Fails when:
   - an image has a Material change but no changeset added or edited
   - a Downstream image has no changeset at least as large as the largest
     changeset of a changed image it builds on
-  - an image's VERSION or CHANGELOG.md was edited (only 'cut' writes them)
-  - an added or edited changeset has an invalid name or an empty body
+  - an image's VERSION or CHANGELOG.md was edited
+  - a changeset has an invalid name or an empty body
 
-Material changes are changes to an image's directory, other than *.md,
-scout/, and .changeset/, and changes to its target in docker-bake.hcl.
-Compares committed changes only; run 'git fetch origin main' first. Needs
-docker buildx and jq. Under GitHub Actions, also writes error annotations
+Material changes are changes to an image's target in docker-bake.hcl,
+or its image directory (excluding *.md files, scout/, and .changeset/).
+Compares committed changes only! Run 'git fetch origin main' first. Needs
+docker buildx and jq. For GitHub Actions also writes error annotations
 and a job summary.
 
   -h, --help  Show this help.
@@ -143,7 +143,7 @@ images() {
   done
 }
 
-# list images in a commit, mirroring images()
+# list images in the repository at a given commit
 # usage: images_at <commit>
 # prints: image names, one per line
 images_at() {
