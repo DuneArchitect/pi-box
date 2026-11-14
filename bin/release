@@ -752,7 +752,6 @@ cmd_check() {
   missing_rows=
   material= # "material <image> <path>" lines
 
-  # 1. Material changes and release file edits inside image directories
   changed=$(git -c core.quotePath=false diff --name-only --no-renames "$base") \
     || die "Cannot list the files changed since $base"
   while IFS= read -r path; do
@@ -762,13 +761,12 @@ cmd_check() {
         continue
         ;;
       */*) ;;
-      *) continue ;; # root files; docker-bake.hcl is compared in step 2
+      *) continue ;;
     esac
     image=${path%%/*}
     is_image "$image" || continue
     case ${path#*/} in
       VERSION | CHANGELOG.md)
-        # A new image adds its own VERSION, so only files that already existed are refused
         if git cat-file -e "$base:$path" 2>/dev/null; then
           check_failure "$path" "$path is written only by 'bin/release cut' on main; undo the edit and add a changeset with 'bin/release add $image'"
         fi
@@ -781,9 +779,6 @@ cmd_check() {
 $changed
 EOF
 
-  # 2. Material changes to an image's target in docker-bake.hcl.
-  # Both commits resolve with the same placeholder values for the variables a
-  # Release build sets, so only edits to docker-bake.hcl itself show up.
   placeholder_digest=sha256:0000000000000000000000000000000000000000000000000000000000000000
   for image in $head_images; do
     export "$(bake_version_variable "$image")=0.0.0"
@@ -806,8 +801,6 @@ EOF
 "
   done
 
-  # 3. Which image builds on which, as "edge <image> <Downstream image>" lines:
-  # a `target:<image>` context, or a baseImage arg naming a published image
   edges=$(printf '%s\n' "$head_bake" | jq -r --arg repo "$repository" '
     .target | to_entries[] | .key as $downstream
     | ( ((.value.contexts // {})[] | select(startswith("target:")) | ltrimstr("target:")),
@@ -815,7 +808,6 @@ EOF
     | "edge \(.) \($downstream)"') \
     || die "Cannot read which images build on which from docker-bake.hcl"
 
-  # 4. Changesets added or edited on this branch, each of which must be valid
   sizes= # "size <image> <1|2|3>" lines
   while IFS= read -r path; do
     [ -f "$path" ] || continue
@@ -844,11 +836,6 @@ EOF
 $changed
 EOF
 
-  # 5. Find images whose largest changeset is smaller than required.
-  # A Material change requires a patch. Through each edge, a changed image
-  # raises its Downstream image to its own requirement or largest changeset,
-  # whichever is larger. One pass per image reaches the end of any chain.
-  # prints: "<image> <required> <largest> <image it builds on, or ->" lines
   shortfalls=$({
     printf 'image %s\n' $head_images
     printf '%s%s%s\n' "$material" "$sizes" "$edges"
