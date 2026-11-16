@@ -32,7 +32,7 @@ teardown() {
   assert_equal "$(pibox_tags)" ""
 }
 
-@test "build pi-sbx: the Kit image carries its descriptor annotation" {
+@test "build pi-sbx: the kit image carries its descriptor annotation" {
   build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx
 
   assert_image_exists pi-sbx
@@ -40,7 +40,7 @@ teardown() {
   assert_line vnd.docker.sandbox.kit.descriptor
 }
 
-@test "build pi-sbx: the Kit image carries its own OCI labels, not agent-shell's" {
+@test "build pi-sbx: the kit image carries its own OCI labels, not agent-shell's" {
   build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx
 
   assert_equal "$(image_label pi-sbx org.opencontainers.image.title)" "pi-sbx"
@@ -48,13 +48,13 @@ teardown() {
   assert_equal "$(image_label pi-sbx org.opencontainers.image.base.name)" "dunearchitect/pi-box:agent-shell"
 }
 
-@test "build pi-sbx: the Kit image builds on the agent-shell just built, not the published one" {
+@test "build pi-sbx: the kit image builds on the agent-shell just built, not the published one" {
   build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx
 
   assert_builds_on pi-sbx agent-shell
 }
 
-@test "build pi-sbx-docker: the Kit image carries its descriptor annotation" {
+@test "build pi-sbx-docker: the kit image carries its descriptor annotation" {
   build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx-docker
 
   assert_image_exists pi-sbx-docker
@@ -86,7 +86,7 @@ production.cloudfront.docker.com:443 GET,HEAD
 registry-1.docker.io:443 GET,HEAD"
 }
 
-@test "build pi-sbx-docker: the Kit image carries its own OCI labels, not agent-shell-docker's" {
+@test "build pi-sbx-docker: the kit image carries its own OCI labels, not agent-shell-docker's" {
   build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx-docker
 
   assert_equal "$(image_label pi-sbx-docker org.opencontainers.image.title)" "pi-sbx-docker"
@@ -94,7 +94,7 @@ registry-1.docker.io:443 GET,HEAD"
   assert_equal "$(image_label pi-sbx-docker org.opencontainers.image.base.name)" "dunearchitect/pi-box:agent-shell-docker"
 }
 
-@test "build pi-sbx-docker: the Kit image builds on the agent-shell-docker just built, not the published one" {
+@test "build pi-sbx-docker: the kit image builds on the agent-shell-docker just built, not the published one" {
   build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx-docker
 
   assert_builds_on pi-sbx-docker agent-shell-docker

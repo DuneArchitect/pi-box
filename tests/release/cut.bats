@@ -49,7 +49,7 @@ pibox-test-beta-tools=1.2.4"
   done
 }
 
-@test "cut: a Release takes the largest pending changeset size per image" {
+@test "cut: a release takes the largest pending changeset size per image" {
   write_changeset pibox-test-alpha fix.patch.md "Fix"
   write_changeset pibox-test-alpha tool.minor.md "Add a tool"
   write_changeset pibox-test-beta-tools fix.patch.md "Fix"
@@ -83,7 +83,7 @@ pibox-test-beta-tools=2.0.0"
   assert_equal "$(<"$repo/pibox-test-alpha/VERSION")" "0.2.0"
 }
 
-@test "cut: creates CHANGELOG.md with a dated section for the Release" {
+@test "cut: creates CHANGELOG.md with a dated section for the release" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
   commit_and_push "Add a changeset"
 
@@ -93,7 +93,7 @@ pibox-test-beta-tools=2.0.0"
 - Refresh CA bundle"
 }
 
-@test "cut: prepends the Release to an existing CHANGELOG.md, keeping earlier Releases verbatim" {
+@test "cut: prepends the release to an existing CHANGELOG.md, keeping earlier releases verbatim" {
   printf '## 0.1.0 — 2026-01-01\n- Initial release\n' > "$repo/pibox-test-alpha/CHANGELOG.md"
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
   commit_and_push "Add a changeset"
@@ -148,7 +148,7 @@ Drops expired intermediates."
   refute_output
 }
 
-@test "cut: makes one Release commit naming every released image and version" {
+@test "cut: makes one release commit naming every released image and version" {
   write_changeset pibox-test-alpha tool.minor.md "Add a tool"
   write_changeset pibox-test-beta-tools refresh.patch.md "Refresh CA bundle"
   commit_and_push "Add changesets"
@@ -212,7 +212,7 @@ Drops expired intermediates."
   assert_equal "$(repo_state)" "$before"
 }
 
-@test "cut: commits the Release without pushing it" {
+@test "cut: commits the release without pushing it" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
   commit_and_push "Add a changeset"
   pushed=$(git -C "$repo" rev-parse origin/main)

@@ -6,7 +6,7 @@ displayName: Pi
 author: DuneArchitect
 description: >-
   The Pi coding agent (https://github.com/earendil-works/pi) on the pi-box
-  agent-shell base image, installed with Pi's official installer and using
+  agent-shell Base image, installed with Pi's official installer and using
   OpenCode Zen as its model provider.
 sourceUrl: https://github.com/DuneArchitect/pi-box
 licenses: [MIT]

@@ -28,7 +28,7 @@ jobs:
           persist-credentials: false
 
       # skipped when `no-changeset` label is applied
-      - name: Check every Material change has a changeset
+      - name: Check every material change has a changeset
         if: ${{ !contains(github.event.pull_request.labels.*.name, 'no-changeset') }}
         run: |
           git update-ref refs/remotes/origin/main HEAD^1

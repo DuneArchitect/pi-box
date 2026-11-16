@@ -129,7 +129,7 @@ function "tags" {
   ] : ["${image}"]
 }
 
-# Returns the Base image digest, used by Workload kit builds
+# Returns the Base image digest, used by Workload Kit builds
 function "base_image_tag" {
   params = [image, digest]
   result = digest == "" ? "dunearchitect/pi-box:${image}" : "${tags(image, "")[0]}@${digest}"

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Image for the `pi-sbx` docker sandbox Workload Kit:
-# Runs the Pi coding agent on the `agent-shell` base image.
+# Runs the Pi coding agent on the `agent-shell` Base image.
 #
 # Built through the Kit descriptor (pi.yaml), which supplies PI_VERSION and BASE_IMAGE.
 # Build from the repo root, on the agent-shell built in the same run, with:

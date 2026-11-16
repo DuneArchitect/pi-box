@@ -24,7 +24,7 @@ assert_valid_slug() {
   assert_no_stderr
 }
 
-@test "add: the Release size names the changeset's size" {
+@test "add: the release size names the changeset's size" {
   for size in patch minor major; do
     run -0 release add pibox-test-alpha "--$size" --description "Change at $size"
     assert_changeset_path "$output" pibox-test-alpha "$size"
@@ -43,14 +43,14 @@ assert_valid_slug() {
   [[ -f $repo/$output ]]
 }
 
-@test "add: a missing Release size is a usage error" {
+@test "add: a missing release size is a usage error" {
   run -2 --separate-stderr release add pibox-test-alpha --description "Refresh CA bundle"
 
   assert_error missing-size
   assert_no_changesets pibox-test-alpha
 }
 
-@test "add: more than one Release size is a usage error" {
+@test "add: more than one release size is a usage error" {
   for sizes in "--patch --minor" "--major --major"; do
     run -2 release add pibox-test-alpha $sizes --description "Refresh CA bundle"
   done

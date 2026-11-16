@@ -6,7 +6,7 @@ displayName: Pi (Docker)
 author: DuneArchitect
 description: >-
   The Pi coding agent (https://github.com/earendil-works/pi) on the pi-box
-  agent-shell-docker base image, with a Docker Engine inside the sandbox,
+  agent-shell-docker Base image, with a Docker Engine inside the sandbox,
   installed with Pi's official installer and using OpenCode Zen as its
   model provider.
 sourceUrl: https://github.com/DuneArchitect/pi-box

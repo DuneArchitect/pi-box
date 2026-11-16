@@ -15,7 +15,7 @@
 FROM dunearchitect/pi-box:agent-shell
 
 LABEL org.opencontainers.image.title="agent-shell-docker" \
-      org.opencontainers.image.description="Minimal base image for sbx agent harnesses with a Docker engine" \
+      org.opencontainers.image.description="Minimal Base image for sbx agent harnesses with a Docker engine" \
       org.opencontainers.image.base.name="dunearchitect/pi-box:agent-shell" \
       com.docker.sandboxes.flavor="shell-docker"
 
@@ -25,7 +25,7 @@ SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 # Use root user for package installs
 USER root
 
-# Docker Engine packages. Rebuilds only when the base image or this command changes
+# Docker Engine packages. Rebuilds only when the Base image or this command changes
 # (apt requires "locked" build cache, it cannot handle concurrent builds)
 # - Adds `agent` to the `docker` group so it can use the daemon without sudo
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \

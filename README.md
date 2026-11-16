@@ -10,4 +10,4 @@ Run the test suite with:
 bin/tests
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the test tiers, the Release workflow, and publishing.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the test tiers, the release workflow, and publishing.
