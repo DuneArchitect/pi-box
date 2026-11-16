@@ -23,7 +23,6 @@ Runs `bin/release build` and `bin/release build --release` against the real imag
 - A running Docker daemon with the containerd image store
 - No local tags for the publish targets. The suite refuses to start otherwise and prints the `docker image rm` command to clear them. Tagged images created by the test are removed upon completion.
 - `tests/integration/build-groups.bats` is the exception: it checks how `bin/release build` reads the `base-images` and `workload-kits` groups from `docker-bake.hcl`, using the real `docker buildx bake --print` and a stub for every other Docker call.
-- `tests/integration/check.bats` is another: it runs `bin/release check` against the real `docker-bake.hcl` with `docker buildx bake --print`, which needs no daemon.
 
 *NOTE: Integration tests build from your local tree, but gitignored files are not included.* Therefore if you are using a `docker-bake.override.hcl`, the test build will differ from the actual output.
 
@@ -62,14 +61,11 @@ Note that in the future these images are rebuilt on a schedule. Therefore, indiv
    * The bump-size is one of `--patch`, `--minor`, or `--major`. The description becomes the changelog line written to `<image>/.changeset/<slug>.<size>.md`. Without `--description`, it asks for a one-line description.
    * Changesets can also be written by hand: the body is one changelog line without a leading `-`. Indent any further lines under its bullet.
 2. Run `bin/tests` (and `bin/tests --int` if the build changed).
-3. Commit your changes, run `git fetch origin main`, then run `bin/release check` to confirm you've added changesets for every Material change to an image. CI runs the same check on every pull request into `main`, and a pull request cannot merge until it passes.
-   * The check compares your branch with where it left `origin/main`, and refuses to run with uncommitted changes, including untracked files.
-   * A Material change is a change to an image's directory, other than `*.md`, `scout/`, or `.changeset/`, or to its target in `docker-bake.hcl`.
-   * Every Downstream image of a changed image needs its own changeset, at least as large as the changed image's largest.
+3. Open a pull request into `main`. Ensure your branch is properly rebased off `main`, and you've added changesets for every material change to an image.
    * `VERSION` and `CHANGELOG.md` are written only by `bin/release cut`; don't edit them in a pull request.
-   * When a change looks material but isn't, such as reformatting a `Dockerfile`, a Maintainer can add the `no-changeset` label to skip the check.
-4. Open a pull request into `main`. Ensure your branch is properly rebased off `main`.
-   * Changes will be squashed on merge, and Releases are cut and published by Maintainers.
+   * A material change is a change to an image's directory, other than `*.md`, `scout/`, or `.changeset/`, or to the `docker-bake.hcl` target.
+   * Every downstream image of a change needs its own changeset, at least as large as the changed image's largest.
+4. Changes will be squashed on merge, and Releases are cut and published by Maintainers.
 
 ### Cutting a Release (Maintainers)
 
