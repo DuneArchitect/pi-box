@@ -21,7 +21,7 @@ setup() {
 @test "main: an unknown command is a usage error that names the command" {
   run -2 --separate-stderr release frobnicate
   refute_output
-  assert_stderr_contains "unknown command: frobnicate"
+  assert_error unknown-command frobnicate
   assert_stderr_contains "usage: bin/release <command>"
 }
 
@@ -49,7 +49,7 @@ setup() {
 @test "main: a usage error exits 2 and shows that command's help on stderr" {
   for command in build add cut check; do
     run -2 --separate-stderr release "$command" --bogus
-    assert_stderr_contains "unknown option: --bogus"
+    assert_error unknown-option --bogus
     assert_stderr_contains "usage: bin/release $command"
   done
 }

@@ -40,7 +40,7 @@ edit_bake() {
   run -1 --separate-stderr release check
 
   for image in agent-shell-docker pi-sbx pi-sbx-docker; do
-    assert_check_error downstream-changeset "$image"
+    assert_error downstream-changeset "$image"
     assert_stderr_contains "bin/release add $image --minor"
   done
 }
@@ -52,9 +52,9 @@ edit_bake() {
 
   run -1 --separate-stderr release check
 
-  assert_check_error missing-changeset pi-sbx-docker
+  assert_error missing-changeset pi-sbx-docker
   for image in agent-shell agent-shell-docker pi-sbx; do
-    refute_check_error "$image"
+    refute_error "$image"
   done
 }
 
@@ -64,10 +64,10 @@ edit_bake() {
 
   run -1 --separate-stderr release check
 
-  assert_check_error missing-changeset pi-sbx
-  assert_check_error missing-changeset pi-sbx-docker
-  refute_check_error agent-shell
-  refute_check_error agent-shell-docker
+  assert_error missing-changeset pi-sbx
+  assert_error missing-changeset pi-sbx-docker
+  refute_error agent-shell
+  refute_error agent-shell-docker
 }
 
 @test "check: a change to the Release platforms is a Material change to every image" {
@@ -77,6 +77,6 @@ edit_bake() {
   run -1 --separate-stderr release check
 
   for image in $(images_in "$repo"); do
-    assert_check_error missing-changeset "$image"
+    assert_error missing-changeset "$image"
   done
 }

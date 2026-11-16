@@ -150,16 +150,17 @@ assert_stderr_contains() {
 stderr: $stderr"
 }
 
-# usage: assert_check_error <code> <subject>
-# fails: if $stderr has no "[<code>] <subject>:" error from bin/release check
-assert_check_error() {
-  [[ $stderr == *"[$1] $2:"* ]] || fail "expected a [$1] error for: $2
+# usage: assert_error <code> [subject]
+# fails: if $stderr has no "[<code>]" error from bin/release, or none for <subject> when given
+assert_error() {
+  local expected="[$1]${2:+ $2:}"
+  [[ $stderr == *"$expected"* ]] || fail "expected error: $expected
 stderr: $stderr"
 }
 
-# usage: refute_check_error <subject>
-# fails: if $stderr has an error of any code for <subject> from bin/release check
-refute_check_error() {
+# usage: refute_error <subject>
+# fails: if $stderr has an error of any code for <subject> from bin/release
+refute_error() {
   [[ $stderr != *"] $1:"* ]] || fail "expected no error for: $1
 stderr: $stderr"
 }
