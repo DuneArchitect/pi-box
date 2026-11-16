@@ -135,7 +135,7 @@ EOF
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_stderr_contains "pibox-test-beta-tools/resolve-args failed"
+  assert_error resolve-args-failed pibox-test-beta-tools/resolve-args
   refute_output --partial "docker buildx bake"
 }
 
@@ -144,7 +144,8 @@ EOF
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_stderr_contains "not pinned to a Base image built in this run: pibox-test-alpha"
+  assert_error unpinned-workload-kits
+  assert_stderr_contains "pibox-test-alpha"
   assert_stderr_contains "dunearchitect/pi-box:pibox-test-beta-tools"
   refute_line "docker buildx bake --load pibox-test-alpha"
 }
@@ -154,7 +155,8 @@ EOF
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_stderr_contains "not pinned to a Base image built in this run: pibox-test-alpha"
+  assert_error unpinned-workload-kits
+  assert_stderr_contains "pibox-test-alpha"
   refute_line "docker buildx bake --load pibox-test-alpha"
 }
 
@@ -163,7 +165,8 @@ EOF
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_stderr_contains "not pinned to a Base image built in this run: pibox-test-alpha"
+  assert_error unpinned-workload-kits
+  assert_stderr_contains "pibox-test-alpha"
   assert_stderr_contains "baseImage: unset"
   refute_line "docker buildx bake --load pibox-test-alpha"
 }
@@ -192,7 +195,7 @@ EOF
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_stderr_contains "Base image pibox-test-beta-tools not built"
+  assert_error base-image-not-built pibox-test-beta-tools
   refute_line "docker buildx bake --load pibox-test-alpha"
 }
 
@@ -202,7 +205,8 @@ EOF
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_stderr_contains "Base image pass failed: docker buildx bake --load base-images"
+  assert_error build-failed "Base image pass"
+  assert_stderr_contains "docker buildx bake --load base-images"
   refute_line "docker buildx bake --load pibox-test-alpha"
 }
 
@@ -212,7 +216,8 @@ EOF
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_stderr_contains "Workload Kit pass failed: docker buildx bake --load pibox-test-alpha"
+  assert_error build-failed "Workload Kit pass"
+  assert_stderr_contains "docker buildx bake --load pibox-test-alpha"
 }
 
 @test "build: refuses an image in neither build group, before building anything" {
@@ -222,7 +227,7 @@ EOF
   run -1 --separate-stderr release build
 
   assert_stderr_contains "pibox-test-unlisted"
-  assert_stderr_contains "\"base-images\" or \"workload-kits\" group"
+  assert_error ungrouped-images
   refute_output --partial "docker buildx bake"
 }
 
@@ -234,7 +239,7 @@ EOF
   run -1 --separate-stderr release build --release
 
   assert_stderr_contains "pibox-test-unlisted"
-  assert_stderr_contains "\"base-images\" or \"workload-kits\" group"
+  assert_error ungrouped-images
   refute_output --partial "docker buildx bake"
 }
 
@@ -245,7 +250,7 @@ EOF
 
   run -1 --separate-stderr release build --release
 
-  assert_stderr_contains "pibox-test-alpha was not built"
+  assert_error image-not-built pibox-test-alpha
   refute_output --partial "docker push"
 }
 

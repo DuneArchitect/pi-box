@@ -81,7 +81,7 @@ EOF
 @test "check: passes with no commits since origin/main" {
   run -0 --separate-stderr release check
 
-  assert_output "Every Material change has a changeset"
+  assert_no_stderr
 }
 
 @test "check: fails when an image has a Material change but no changeset" {
@@ -90,7 +90,8 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pibox-test-gamma has a Material change but no changeset; add one with: bin/release add pibox-test-gamma --patch"
+  assert_error missing-changeset pibox-test-gamma
+  assert_stderr_contains "bin/release add pibox-test-gamma --patch"
 }
 
 @test "check: passes when an image with a Material change has a changeset" {
@@ -121,7 +122,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pibox-test-gamma has a Material change"
+  assert_error missing-changeset pibox-test-gamma
 }
 
 @test "check: a deleted file in an image's directory is a Material change" {
@@ -130,7 +131,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pibox-test-gamma has a Material change but no changeset"
+  assert_error missing-changeset pibox-test-gamma
 }
 
 @test "check: a file with a non-ASCII name is a Material change" {
@@ -139,7 +140,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pibox-test-gamma has a Material change but no changeset"
+  assert_error missing-changeset pibox-test-gamma
 }
 
 @test "check: refuses a file name git must quote" {
@@ -149,7 +150,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains 'Cannot check "pibox-test-gamma/tab\tname.sh"'
+  assert_error unquotable-path '"pibox-test-gamma/tab\tname.sh"'
 }
 
 @test "check: a changeset already pending on origin/main does not count" {
@@ -162,7 +163,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pibox-test-gamma has a Material change but no changeset"
+  assert_error missing-changeset pibox-test-gamma
 }
 
 @test "check: an edited changeset counts" {
@@ -197,11 +198,13 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pibox-test-beta-tools builds on pibox-test-alpha, so it needs a minor or larger changeset; add one with: bin/release add pibox-test-beta-tools --minor"
-  assert_stderr_contains "pibox-test-gamma builds on pibox-test-beta-tools, so it needs a minor or larger changeset; add one with: bin/release add pibox-test-gamma --minor"
+  assert_error downstream-changeset pibox-test-beta-tools
+  assert_stderr_contains "bin/release add pibox-test-beta-tools --minor"
+  assert_error downstream-changeset pibox-test-gamma
+  assert_stderr_contains "bin/release add pibox-test-gamma --minor"
 }
 
-@test "check: a Downstream image's changeset smaller than required fails, naming its size" {
+@test "check: a Downstream image's changeset smaller than required fails" {
   change_image pibox-test-alpha
   write_changeset pibox-test-alpha new-tool.minor.md "Add a tool"
   write_changeset pibox-test-beta-tools new-tool.patch.md "Add a tool"
@@ -210,8 +213,9 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pibox-test-beta-tools builds on pibox-test-alpha, so it needs a minor or larger changeset; its largest is patch"
-  [[ $stderr != *"pibox-test-gamma builds"* ]]
+  assert_error downstream-changeset pibox-test-beta-tools
+  assert_stderr_contains "bin/release add pibox-test-beta-tools --minor"
+  refute_error pibox-test-gamma
 }
 
 @test "check: a larger changeset on an image raises what its Downstream images need" {
@@ -223,7 +227,8 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pibox-test-gamma builds on pibox-test-beta-tools, so it needs a major or larger changeset; its largest is minor"
+  assert_error downstream-changeset pibox-test-gamma
+  assert_stderr_contains "bin/release add pibox-test-gamma --major"
 }
 
 @test "check: passes when every Downstream image has a large enough changeset" {
@@ -253,7 +258,8 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pibox-test-delta builds on pibox-test-gamma, so it needs a major or larger changeset; add one with: bin/release add pibox-test-delta --major"
+  assert_error downstream-changeset pibox-test-delta
+  assert_stderr_contains "bin/release add pibox-test-delta --major"
 }
 
 @test "check: a change to an image's target in docker-bake.hcl is a Material change to that image" {
@@ -262,8 +268,8 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pibox-test-gamma has a Material change but no changeset"
-  [[ $stderr != *pibox-test-alpha* ]]
+  assert_error missing-changeset pibox-test-gamma
+  refute_error pibox-test-alpha
 }
 
 @test "check: a change to docker-bake.hcl that resolves the same is not a Material change" {
@@ -283,8 +289,8 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pibox-test-delta has a Material change but no changeset"
-  [[ $stderr != *VERSION* ]]
+  assert_error missing-changeset pibox-test-delta
+  refute_error pibox-test-delta/VERSION
 
   write_changeset pibox-test-delta add-delta.minor.md "Add delta"
   commit_all "Add delta changeset"
@@ -305,8 +311,8 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pibox-test-gamma/VERSION is written only by 'bin/release cut' on main"
-  assert_stderr_contains "pibox-test-alpha/CHANGELOG.md is written only by 'bin/release cut' on main"
+  assert_error edited-release-file pibox-test-gamma/VERSION
+  assert_error edited-release-file pibox-test-alpha/CHANGELOG.md
 }
 
 @test "check: refuses a changeset name without a valid size" {
@@ -315,7 +321,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pibox-test-gamma/.changeset/oops.huge.md: changeset name must end in .patch.md, .minor.md, or .major.md"
+  assert_error invalid-changeset-name pibox-test-gamma/.changeset/oops.huge.md
 }
 
 @test "check: refuses a changeset name starting with a dot, which cut would skip" {
@@ -325,7 +331,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "must not start with a dot"
+  assert_error hidden-changeset pibox-test-gamma/.changeset/.hidden.patch.md
 }
 
 @test "check: refuses a changeset with an empty body" {
@@ -334,7 +340,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pibox-test-gamma/.changeset/empty.patch.md: body is empty"
+  assert_error empty-changeset pibox-test-gamma/.changeset/empty.patch.md
 }
 
 @test "check: refuses a README.md in .changeset/" {
@@ -344,7 +350,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pibox-test-gamma/.changeset/README.md: changeset name must end in .patch.md, .minor.md, or .major.md"
+  assert_error invalid-changeset-name pibox-test-gamma/.changeset/README.md
 }
 
 @test "check: a changeset without a Material change passes" {
@@ -361,7 +367,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "uncommitted changes"
+  assert_error dirty-tree
 }
 
 @test "check: under GitHub Actions, annotates the changed file and writes a job summary" {
@@ -371,9 +377,9 @@ EOF
 
   GITHUB_ACTIONS=true GITHUB_STEP_SUMMARY=$summary run -1 --separate-stderr release check
 
-  assert_line "::error file=pibox-test-alpha/Dockerfile::pibox-test-alpha has a Material change but no changeset; add one with: bin/release add pibox-test-alpha --patch"
-  assert_line --partial "::error::pibox-test-beta-tools builds on pibox-test-alpha"
-  run grep -F '| pibox-test-gamma | patch or larger | `bin/release add pibox-test-gamma --patch --description "…"` |' "$summary"
+  assert_line --partial "::error file=pibox-test-alpha/Dockerfile::[missing-changeset] pibox-test-alpha:"
+  assert_line --partial "::error::[downstream-changeset] pibox-test-beta-tools:"
+  run grep -E '^\| pibox-test-gamma \|.*bin/release add pibox-test-gamma --patch' "$summary"
   assert_success
 }
 
@@ -382,8 +388,9 @@ EOF
 
   GITHUB_ACTIONS=true GITHUB_STEP_SUMMARY=$summary run -0 --separate-stderr release check
 
-  run grep -F 'Every Material change has a changeset.' "$summary"
-  assert_success
+  [[ -s $summary ]] || fail "expected a job summary at $summary"
+  run grep -F -- '- [' "$summary"
+  assert_failure
 }
 
 @test "check: refuses when origin/main is missing" {
@@ -391,7 +398,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "run 'git fetch origin main' first"
+  assert_error no-merge-base origin/main
 }
 
 @test "check: fails when git cannot list the changed files" {
@@ -401,7 +408,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "Cannot list the files changed since"
+  assert_error diff-failed
 }
 
 @test "check: fails when docker buildx bake cannot read docker-bake.hcl" {
@@ -412,11 +419,11 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "Cannot read docker-bake.hcl"
+  assert_error bake-read-failed docker-bake.hcl
 }
 
 @test "check: any argument is a usage error" {
   run -2 --separate-stderr release check pibox-test-alpha
 
-  assert_stderr_contains "check takes no arguments: pibox-test-alpha"
+  assert_error unexpected-argument pibox-test-alpha
 }

@@ -35,19 +35,19 @@ write_resolve_args() {
 @test "build: an unknown option is a usage error" {
   run -2 --separate-stderr release build --bogus
 
-  assert_stderr_contains "unknown option: --bogus"
+  assert_error unknown-option --bogus
 }
 
 @test "build: a name that is not an image is a usage error" {
   run -2 --separate-stderr release build nope
 
-  assert_stderr_contains "unknown image: nope"
+  assert_error unknown-image nope
 }
 
 @test "build --release: naming an image as well is a usage error" {
   run -2 --separate-stderr release build --release agent-shell
 
-  assert_stderr_contains "--release flag builds every image"
+  assert_error release-with-images --release
 }
 
 @test "build --release: refuses with uncommitted changes, including untracked files" {
@@ -55,7 +55,7 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build --release
 
-  assert_stderr_contains "uncommitted changes"
+  assert_error dirty-tree
 }
 
 @test "build --release: refuses off main" {
@@ -63,7 +63,7 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build --release
 
-  assert_stderr_contains "bin/release build --release runs only on main"
+  assert_error not-on-main "bin/release build --release"
 }
 
 @test "build --release: refuses when main has commits origin/main does not" {
@@ -72,7 +72,7 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build --release
 
-  assert_stderr_contains "main does not match origin/main"
+  assert_error main-out-of-sync main
 }
 
 @test "build --release: refuses when origin cannot be fetched" {
@@ -80,7 +80,7 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build --release
 
-  assert_stderr_contains "Cannot fetch main from origin"
+  assert_error fetch-failed origin
 }
 
 @test "build --release: refuses while changesets are pending, and lists them" {
@@ -89,8 +89,7 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build --release
 
-  assert_stderr_contains "changesets must cut a Release"
-  assert_stderr_contains "run 'bin/release cut' on main"
+  assert_error pending-changesets
   assert_stderr_contains "agent-shell/.changeset/refresh.patch.md"
 }
 
@@ -108,7 +107,7 @@ write_resolve_args() {
 @test "build --release: refuses when Docker is not reachable" {
   run -1 --separate-stderr release build --release
 
-  assert_stderr_contains "is Docker running?"
+  assert_error docker-unreachable
 }
 
 @test "build: refuses an invalid VERSION before building anything" {
@@ -116,7 +115,7 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build
 
-  assert_stderr_contains "agent-shell/VERSION must be a single line X.Y.Z"
+  assert_error invalid-version agent-shell/VERSION
 }
 
 @test "build: exports the KEY=VALUE lines an image's resolve-args prints, before running bake" {
@@ -148,7 +147,7 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_stderr_contains "pibox-test-alpha/resolve-args failed"
+  assert_error resolve-args-failed pibox-test-alpha/resolve-args
   refute_output --partial "docker buildx"
 }
 
@@ -159,7 +158,7 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_stderr_contains "pibox-test-alpha/resolve-args printed nothing"
+  assert_error resolve-args-empty pibox-test-alpha/resolve-args
 }
 
 @test "build: refuses a resolve-args line that is not KEY=VALUE" {
@@ -169,7 +168,8 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_stderr_contains "printed a line that is not KEY=VALUE: 1.2.3"
+  assert_error resolve-args-invalid-line pibox-test-alpha/resolve-args
+  assert_stderr_contains "1.2.3"
 }
 
 @test "build: refuses a resolve-args key that is not an uppercase name" {
@@ -179,7 +179,8 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_stderr_contains "printed an invalid key: pi-version"
+  assert_error resolve-args-invalid-key pibox-test-alpha/resolve-args
+  assert_stderr_contains "pi-version"
 }
 
 @test "build: refuses a resolve-args empty value" {
@@ -189,7 +190,8 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_stderr_contains "printed an empty value for PIBOX_TEST_RESOLVED"
+  assert_error resolve-args-empty-value pibox-test-alpha/resolve-args
+  assert_stderr_contains "PIBOX_TEST_RESOLVED"
 }
 
 @test "build: refuses a resolve-args that is not executable" {
@@ -200,5 +202,5 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_stderr_contains "pibox-test-alpha/resolve-args must be executable"
+  assert_error resolve-args-not-executable pibox-test-alpha/resolve-args
 }

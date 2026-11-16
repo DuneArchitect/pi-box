@@ -46,7 +46,7 @@ assert_valid_slug() {
 @test "add: a missing Release size is a usage error" {
   run -2 --separate-stderr release add pibox-test-alpha --description "Refresh CA bundle"
 
-  assert_stderr_contains "give one of --patch, --minor, or --major"
+  assert_error missing-size
   assert_no_changesets pibox-test-alpha
 }
 
@@ -64,14 +64,14 @@ assert_valid_slug() {
 
   for name in nope docs .hidden pibox-test-alpha/../pibox-test-beta-tools; do
     run -2 --separate-stderr release add "$name" --patch --description "Refresh CA bundle"
-    assert_stderr_contains "unknown image: $name"
+    assert_error unknown-image "$name"
   done
 }
 
 @test "add: more than one image is a usage error" {
   run -2 --separate-stderr release add pibox-test-alpha pibox-test-beta-tools --patch --description "Refresh CA bundle"
 
-  assert_stderr_contains "add takes at most one image"
+  assert_error too-many-images
   assert_no_changesets pibox-test-alpha
   assert_no_changesets pibox-test-beta-tools
 }
@@ -79,15 +79,15 @@ assert_valid_slug() {
 @test "add: an unknown option is a usage error" {
   run -2 --separate-stderr release add pibox-test-alpha --patch --bogus
 
-  assert_stderr_contains "unknown option: --bogus"
+  assert_error unknown-option --bogus
 }
 
 @test "add: --description without a message is a usage error" {
   run -2 --separate-stderr release add pibox-test-alpha --patch --description
-  assert_stderr_contains "--description requires a message"
+  assert_error missing-description --description
 
   run -2 --separate-stderr release add pibox-test-alpha --patch --description ""
-  assert_stderr_contains "--description requires a message"
+  assert_error missing-description --description
 
   assert_no_changesets pibox-test-alpha
 }
@@ -112,7 +112,8 @@ assert_valid_slug() {
   for dir in "$repo" "$repo/pibox-test-alpha/scout" "$BATS_TEST_TMPDIR"; do
     cd "$dir"
     run -2 --separate-stderr release add --patch --description "Refresh CA bundle"
-    assert_stderr_contains "images: pibox-test-alpha pibox-test-beta-tools"
+    assert_error no-image
+    assert_stderr_contains "pibox-test-alpha pibox-test-beta-tools"
   done
 
   assert_no_changesets pibox-test-alpha

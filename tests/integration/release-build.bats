@@ -79,6 +79,6 @@ released_images() {
 @test "build --release: refuses while dunearchitect/pi-box tags exist locally" {
   run -1 --separate-stderr release build --release
 
-  assert_stderr_contains "require zero $PIBOX_REPOSITORY tags locally"
+  assert_error local-tags-exist "$PIBOX_REPOSITORY"
   assert_stderr_contains "docker image rm $PIBOX_REPOSITORY:"
 }

@@ -116,17 +116,17 @@ EOF
 }
 
 # ..:: Failure Exits ::..
-# usage: die <message...>
-# exits: 1, after printing message to stderr
+# usage: die <code> <subject, or empty> <message>
+# exits: 1, after printing "[<code>] <subject>: <message>" to stderr
 die() {
-  printf 'bin/release ERROR: %s\n' "$*" >&2
+  printf 'bin/release ERROR [%s] %s%s\n' "$1" "${2:+$2: }" "$3" >&2
   exit 1
 }
 
-# usage: usage_error <message...>
-# exits: 2, after printing message and $help to stderr
+# usage: usage_error <code> <subject, or empty> <message>
+# exits: 2, after printing "[<code>] <subject>: <message>" and $help to stderr
 usage_error() {
-  printf 'bin/release ERROR: %s\n' "$*" >&2
+  printf 'bin/release ERROR [%s] %s%s\n' "$1" "${2:+$2: }" "$3" >&2
   "$help" >&2
   exit 2
 }
@@ -168,7 +168,7 @@ version_of() {
       if (NR != 1 || version !~ /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/) exit 1
       print version
     }
-  ' "$root/$1/VERSION" || die "$1/VERSION must be a single line X.Y.Z"
+  ' "$root/$1/VERSION" || die invalid-version "$1/VERSION" "Must be a single line X.Y.Z"
 }
 
 # Format image name into docker-bake var
@@ -191,9 +191,9 @@ bake_digest_variable() {
 bake_group_targets() {
   # CUT_RELEASE false here to bypass --release validation while getting group targets
   printed=$(CUT_RELEASE=false docker buildx bake --print "$1") \
-    || die "Cannot read the \"$1\" group from docker-bake.hcl"
+    || die bake-read-failed docker-bake.hcl "Cannot read the \"$1\" group"
   printf '%s\n' "$printed" | jq -r '.target | keys[]' \
-    || die "Cannot list the targets of the \"$1\" group in docker-bake.hcl"
+    || die bake-read-failed docker-bake.hcl "Cannot list the targets of the \"$1\" group"
 }
 
 # Pin Workload Kits to the Base images just built
@@ -210,7 +210,7 @@ export_base_image_digests() {
       ref=$base_image
     fi
     digest=$(docker image inspect --format '{{.Id}}' "$ref") \
-      || die "Base image $ref not built; Workload Kits cannot be pinned to it"
+      || die base-image-not-built "$ref" "Not built; Workload Kits cannot be pinned to it"
     export "$(bake_digest_variable "$base_image")=$digest" # eg. AGENT_SHELL_DIGEST=$digest
     pinned_refs="$pinned_refs$ref@$digest
 "
@@ -225,7 +225,7 @@ require_pinned_workload_kits() {
   # Read each Workload Kit's baseImage arg as bake resolves it, then list as unpinned
   # any kit whose baseImage is unset or not in pinned_refs, ie. "pi-sbx (baseImage: <value>)"
   printed=$(docker buildx bake --print $second_pass) \
-    || die "Cannot read the Workload Kit targets from docker-bake.hcl:$second_pass"
+    || die bake-read-failed docker-bake.hcl "Cannot read the Workload Kit targets:$second_pass"
   # 1. jq reads bake's JSON and prints one line per unpinned Workload Kit
   # 2. passes $pinned_refs into jq as the string $pinned
   # 3. turns $pinned into an array of <ref>@<digest> strings,
@@ -238,10 +238,10 @@ require_pinned_workload_kits() {
     | .target | to_entries[]
     | select((.value.args.baseImage // "") | IN($refs[]) | not)
     | "\(.key) (baseImage: \(.value.args.baseImage // "unset"))"') \
-    || die "Cannot read the baseImage args of the Workload Kits in docker-bake.hcl"
+    || die bake-read-failed docker-bake.hcl "Cannot read the baseImage args of the Workload Kits"
   # Empty when every kit is pinned, otherwise `echo $unpinned` joins the kit lines with spaces
   [ -z "$unpinned" ] \
-    || die "Workload Kits not pinned to a Base image built in this run: $(echo $unpinned). Set each kit's baseImage arg to base_image_tag(<image>, <IMAGE>_DIGEST) for an image in the \"base-images\" group in docker-bake.hcl"
+    || die unpinned-workload-kits "" "Workload Kits not pinned to a Base image built in this run: $(echo $unpinned). Set each kit's baseImage arg to base_image_tag(<image>, <IMAGE>_DIGEST) for an image in the \"base-images\" group in docker-bake.hcl"
 }
 
 # Resolve a docker-bake.hcl read from stdin
@@ -264,20 +264,20 @@ bake_target() {
 resolve_args() {
   hook=$root/$1/resolve-args
   [ -e "$hook" ] || return 0
-  [ -x "$hook" ] || die "$1/resolve-args must be executable"
-  resolved=$("$hook") || die "$1/resolve-args failed"
-  [ -n "$resolved" ] || die "$1/resolve-args printed nothing; expected KEY=VALUE lines"
+  [ -x "$hook" ] || die resolve-args-not-executable "$1/resolve-args" "Must be executable"
+  resolved=$("$hook") || die resolve-args-failed "$1/resolve-args" "Failed"
+  [ -n "$resolved" ] || die resolve-args-empty "$1/resolve-args" "Printed nothing; expected KEY=VALUE lines"
   while IFS= read -r line; do
     case $line in
       *=*) ;;
-      *) die "$1/resolve-args printed a line that is not KEY=VALUE: $line" ;;
+      *) die resolve-args-invalid-line "$1/resolve-args" "Printed a line that is not KEY=VALUE: $line" ;;
     esac
     key=${line%%=*}
     value=${line#*=}
     case $key in # Validates ENV_VAR formatting
-      '' | [!A-Z_]* | *[!A-Z0-9_]*) die "$1/resolve-args printed an invalid key: $key" ;;
+      '' | [!A-Z_]* | *[!A-Z0-9_]*) die resolve-args-invalid-key "$1/resolve-args" "Printed an invalid key: $key" ;;
     esac
-    [ -n "$value" ] || die "$1/resolve-args printed an empty value for $key"
+    [ -n "$value" ] || die resolve-args-empty-value "$1/resolve-args" "Printed an empty value for $key"
     export "$key=$value"
   done <<EOF
 $resolved
@@ -302,7 +302,7 @@ pending_changesets() {
 # exits: 1 if the working tree has changes
 require_clean_tree() {
   if [ -n "$(git -C "$root" status --porcelain)" ]; then
-    die "Working tree has uncommitted changes, commit or remove them first"
+    die dirty-tree "" "Working tree has uncommitted changes, commit or remove them first"
   fi
 }
 
@@ -311,11 +311,11 @@ require_clean_tree() {
 # exits: 1 if not on branch main, origin cannot be fetched, or HEAD differs from origin/main
 require_synced_main() {
   [ "$(git -C "$root" symbolic-ref --quiet --short HEAD || true)" = main ] \
-    || die "$1 runs only on main; switch to main"
+    || die not-on-main "$1" "Runs only on main; switch to main"
   git -C "$root" fetch -q origin main \
-    || die "Cannot fetch main from origin; $1 needs main to match origin/main"
+    || die fetch-failed origin "Cannot fetch main; $1 needs main to match origin/main"
   [ "$(git -C "$root" rev-parse HEAD)" = "$(git -C "$root" rev-parse FETCH_HEAD)" ] \
-    || die "main does not match origin/main; pull or push main so they match before running $1"
+    || die main-out-of-sync main "Does not match origin/main; pull or push main so they match before running $1"
 }
 
 # function accepts a prompt and then takes input from user
@@ -325,7 +325,7 @@ ask() {
   printf '%s' "$1" >&2
   if ! IFS= read -r answer && [ -z "$answer" ]; then
     printf '\n' >&2
-    die "no input; aborting"
+    die no-input "" "No input; aborting"
   fi
   # Remove leading whitespace
   answer=${answer#"${answer%%[![:space:]]*}"}
@@ -346,7 +346,7 @@ choose_image() {
       esac
       ;;
   esac
-  usage_error "name an image or run from an image's directory; images: $(echo $(images))"
+  usage_error no-image "" "Name an image or run from an image's directory; images: $(echo $(images))"
 }
 
 # generate a file-slug from a changeset description
@@ -371,7 +371,7 @@ bump_size() {
     *.patch) echo 1 ;;
     *.minor) echo 2 ;;
     *.major) echo 3 ;;
-    *) die "$1: changeset name must end in .patch.md, .minor.md, or .major.md" ;;
+    *) die invalid-changeset-name "$1" "Changeset name must end in .patch.md, .minor.md, or .major.md" ;;
   esac
 }
 
@@ -404,7 +404,7 @@ bump_version() {
     3) echo "$((major + 1)).0.0" ;;
     2) echo "$major.$((minor + 1)).0" ;;
     1) echo "$major.$minor.$((patch + 1))" ;;
-    *) die "internal error: bump_version got bump size '$2' for $1; expected 1, 2, or 3" ;;
+    *) die internal-error bump_version "Got bump size '$2' for $1; expected 1, 2, or 3" ;;
   esac
 }
 
@@ -438,16 +438,16 @@ cmd_build() {
     remaining=$((remaining - 1))
     case $arg in # switch statement, parsing args
       --release) release=true ;;
-      -*) usage_error "unknown option: $arg" ;; # presently no other --args accepted
+      -*) usage_error unknown-option "$arg" "Unknown option" ;; # presently no other --args accepted
       *) # assumed to be image names
-        is_image "$arg" || usage_error "unknown image: $arg"
+        is_image "$arg" || usage_error unknown-image "$arg" "Not an image"
         set -- "$@" "$arg" # Re-appends previous $1 back to end of $@
         ;;
     esac
   done
 
   if $release && [ $# -gt 0 ]; then
-    usage_error "--release flag builds every image; no other arguments accepted"
+    usage_error release-with-images --release "Builds every image; no other arguments accepted"
   fi
 
   # Ensure `docker buildx bake` runs from repo root where docker-bake.hcl sits
@@ -460,21 +460,21 @@ cmd_build() {
     # Validate no pending changesets
     pending=$(pending_changesets)
     if [ -n "$pending" ]; then
-      die "Pending changesets must cut a Release before building with --release; run 'bin/release cut' on main and push first:
+      die pending-changesets "" "Pending changesets must cut a Release before building with --release; run 'bin/release cut' on main and push first:
 $pending"
     fi
     # Validate docker engine running
     driver_status=$(docker info --format '{{json .DriverStatus}}') \
-      || die "Cannot read 'docker info'; is Docker running?"
+      || die docker-unreachable "" "Cannot read 'docker info'; is Docker running?"
     # Require Docker's containerd docker image store
     case $driver_status in
       *io.containerd.snapshotter.v1*) ;;
-      *) die "Docker is not using the containerd image store, which --release builds need for multi-platform images and attestations; enable 'Use containerd for pulling and storing images' in Docker Desktop settings, or set \"features\": {\"containerd-snapshotter\": true} in daemon.json" ;;
+      *) die no-containerd-store "" "Docker is not using the containerd image store, which --release builds need for multi-platform images and attestations; enable 'Use containerd for pulling and storing images' in Docker Desktop settings, or set \"features\": {\"containerd-snapshotter\": true} in daemon.json" ;;
     esac
     # Ensure no hanging tags
     existing_tags=$(docker image ls --format '{{.Repository}}:{{.Tag}}' "$repository")
     if [ -n "$existing_tags" ]; then
-      die "--release builds require zero $repository tags locally; remove these tags first:
+      die local-tags-exist "$repository" "Release builds require zero local tags for this repository; remove these tags first:
 
 docker image rm $(echo $existing_tags)"
     fi
@@ -491,7 +491,7 @@ docker image rm $(echo $existing_tags)"
   export GIT_SHA SNAPSHOT_DATE CUT_RELEASE
 
   # Separate base_images from workload_kits
-  command -v jq >/dev/null || die "bin/release build needs jq to read the groups in docker-bake.hcl"
+  command -v jq >/dev/null || die missing-dependency jq "Needed by bin/release build to read the groups in docker-bake.hcl"
   base_images=$(bake_group_targets base-images)
   workload_kits=$(bake_group_targets workload-kits)
 
@@ -505,7 +505,7 @@ docker image rm $(echo $existing_tags)"
       esac
     done
     [ -z "$ungrouped" ] \
-      || die "Every image with a VERSION must be in the \"base-images\" or \"workload-kits\" group in docker-bake.hcl; add Base images to base-images and Workload Kits to workload-kits: $ungrouped"
+      || die ungrouped-images "" "Every image with a VERSION must be in the \"base-images\" or \"workload-kits\" group in docker-bake.hcl; add Base images to base-images and Workload Kits to workload-kits: $ungrouped"
   fi
 
   # Base images build in the first pass, Workload Kits in the second.
@@ -545,19 +545,19 @@ docker image rm $(echo $existing_tags)"
   fi
 
   docker buildx bake $bake_options $first_pass \
-    || die "Base image pass failed: docker buildx bake $(echo $bake_options $first_pass)"
+    || die build-failed "Base image pass" "Command failed: docker buildx bake $(echo $bake_options $first_pass)"
   if [ -n "$second_pass" ]; then
     # Workload Kits build on the Base images just built, pinned by digest
     export_base_image_digests
     require_pinned_workload_kits
     docker buildx bake $bake_options $second_pass \
-      || die "Workload Kit pass failed: docker buildx bake $(echo $bake_options $second_pass)"
+      || die build-failed "Workload Kit pass" "Command failed: docker buildx bake $(echo $bake_options $second_pass)"
   fi
 
   if $release; then
     for image in $(images); do
       docker image inspect "$repository:$image" >/dev/null 2>&1 \
-        || die "$image was not built, so it cannot be pushed; check its target in docker-bake.hcl"
+        || die image-not-built "$image" "Was not built, so it cannot be pushed; check its target in docker-bake.hcl"
     done
     printf '\nBuild success. To publish, run:\ndocker push -a %s\n' "$repository"
   fi
@@ -578,30 +578,30 @@ cmd_add() {
     remaining=$((remaining - 1))
     case $arg in # switch statement, parsing args
       --patch | --minor | --major)
-        [ -z "$size" ] || usage_error "give only one of --patch, --minor, or --major"
+        [ -z "$size" ] || usage_error multiple-sizes "" "Give only one of --patch, --minor, or --major"
         size=${arg#--} # strip '--'
         ;;
       --description)
         # the message is the next arg, which must exist and not be empty
-        [ "$remaining" -gt 0 ] || usage_error "--description requires a message"
+        [ "$remaining" -gt 0 ] || usage_error missing-description --description "Requires a message"
         case $1 in
           *[![:space:]]*) ;;
-          *) usage_error "--description requires a message" ;;
+          *) usage_error missing-description --description "Requires a message" ;;
         esac
         description=$1
         shift # drops the message so it isn't parsed as an arg
         remaining=$((remaining - 1))
         ;;
-      -*) usage_error "unknown option: $arg" ;;
+      -*) usage_error unknown-option "$arg" "Unknown option" ;;
       *) # assumed to be image names
-        is_image "$arg" || usage_error "unknown image: $arg"
+        is_image "$arg" || usage_error unknown-image "$arg" "Not an image"
         set -- "$@" "$arg" # Re-appends previous $1 back to end of $@
         ;;
     esac
   done
 
-  [ $# -le 1 ] || usage_error "add takes at most one image"
-  [ -n "$size" ] || usage_error "give one of --patch, --minor, or --major"
+  [ $# -le 1 ] || usage_error too-many-images "" "Give at most one image"
+  [ -n "$size" ] || usage_error missing-size "" "Give one of --patch, --minor, or --major"
   if [ $# -eq 1 ]; then
     image=$1
   else
@@ -612,7 +612,7 @@ cmd_add() {
     ask "One-line changelog description: "
     description=$answer
   fi
-  [ -n "$description" ] || die "description cannot be empty; aborting"
+  [ -n "$description" ] || die empty-description "" "Description cannot be empty; aborting"
 
   slug=$(slugify "$description")
   [ -n "$slug" ] || slug=changeset
@@ -636,8 +636,8 @@ cmd_cut() {
   for arg; do
     case $arg in
       --dry-run) dry_run=true ;;
-      -*) usage_error "unknown option: $arg" ;;
-      *) usage_error "cut takes no image arguments: $arg" ;;
+      -*) usage_error unknown-option "$arg" "Unknown option" ;;
+      *) usage_error unexpected-argument "$arg" "Not accepted; cut takes no image arguments" ;;
     esac
   done
   cd "$root"
@@ -657,7 +657,7 @@ cmd_cut() {
       changeset_size=$(bump_size "$changeset")
       [ "$changeset_size" -le "$rank" ] || rank=$changeset_size
       # ensure all pending changesets have content
-      has_body "$changeset" || die "$changeset: body is empty"
+      has_body "$changeset" || die empty-changeset "$changeset" "Body is empty"
     done
     # only plan for images with changes
     if [ "$rank" -gt 0 ]; then
@@ -711,22 +711,24 @@ cmd_cut() {
 
   # Commit cut release
   git commit -q -m "Release $message" \
-    || die "commit failed; run 'git reset --hard' to undo the cut, fix the problem, and cut again"
+    || die commit-failed "" "Commit failed; run 'git reset --hard' to undo the cut, fix the problem, and cut again"
   printf 'Release %s\n' "$message"
 }
 
 # ..:: Check Changesets CMD ::..
 # Report a failed check
-# usage: check_failure <file, or empty> <message>
-# sets: failures (incremented), failure_list (one markdown bullet appended)
+# usage: check_failure <file, or empty> <code> <subject> <message>
+# prints: "[<code>] <subject>: <message>" to stderr, so tests can match the code and subject, not the wording
+# sets: failure (the line printed), failures (incremented), failure_list (one markdown bullet appended)
 check_failure() {
+  failure="[$2] ${3:+$3: }$4"
   failures=$((failures + 1))
-  failure_list="$failure_list- $2
+  failure_list="$failure_list- $failure
 "
-  printf 'bin/release ERROR: %s\n' "$2" >&2
+  printf 'bin/release ERROR %s\n' "$failure" >&2
   # for GitHub Actions, also annotate the file
   if [ "${GITHUB_ACTIONS-}" = true ]; then
-    printf '::error%s::%s\n' "${1:+ file=$1}" "$2"
+    printf '::error%s::%s\n' "${1:+ file=$1}" "$failure"
   fi
 }
 
@@ -743,11 +745,11 @@ cmd_check() {
   # check takes no arguments; main already handled -h/--help
   for arg; do
     case $arg in
-      -*) usage_error "unknown option: $arg" ;;
-      *) usage_error "check takes no arguments: $arg" ;;
+      -*) usage_error unknown-option "$arg" "Unknown option" ;;
+      *) usage_error unexpected-argument "$arg" "Not accepted; check takes no arguments" ;;
     esac
   done
-  command -v jq >/dev/null || die "bin/release check needs jq to read docker-bake.hcl"
+  command -v jq >/dev/null || die missing-dependency jq "Needed by bin/release check to read docker-bake.hcl"
   # The diff below reads the working tree, so it must match HEAD
   require_clean_tree
   # Ensure `docker buildx bake` and the relative paths from git run from repo root
@@ -756,7 +758,7 @@ cmd_check() {
   # so commits added to main after branching aren't counted as this branch's changes.
   # (In CI, origin/main is set to the PR's merge parent, so this is main's tip)
   base=$(git merge-base origin/main HEAD) \
-    || die "Cannot find where this branch left origin/main; run 'git fetch origin main' first"
+    || die no-merge-base origin/main "Cannot find where this branch left it; run 'git fetch origin main' first"
 
   head_images=$(images)
   failures=0 # incremented by check_failure
@@ -770,12 +772,12 @@ cmd_check() {
   # (core.quotePath=false prints non-ASCII names as-is, ie. café.sh not "caf\303\251.sh")
   # (--no-renames lists a rename as a deletion plus an addition, so both paths are checked)
   changed=$(git -c core.quotePath=false diff --name-only --no-renames "$base") \
-    || die "Cannot list the files changed since $base"
+    || die diff-failed "$base" "Cannot list the files changed since this commit"
   while IFS= read -r path; do
     case $path in
       # git still quotes names with control characters, '"', or '\', which can't be matched to an image
       '"'*)
-        check_failure "" "Cannot check $path: its name has a control character, a double quote, or a backslash; rename it"
+        check_failure "" unquotable-path "$path" "Cannot check a name with a control character, a double quote, or a backslash; rename it"
         continue
         ;;
       */*) ;;
@@ -786,7 +788,7 @@ cmd_check() {
     case ${path#*/} in VERSION | CHANGELOG.md)
         # Only `cut` writes these; a new image's own VERSION is allowed, since it did not exist at $base
         if git cat-file -e "$base:$path" 2>/dev/null; then
-          check_failure "$path" "Do not edit $path directly; use 'bin/release add $image' to add changesets instead"
+          check_failure "$path" edited-release-file "$path" "Do not edit directly; use 'bin/release add $image' to add changesets instead"
         fi
         ;;
       *.md | scout/* | .changeset/*) ;; # skip non-material changes not affecting images
@@ -811,11 +813,11 @@ EOF
   GIT_SHA=check # the revision label would otherwise differ between the two commits
   export CUT_RELEASE PI_VERSION SNAPSHOT_DATE GIT_SHA
   head_bake=$(bake_print < docker-bake.hcl) \
-    || die "Cannot read docker-bake.hcl"
+    || die bake-read-failed docker-bake.hcl "Cannot read it"
   base_hcl=$(git show "$base:docker-bake.hcl") \
-    || die "Cannot read docker-bake.hcl at $base"
+    || die bake-read-failed docker-bake.hcl "Cannot read it at $base"
   base_bake=$(printf '%s\n' "$base_hcl" | bake_print) \
-    || die "Cannot read docker-bake.hcl at $base"
+    || die bake-read-failed docker-bake.hcl "Cannot read it at $base"
   # bake_target prints null for a target missing at $base: a new image is a material change
   for image in $head_images; do
     [ "$(bake_target "$base_bake" "$image")" = "$(bake_target "$head_bake" "$image")" ] \
@@ -836,7 +838,7 @@ EOF
     | ( ((.value.contexts // {})[] | select(startswith("target:")) | ltrimstr("target:")),
         ((.value.args.baseImage // "") | select(startswith($repo + ":")) | ltrimstr($repo + ":") | sub("@.*"; "")) )
     | "edge \(.) \($downstream)"') \
-    || die "Cannot read which images build on which from docker-bake.hcl"
+    || die bake-read-failed docker-bake.hcl "Cannot read which images build on which"
 
   # Changesets already pending on origin/main don't count toward this branch's material changes
   sizes= # "size <image> <1|2|3>" lines
@@ -851,15 +853,15 @@ EOF
     is_image "$image" || continue
     case ${path##*/} in
       .*)
-        check_failure "$path" "$path: changeset name must not start with a dot"
+        check_failure "$path" hidden-changeset "$path" "Changeset name must not start with a dot"
         continue
         ;;
     esac
     # Same rules `cut` enforces
     if ! changeset_size=$(bump_size "$path" 2>/dev/null); then
-      check_failure "$path" "$path: changeset name must end in .patch.md, .minor.md, or .major.md"
+      check_failure "$path" invalid-changeset-name "$path" "Changeset name must end in .patch.md, .minor.md, or .major.md"
     elif ! has_body "$path"; then
-      check_failure "$path" "$path: body is empty"
+      check_failure "$path" empty-changeset "$path" "Body is empty"
     else
       sizes="${sizes}size $image $changeset_size
 "
@@ -914,12 +916,14 @@ EOF
     file=$(printf '%s' "$material" | awk -v image="$image" '$2 == image { print $3; exit }')
     # "-" means the requirement is from the image's own material change, not from an image it builds on
     if [ "$because" = - ]; then
-      reason="$image has a material change but no changeset"
+      code=missing-changeset
+      reason="Has a material change but no changeset"
     else
-      reason="$image builds on $because, so it needs a $size or larger changeset"
+      code=downstream-changeset
+      reason="Builds on $because, so it needs a $size or larger changeset"
       [ "$largest" -eq 0 ] || reason="$reason; its largest is $(size_name "$largest")"
     fi
-    check_failure "$file" "$reason; add one with: bin/release add $image --$size"
+    check_failure "$file" "$code" "$image" "$reason; add one with: bin/release add $image --$size"
     missing_rows="$missing_rows| $image | $size or larger | \`bin/release add $image --$size --description \"…\"\` |
 "
   done <<EOF
@@ -967,7 +971,7 @@ main() {
       "cmd_$command" "$@"
       ;;
     -h | --help | help) usage ;;
-    *) usage_error "unknown command: $command" ;;
+    *) usage_error unknown-command "$command" "Unknown command" ;;
   esac
 }
 
