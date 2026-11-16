@@ -13,7 +13,7 @@ bin/tests tests/release/cut.bats       # specific files
 
 ### Fast tier (`tests/release/`)
 
-Covers `add`, `cut`, `build` argument checks, and the command dispatcher. It needs `jq`, but no Docker daemon: the helpers point `DOCKER_HOST` at a socket that doesn't exist, so any Docker call fails. Each test runs `bin/release` against a throwaway git repo with synthetic images (`pibox-test-alpha`, `pibox-test-beta-tools`) and ignores your global git config. Run it before every pull request.
+Covers `add`, `cut`, `check`, `build` argument checks, and the command dispatcher. It needs `jq`, but no Docker daemon: the helpers point `DOCKER_HOST` at a socket that doesn't exist, so any Docker call fails. Each test runs `bin/release` against a throwaway git repo with synthetic images (`pibox-test-alpha`, `pibox-test-beta-tools`) and ignores your global git config. Run it before every pull request.
 
 ### Integration tier (`tests/integration/`)
 
@@ -50,7 +50,7 @@ Choose what version to bump by what changes for consumers of the image:
 
 #### Versioning
 
-Images in this repository depend on each other. For example `pi-sbx-docker` builds on `agent-shell-docker`, which builds on `agent-shell`. An update to `agent-shell` should also bump the matching version for all its descendants, ie. a `minor` update bumps the `minor` version of all the rest.
+Images in this repository depend on each other. For example `pi-sbx-docker` builds on `agent-shell-docker`, which builds on `agent-shell`. An update to `agent-shell` should also bump the matching version for all its Downstream images, ie. a `minor` update bumps the `minor` version of all the rest.
 
 Note that in the future these images are rebuilt on a schedule. Therefore, individual packages can be updated between builds, while keeping the same version. To utilize a pinned version of an image, use the snapshot tag: `pi-sbx_0.2.3_20261130`, which is immutable.
 
@@ -62,7 +62,10 @@ Note that in the future these images are rebuilt on a schedule. Therefore, indiv
    * Changesets can also be written by hand: the body is one changelog line without a leading `-`. Indent any further lines under its bullet.
 2. Run `bin/tests` (and `bin/tests --int` if the build changed).
 3. Open a pull request into `main`. Ensure your branch is properly rebased off `main`, and you've added changesets for every material change to an image.
-   * Changes will be squashed on merge, and Releases are cut and published by Maintainers.
+   * `VERSION` and `CHANGELOG.md` are written only by `bin/release cut`; don't edit them in a pull request.
+   * A material change is a change to an image's directory, other than `*.md`, `scout/`, or `.changeset/`, or to the `docker-bake.hcl` target.
+   * Every downstream image of a change needs its own changeset, at least as large as the changed image's largest.
+4. Changes will be squashed on merge, and Releases are cut and published by Maintainers.
 
 ### Cutting a Release (Maintainers)
 

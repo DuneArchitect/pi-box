@@ -170,7 +170,7 @@ Drops expired intermediates."
 
   run -1 --separate-stderr release cut
 
-  assert_stderr_contains "bin/release cut runs only on main"
+  assert_error not-on-main "bin/release cut"
   assert_equal "$(repo_state)" "$before"
 }
 
@@ -181,7 +181,7 @@ Drops expired intermediates."
 
   run -1 --separate-stderr release cut
 
-  assert_stderr_contains "main does not match origin/main"
+  assert_error main-out-of-sync main
   assert_equal "$(repo_state)" "$before"
 }
 
@@ -196,7 +196,7 @@ Drops expired intermediates."
 
   run -1 --separate-stderr release cut
 
-  assert_stderr_contains "main does not match origin/main"
+  assert_error main-out-of-sync main
   assert_equal "$(repo_state)" "$before"
 }
 
@@ -208,7 +208,7 @@ Drops expired intermediates."
 
   run -1 --separate-stderr release cut
 
-  assert_stderr_contains "Cannot fetch main from origin"
+  assert_error fetch-failed origin
   assert_equal "$(repo_state)" "$before"
 }
 
@@ -240,12 +240,12 @@ Drops expired intermediates."
 
   printf 'second\n' > "$repo/notes.md"
   run -1 --separate-stderr release cut
-  assert_stderr_contains "uncommitted changes"
+  assert_error dirty-tree
 
   git -C "$repo" checkout -q -- notes.md
   printf 'scratch\n' > "$repo/untracked.txt"
   run -1 --separate-stderr release cut
-  assert_stderr_contains "uncommitted changes"
+  assert_error dirty-tree
 
   assert_equal "$(<"$repo/pibox-test-alpha/VERSION")" "0.1.0"
 }
@@ -259,7 +259,7 @@ Drops expired intermediates."
     before=$(repo_state)
 
     run -1 --separate-stderr release cut
-    assert_stderr_contains "$name: changeset name must end in .patch.md, .minor.md, or .major.md"
+    assert_error invalid-changeset-name "pibox-test-beta-tools/.changeset/$name"
     assert_equal "$(repo_state)" "$before"
 
     run -1 --separate-stderr release cut --dry-run
@@ -276,7 +276,7 @@ Drops expired intermediates."
     before=$(repo_state)
 
     run -1 --separate-stderr release cut
-    assert_stderr_contains "empty.patch.md: body is empty"
+    assert_error empty-changeset pibox-test-beta-tools/.changeset/empty.patch.md
     assert_equal "$(repo_state)" "$before"
   done
 }
@@ -290,22 +290,22 @@ Drops expired intermediates."
     before=$(repo_state)
 
     run -1 --separate-stderr release cut
-    assert_stderr_contains "pibox-test-alpha/VERSION must be a single line X.Y.Z"
+    assert_error invalid-version pibox-test-alpha/VERSION
     assert_equal "$(repo_state)" "$before"
   done
 
   : > "$repo/pibox-test-alpha/VERSION"
   commit_and_push "Empty VERSION"
   run -1 --separate-stderr release cut
-  assert_stderr_contains "pibox-test-alpha/VERSION must be a single line X.Y.Z"
+  assert_error invalid-version pibox-test-alpha/VERSION
 }
 
 @test "cut: an unknown option or any image argument is a usage error" {
   run -2 --separate-stderr release cut --bogus
-  assert_stderr_contains "unknown option: --bogus"
+  assert_error unknown-option --bogus
 
   run -2 --separate-stderr release cut pibox-test-alpha
-  assert_stderr_contains "cut takes no image arguments: pibox-test-alpha"
+  assert_error unexpected-argument pibox-test-alpha
 }
 
 @test "cut: ignores files in .changeset that are not .md" {

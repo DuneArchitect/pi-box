@@ -1,0 +1,35 @@
+name: Changesets
+
+# Validates that changes to docker images are accompanied by
+# changeset files, that are pulled into the changelog on release.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+# Cancel in-progress runs of the same PR
+concurrency:
+  group: changesets-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changesets:
+    runs-on: ubuntu-24.04
+    steps:
+      # Checks out the pull request merged into main:
+      # HEAD^1 is tip of main and HEAD^2 is the pull request head
+      - name: Clone repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # skipped when `no-changeset` label is applied
+      - name: Check every Material change has a changeset
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'no-changeset') }}
+        run: |
+          git update-ref refs/remotes/origin/main HEAD^1
+          bin/release check
