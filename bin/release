@@ -717,16 +717,18 @@ cmd_cut() {
 
 # ..:: Check Changesets CMD ::..
 # Report a failed check
-# usage: check_failure <file, or empty> <message>
-# sets: failures (incremented), failure_list (one markdown bullet appended)
+# usage: check_failure <file, or empty> <code> <subject> <message>
+# prints: "[<code>] <subject>: <message>" to stderr, so tests can match the code and subject, not the wording
+# sets: failure (the line printed), failures (incremented), failure_list (one markdown bullet appended)
 check_failure() {
+  failure="[$2] $3: $4"
   failures=$((failures + 1))
-  failure_list="$failure_list- $2
+  failure_list="$failure_list- $failure
 "
-  printf 'bin/release ERROR: %s\n' "$2" >&2
+  printf 'bin/release ERROR %s\n' "$failure" >&2
   # for GitHub Actions, also annotate the file
   if [ "${GITHUB_ACTIONS-}" = true ]; then
-    printf '::error%s::%s\n' "${1:+ file=$1}" "$2"
+    printf '::error%s::%s\n' "${1:+ file=$1}" "$failure"
   fi
 }
 
@@ -775,7 +777,7 @@ cmd_check() {
     case $path in
       # git still quotes names with control characters, '"', or '\', which can't be matched to an image
       '"'*)
-        check_failure "" "Cannot check $path: its name has a control character, a double quote, or a backslash; rename it"
+        check_failure "" unquotable-path "$path" "cannot check a name with a control character, a double quote, or a backslash; rename it"
         continue
         ;;
       */*) ;;
@@ -786,7 +788,7 @@ cmd_check() {
     case ${path#*/} in VERSION | CHANGELOG.md)
         # Only `cut` writes these; a new image's own VERSION is allowed, since it did not exist at $base
         if git cat-file -e "$base:$path" 2>/dev/null; then
-          check_failure "$path" "Do not edit $path directly; use 'bin/release add $image' to add changesets instead"
+          check_failure "$path" edited-release-file "$path" "do not edit directly; use 'bin/release add $image' to add changesets instead"
         fi
         ;;
       *.md | scout/* | .changeset/*) ;; # skip non-material changes not affecting images
@@ -851,15 +853,15 @@ EOF
     is_image "$image" || continue
     case ${path##*/} in
       .*)
-        check_failure "$path" "$path: changeset name must not start with a dot"
+        check_failure "$path" hidden-changeset "$path" "changeset name must not start with a dot"
         continue
         ;;
     esac
     # Same rules `cut` enforces
     if ! changeset_size=$(bump_size "$path" 2>/dev/null); then
-      check_failure "$path" "$path: changeset name must end in .patch.md, .minor.md, or .major.md"
+      check_failure "$path" invalid-changeset-name "$path" "changeset name must end in .patch.md, .minor.md, or .major.md"
     elif ! has_body "$path"; then
-      check_failure "$path" "$path: body is empty"
+      check_failure "$path" empty-changeset "$path" "body is empty"
     else
       sizes="${sizes}size $image $changeset_size
 "
@@ -914,12 +916,14 @@ EOF
     file=$(printf '%s' "$material" | awk -v image="$image" '$2 == image { print $3; exit }')
     # "-" means the requirement is from the image's own material change, not from an image it builds on
     if [ "$because" = - ]; then
-      reason="$image has a material change but no changeset"
+      code=missing-changeset
+      reason="has a material change but no changeset"
     else
-      reason="$image builds on $because, so it needs a $size or larger changeset"
+      code=downstream-changeset
+      reason="builds on $because, so it needs a $size or larger changeset"
       [ "$largest" -eq 0 ] || reason="$reason; its largest is $(size_name "$largest")"
     fi
-    check_failure "$file" "$reason; add one with: bin/release add $image --$size"
+    check_failure "$file" "$code" "$image" "$reason; add one with: bin/release add $image --$size"
     missing_rows="$missing_rows| $image | $size or larger | \`bin/release add $image --$size --description \"…\"\` |
 "
   done <<EOF

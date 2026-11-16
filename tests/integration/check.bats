@@ -29,7 +29,7 @@ edit_bake() {
 @test "check: the real docker-bake.hcl resolves with the placeholder Release variables" {
   run -0 --separate-stderr release check
 
-  assert_output "Every Material change has a changeset"
+  assert_no_stderr
 }
 
 @test "check: every Downstream image of agent-shell needs a changeset" {
@@ -39,9 +39,10 @@ edit_bake() {
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "agent-shell-docker builds on agent-shell, so it needs a minor or larger changeset"
-  assert_stderr_contains "pi-sbx builds on agent-shell, so it needs a minor or larger changeset"
-  assert_stderr_contains "pi-sbx-docker builds on agent-shell-docker, so it needs a minor or larger changeset"
+  for image in agent-shell-docker pi-sbx pi-sbx-docker; do
+    assert_check_error downstream-changeset "$image"
+    assert_stderr_contains "bin/release add $image --minor"
+  done
 }
 
 @test "check: a change to one target in docker-bake.hcl is a Material change to that image only" {
@@ -51,8 +52,10 @@ edit_bake() {
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pi-sbx-docker has a Material change but no changeset"
-  [[ $stderr != *"agent-shell"* && $stderr != *"pi-sbx has"* ]]
+  assert_check_error missing-changeset pi-sbx-docker
+  for image in agent-shell agent-shell-docker pi-sbx; do
+    refute_check_error "$image"
+  done
 }
 
 @test "check: a change to how a Release pins a Base image digest is a Material change to the Workload Kits" {
@@ -61,9 +64,10 @@ edit_bake() {
 
   run -1 --separate-stderr release check
 
-  assert_stderr_contains "pi-sbx has a Material change but no changeset"
-  assert_stderr_contains "pi-sbx-docker has a Material change but no changeset"
-  [[ $stderr != *"agent-shell has"* && $stderr != *"agent-shell-docker has"* ]]
+  assert_check_error missing-changeset pi-sbx
+  assert_check_error missing-changeset pi-sbx-docker
+  refute_check_error agent-shell
+  refute_check_error agent-shell-docker
 }
 
 @test "check: a change to the Release platforms is a Material change to every image" {
@@ -73,6 +77,6 @@ edit_bake() {
   run -1 --separate-stderr release check
 
   for image in $(images_in "$repo"); do
-    assert_stderr_contains "$image has a Material change but no changeset"
+    assert_check_error missing-changeset "$image"
   done
 }
