@@ -29,7 +29,10 @@ jobs:
 
       # skipped when `no-changeset` label is applied
       - name: Check every material change has a changeset
-        if: ${{ !contains(github.event.pull_request.labels.*.name, 'no-changeset') }}
+        if: >-
+          ${{ !contains(github.event.pull_request.labels.*.name, 'no-changeset')
+              && !(startsWith(github.head_ref, 'release/')
+                   && github.event.pull_request.head.repo.full_name == github.repository) }}
         run: |
           git update-ref refs/remotes/origin/main HEAD^1
           bin/release check

@@ -2,7 +2,13 @@ load ../helpers/fast
 
 setup() {
   make_synthetic_repo
+  git -C "$repo" switch -q -c release/test
   today=$(date -u +%Y-%m-%d)
+}
+
+commit_and_push_to_main() {
+  commit_all "$1"
+  git -C "$repo" push -q origin HEAD:main
 }
 
 @test "cut: with no pending changesets, there is nothing to release" {
@@ -17,7 +23,7 @@ setup() {
 @test "cut --dry-run: prints image=version for each image with changesets, in image-name order" {
   write_changeset pibox-test-beta-tools refresh.patch.md "Refresh CA bundle"
   write_changeset pibox-test-alpha add-tool.minor.md "Add a tool"
-  commit_and_push "Add changesets"
+  commit_and_push_to_main "Add changesets"
   before=$(repo_state)
 
   run -0 --separate-stderr release cut --dry-run
@@ -64,7 +70,7 @@ pibox-test-beta-tools=2.0.0"
 
 @test "cut: images without changesets are untouched" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
-  commit_and_push "Add a changeset"
+  commit_and_push_to_main "Add a changeset"
 
   run -0 release cut
 
@@ -76,7 +82,7 @@ pibox-test-beta-tools=2.0.0"
 
 @test "cut: writes the new version to VERSION" {
   write_changeset pibox-test-alpha tool.minor.md "Add a tool"
-  commit_and_push "Add a changeset"
+  commit_and_push_to_main "Add a changeset"
 
   run -0 release cut
 
@@ -85,7 +91,7 @@ pibox-test-beta-tools=2.0.0"
 
 @test "cut: creates CHANGELOG.md with a dated section for the release" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
-  commit_and_push "Add a changeset"
+  commit_and_push_to_main "Add a changeset"
 
   run -0 release cut
 
@@ -96,7 +102,7 @@ pibox-test-beta-tools=2.0.0"
 @test "cut: prepends the release to an existing CHANGELOG.md, keeping earlier releases verbatim" {
   printf '## 0.1.0 — 2026-01-01\n- Initial release\n' > "$repo/pibox-test-alpha/CHANGELOG.md"
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
-  commit_and_push "Add a changeset"
+  commit_and_push_to_main "Add a changeset"
 
   run -0 release cut
 
@@ -113,7 +119,7 @@ Refresh CA bundle
 Pulls the latest Mozilla roots.
 
 Drops expired intermediates."
-  commit_and_push "Add a changeset"
+  commit_and_push_to_main "Add a changeset"
 
   run -0 release cut
 
@@ -127,7 +133,7 @@ Drops expired intermediates."
 @test "cut: several changesets become separate bullets, ordered by changeset name" {
   write_changeset pibox-test-alpha b-second.patch.md "Second change"
   write_changeset pibox-test-alpha a-first.patch.md "First change"
-  commit_and_push "Add changesets"
+  commit_and_push_to_main "Add changesets"
 
   run -0 release cut
 
@@ -139,7 +145,7 @@ Drops expired intermediates."
 
 @test "cut: consumes the changesets it releases" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
-  commit_and_push "Add a changeset"
+  commit_and_push_to_main "Add a changeset"
 
   run -0 release cut
 
@@ -151,7 +157,7 @@ Drops expired intermediates."
 @test "cut: makes one release commit naming every released image and version" {
   write_changeset pibox-test-alpha tool.minor.md "Add a tool"
   write_changeset pibox-test-beta-tools refresh.patch.md "Refresh CA bundle"
-  commit_and_push "Add changesets"
+  commit_and_push_to_main "Add changesets"
   before=$(head_commit)
 
   run -0 --separate-stderr release cut
@@ -162,47 +168,59 @@ Drops expired intermediates."
   assert_equal "$(git -C "$repo" status --porcelain)" ""
 }
 
-@test "cut: refuses off main" {
-  git -C "$repo" switch -q -c feature
+@test "cut: refuses on main" {
+  git -C "$repo" switch -q main
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
-  commit_all "Add a changeset"
+  commit_and_push_to_main "Add a changeset"
   before=$(repo_state)
 
   run -1 --separate-stderr release cut
 
-  assert_error not-on-main "bin/release cut"
+  assert_error not-on-release-branch "bin/release cut"
   assert_equal "$(repo_state)" "$before"
 }
 
-@test "cut: refuses when main has commits origin/main does not" {
+@test "cut: refuses on a branch not named release/*" {
+  git -C "$repo" switch -q -c feature
+  write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
+  commit_and_push_to_main "Add a changeset"
+  before=$(repo_state)
+
+  run -1 --separate-stderr release cut
+
+  assert_error not-on-release-branch "bin/release cut"
+  assert_equal "$(repo_state)" "$before"
+}
+
+@test "cut: refuses when the release branch has commits origin/main does not" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
   commit_all "Add a changeset"
   before=$(repo_state)
 
   run -1 --separate-stderr release cut
 
-  assert_error main-out-of-sync main
+  assert_error release-branch-out-of-sync release/test
   assert_equal "$(repo_state)" "$before"
 }
 
 @test "cut: fetches origin, so a stale origin/main cannot hide newer commits" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
-  commit_and_push "Add a changeset"
+  commit_and_push_to_main "Add a changeset"
   write_changeset pibox-test-beta-tools refresh.patch.md "Refresh CA bundle"
-  commit_and_push "Add another changeset"
+  commit_and_push_to_main "Add another changeset"
   git -C "$repo" reset -q --hard HEAD~1
   git -C "$repo" update-ref refs/remotes/origin/main HEAD
   before=$(repo_state)
 
   run -1 --separate-stderr release cut
 
-  assert_error main-out-of-sync main
+  assert_error release-branch-out-of-sync release/test
   assert_equal "$(repo_state)" "$before"
 }
 
 @test "cut: refuses when origin cannot be fetched" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
-  commit_and_push "Add a changeset"
+  commit_and_push_to_main "Add a changeset"
   git -C "$repo" remote set-url origin "$BATS_TEST_TMPDIR/missing.git"
   before=$(repo_state)
 
@@ -214,13 +232,14 @@ Drops expired intermediates."
 
 @test "cut: commits the release without pushing it" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
-  commit_and_push "Add a changeset"
+  commit_and_push_to_main "Add a changeset"
   pushed=$(git -C "$repo" rev-parse origin/main)
 
   run -0 release cut
 
   assert_equal "$(git --git-dir="$origin" rev-parse main)" "$pushed"
   assert_not_equal "$(head_commit)" "$pushed"
+  run -1 git --git-dir="$origin" rev-parse --verify -q refs/heads/release/test
 }
 
 @test "cut --dry-run: works off main without an origin" {
@@ -236,7 +255,7 @@ Drops expired intermediates."
 @test "cut: refuses with uncommitted changes, including untracked files" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
   printf 'first\n' > "$repo/notes.md"
-  commit_and_push "Add a changeset and notes"
+  commit_and_push_to_main "Add a changeset and notes"
 
   printf 'second\n' > "$repo/notes.md"
   run -1 --separate-stderr release cut
@@ -255,7 +274,7 @@ Drops expired intermediates."
   for name in notes.md big.huge.md; do
     rm -rf "$repo/pibox-test-beta-tools/.changeset"
     write_changeset pibox-test-beta-tools "$name" "A change"
-    commit_and_push "Add $name"
+    commit_and_push_to_main "Add $name"
     before=$(repo_state)
 
     run -1 --separate-stderr release cut
@@ -272,7 +291,7 @@ Drops expired intermediates."
   for body in "" "   "; do
     rm -rf "$repo/pibox-test-beta-tools/.changeset"
     write_changeset pibox-test-beta-tools empty.patch.md "$body"
-    commit_and_push "Add an empty changeset"
+    commit_and_push_to_main "Add an empty changeset"
     before=$(repo_state)
 
     run -1 --separate-stderr release cut
@@ -286,7 +305,7 @@ Drops expired intermediates."
   for version in "1.2" "01.2.3" "1.2.3
 1.2.4" "v1.2.3"; do
     write_version pibox-test-alpha "$version"
-    commit_and_push "Set VERSION"
+    commit_and_push_to_main "Set VERSION"
     before=$(repo_state)
 
     run -1 --separate-stderr release cut
@@ -295,7 +314,7 @@ Drops expired intermediates."
   done
 
   : > "$repo/pibox-test-alpha/VERSION"
-  commit_and_push "Empty VERSION"
+  commit_and_push_to_main "Empty VERSION"
   run -1 --separate-stderr release cut
   assert_error invalid-version pibox-test-alpha/VERSION
 }
@@ -310,7 +329,7 @@ Drops expired intermediates."
 
 @test "cut: ignores files in .changeset that are not .md" {
   write_changeset pibox-test-alpha notes.txt "Not a changeset"
-  commit_and_push "Add notes"
+  commit_and_push_to_main "Add notes"
 
   run -0 release cut
 

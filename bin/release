@@ -81,11 +81,12 @@ usage: bin/release cut [--dry-run]
 
 Cut a release of every image with pending changesets: set VERSION from the
 largest size, prepend CHANGELOG.md, remove the changesets, and make one commit.
-Run by maintainers before publishing. Refuses unless on an up-to-date main branch
-with no working changes. Commits the new versions to main.
+Run by maintainers before publishing. Refuses unless on a release/* branch that
+matches origin/main, with no working changes. Commits the new versions to that
+branch; push it and open a pull request into main.
 
   --dry-run   Print the image=version pairs a cut would release, and change
-              nothing. Skips the main / origin / clean-tree checks.
+              nothing. Skips the branch / origin / clean-tree checks.
   -h, --help  Show this help.
 EOF
 }
@@ -312,10 +313,24 @@ require_clean_tree() {
 require_synced_main() {
   [ "$(git -C "$root" symbolic-ref --quiet --short HEAD || true)" = main ] \
     || die not-on-main "$1" "Runs only on main; switch to main"
-  git -C "$root" fetch -q origin main \
-    || die fetch-failed origin "Cannot fetch main; $1 needs main to match origin/main"
-  [ "$(git -C "$root" rev-parse HEAD)" = "$(git -C "$root" rev-parse FETCH_HEAD)" ] \
+  is_at_origin_main "$1" \
     || die main-out-of-sync main "Does not match origin/main; pull or push main so they match before running $1"
+}
+
+is_at_origin_main() {
+  git -C "$root" fetch -q origin main \
+    || die fetch-failed origin "Cannot fetch main; $1 needs HEAD to match origin/main"
+  [ "$(git -C "$root" rev-parse HEAD)" = "$(git -C "$root" rev-parse FETCH_HEAD)" ]
+}
+
+require_fresh_release_branch() {
+  branch=$(git -C "$root" symbolic-ref --quiet --short HEAD || true)
+  case $branch in
+    release/?*) ;;
+    *) die not-on-release-branch "$1" "Runs only on a release/* branch; create one from origin/main with: git fetch origin main && git switch -c release/<name> origin/main" ;;
+  esac
+  is_at_origin_main "$1" \
+    || die release-branch-out-of-sync "$branch" "Does not match origin/main; a release branch must start at origin/main with no commits of its own"
 }
 
 # function accepts a prompt and then takes input from user
@@ -460,7 +475,7 @@ cmd_build() {
     # Validate no pending changesets
     pending=$(pending_changesets)
     if [ -n "$pending" ]; then
-      die pending-changesets "" "Pending changesets must cut a release before building with --release; run 'bin/release cut' on main and push first:
+      die pending-changesets "" "Pending changesets must cut a release before building with --release; run 'bin/release cut' on a release/* branch and merge its pull request first:
 $pending"
     fi
     # Validate docker engine running
@@ -643,7 +658,7 @@ cmd_cut() {
   cd "$root"
   if ! $dry_run; then
     require_clean_tree
-    require_synced_main "bin/release cut"
+    require_fresh_release_branch "bin/release cut"
   fi
 
   plan=
