@@ -27,7 +27,7 @@ usage: bin/release <command> [args]
   add [image]                   Write a changeset for an image.
     --patch|--minor|--major
     [--description <text>]
-  cut [--dry-run]               Cut a Release from pending changesets.
+  cut [--dry-run]               Cut a release from pending changesets.
   check                         Check this branch has a changeset for
                                 every material change.
 
@@ -46,7 +46,7 @@ or with --release, builds every image. Naming a Workload Kit builds every Base
 image first, then builds the kit on the Base images just built.
 
   --release   Release build: linux/amd64 and linux/arm64, SBOM and provenance,
-              fresh upstream content, and the version and Snapshot tags.
+              fresh upstream content, and the version and snapshot tags.
               Requires main up-to-date with origin/main, a clean working tree,
               no pending changesets, no dunearchitect/pi-box tags locally, and
               the Docker containerd store.
@@ -63,7 +63,7 @@ usage: bin/release add [image] (--patch | --minor | --major) [--description <tex
 
 Write a changeset to <image>/.changeset/<slug>.<size>.md and print its path.
 Without an image arg, uses the image whose directory you are in.
-The Release size is required. Without --description, asks for a one-line
+The release size is required. Without --description, asks for a one-line
 changelog description. Does not stage or commit.
 
   --patch, --minor, --major  Release size. Give exactly one.
@@ -79,7 +79,7 @@ help_cut() {
   cat <<'EOF'
 usage: bin/release cut [--dry-run]
 
-Cut a Release of every image with pending changesets: set VERSION from the
+Cut a release of every image with pending changesets: set VERSION from the
 largest size, prepend CHANGELOG.md, remove the changesets, and make one commit.
 Run by maintainers before publishing. Refuses unless on an up-to-date main branch
 with no working changes. Commits the new versions to main.
@@ -100,7 +100,7 @@ Check the changes on this branch vs. origin/main, as CI does on pull
 requests into main. Fails when:
 
   - an image has a material change but no changeset added or edited
-  - a Downstream image has no changeset at least as large as the largest
+  - a downstream image has no changeset at least as large as the largest
     changeset of a changed image it builds on
   - an image's VERSION or CHANGELOG.md was edited
   - a changeset has an invalid name or an empty body
@@ -460,7 +460,7 @@ cmd_build() {
     # Validate no pending changesets
     pending=$(pending_changesets)
     if [ -n "$pending" ]; then
-      die pending-changesets "" "Pending changesets must cut a Release before building with --release; run 'bin/release cut' on main and push first:
+      die pending-changesets "" "Pending changesets must cut a release before building with --release; run 'bin/release cut' on main and push first:
 $pending"
     fi
     # Validate docker engine running
@@ -538,7 +538,7 @@ docker image rm $(echo $existing_tags)"
   done
 
   if $release; then
-    # Full release build, re-pulling all Upstream images and skipping the build cache
+    # Full release build, re-pulling all upstream images and skipping the build cache
     bake_options="--load --pull --no-cache"
   else # Local build
     bake_options="--load"
@@ -630,7 +630,7 @@ cmd_add() {
 
 # ..:: Cut Release CMD ::..
 # usage: cmd_cut [--dry-run]
-# prints: Release message, or image=version pairs with --dry-run
+# prints: release message, or image=version pairs with --dry-run
 cmd_cut() {
   dry_run=false
   for arg; do
@@ -800,7 +800,7 @@ $changed
 EOF
 
   # Resolve docker-bake.hcl at $base and in the working tree, then compare each image's target.
-  # CUT_RELEASE=true compares Release builds, so edits affecting only local builds are skipped.
+  # CUT_RELEASE=true compares release builds, so edits affecting only local builds are skipped.
   # It also requires version variables to be set, which is why the placeholders are needed
   placeholder_digest=sha256:0000000000000000000000000000000000000000000000000000000000000000
   for image in $head_images; do
@@ -825,7 +825,7 @@ EOF
 "
   done
 
-  # Read HEAD's resolved targets into "edge <image> <Downstream image>" lines
+  # Read HEAD's resolved targets into "edge <image> <downstream image>" lines
   # 1. passes $repository into jq as the string $repo
   # 2. emits each target as {key: <target name>, value: <target>}, saving the name as $downstream
   # 3. Base images link through a `target:<image>` context, ie. agent-shell-docker's
@@ -874,8 +874,8 @@ EOF
   # 1. records each image, in order, from the "image" lines
   # 2. requires a patch (1) for each image with a material change
   # 3. keeps each image's largest changeset size, as `cut` does
-  # 4. records each edge as up[i] (the image) and down[i] (its Downstream image)
-  # 5. through each edge from an image with a material change, raises its Downstream image's
+  # 4. records each edge as up[i] (the image) and down[i] (its downstream image)
+  # 5. through each edge from an image with a material change, raises its downstream image's
   #    requirement to the image's requirement or largest changeset, whichever is larger,
   #    and remembers which image raised it in because[]
   # 6. repeats step 5 once per image, so a requirement reaches the end of any chain,
@@ -941,7 +941,7 @@ EOF
         if [ -n "$missing_rows" ]; then
           printf '\n| Image | Needs | Add with |\n| -- | -- | -- |\n%s' "$missing_rows"
         fi
-        printf '\nA Maintainer can skip this check with the `no-changeset` label.\n'
+        printf '\nA maintainer can skip this check with the `no-changeset` label.\n'
       fi
     } >> "$GITHUB_STEP_SUMMARY"
   fi

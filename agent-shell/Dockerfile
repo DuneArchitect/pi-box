@@ -20,7 +20,7 @@ FROM ${BASE_IMAGE} AS base
 ARG BASE_IMAGE
 
 LABEL org.opencontainers.image.title="agent-shell" \
-      org.opencontainers.image.description="Minimal base image for docker sbx kits" \
+      org.opencontainers.image.description="Minimal Base image for docker sbx kits" \
       org.opencontainers.image.base.name="${BASE_IMAGE}" \
       com.docker.sandboxes.flavor="shell"
 
@@ -29,7 +29,7 @@ SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
 USER root
 
-# Debian Packages. Rebuilds only when the base image or this command changes
+# Debian Packages. Rebuilds only when the Base image or this command changes
 # (apt requires "locked" build cache, it cannot handle concurrent builds)
 # - 'set tags=' in vimrc.tiny mitigates CVE-2026-41411 by disabling tag lookup.
 #   Remove once Debian's security tracker marks this fixed for trixie.

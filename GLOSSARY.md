@@ -32,8 +32,8 @@ _Avoid_: Bundle, profile
 A third-party image that a Base image builds on.
 _Avoid_: Parent image
 
-**base image**:
-An image this repo publishes for Workload Kits to build on top of. It builds on an Upstream image or on another Base image.
+**Base image**:
+An image this repo publishes for Workload Kits to build on top of. It builds on an upstream image or on another Base image.
 _Avoid_: Parent image, child image, template
 
 **downstream image**:
@@ -47,23 +47,23 @@ _Avoid_: Kit (when meaning the built artifact)
 ### Publishing
 
 **material change**:
-A change that alters an image's published content or how it is built. Changes to documentation alone are not Material changes.
+A change that alters an image's published content or how it is built. Changes to documentation alone are not material changes.
 _Avoid_: Meaningful change
 
 **changeset**:
-A pending declaration that one image changed, with the size of that image's next Release. Consumed when that Release is cut.
+A pending declaration that one image changed, with the size of that image's next release. Consumed when that release is cut.
 _Avoid_: Change file, release note
 
 **release**:
-A new version of one image, cut by a Maintainer from the pending Changesets on `main`. An image's version changes only through a Release, and only when a change materially alters that image.
+A new version of one image, cut by a maintainer from the pending changesets on `main`. An image's version changes only through a release, and only when a change materially alters that image.
 _Avoid_: Deploy
 
 **maintainer**:
-A GitHub user with push and merge permissions to `main`. Responsible for cutting and publishing Releases.
+A GitHub user with push and merge permissions to `main`. Responsible for cutting and publishing releases.
 _Avoid_: Releaser, owner, admin
 
 **nightly rebuild**:
-A scheduled rebuild of every image from the latest Release, published only when its upstream content changed.
+A scheduled rebuild of every image from the latest release, published only when its upstream content changed.
 _Avoid_: Nightly release, nightly build (when meaning a publish)
 
 **snapshot tag**:

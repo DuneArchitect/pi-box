@@ -52,7 +52,7 @@ edit_bake() {
   mv "$repo/docker-bake.hcl.new" "$repo/docker-bake.hcl"
 }
 
-# Make a Material change to an image
+# Make a material change to an image
 # usage: change_image <image>
 change_image() {
   printf 'RUN true\n' >> "$repo/$1/Dockerfile"
@@ -84,7 +84,7 @@ EOF
   assert_no_stderr
 }
 
-@test "check: fails when an image has a Material change but no changeset" {
+@test "check: fails when an image has a material change but no changeset" {
   change_image pibox-test-gamma
   commit_all "Change gamma"
 
@@ -94,7 +94,7 @@ EOF
   assert_stderr_contains "bin/release add pibox-test-gamma --patch"
 }
 
-@test "check: passes when an image with a Material change has a changeset" {
+@test "check: passes when an image with a material change has a changeset" {
   change_image pibox-test-gamma
   write_changeset pibox-test-gamma run-true.patch.md "Run true"
   commit_all "Change gamma"
@@ -104,7 +104,7 @@ EOF
   assert_no_stderr
 }
 
-@test "check: changes only to *.md, scout/, and examples/ are not Material changes" {
+@test "check: changes only to *.md, scout/, and examples/ are not material changes" {
   printf 'notes\n' > "$repo/pibox-test-gamma/README.md"
   mkdir -p "$repo/pibox-test-gamma/scout" "$repo/examples"
   printf 'scan\n' > "$repo/pibox-test-gamma/scout/scan.txt"
@@ -116,7 +116,7 @@ EOF
   assert_no_stderr
 }
 
-@test "check: a new file in an image's directory is a Material change" {
+@test "check: a new file in an image's directory is a material change" {
   printf 'echo hi\n' > "$repo/pibox-test-gamma/entrypoint.sh"
   commit_all "Add entrypoint"
 
@@ -125,7 +125,7 @@ EOF
   assert_error missing-changeset pibox-test-gamma
 }
 
-@test "check: a deleted file in an image's directory is a Material change" {
+@test "check: a deleted file in an image's directory is a material change" {
   rm "$repo/pibox-test-gamma/Dockerfile"
   commit_all "Remove gamma's Dockerfile"
 
@@ -134,7 +134,7 @@ EOF
   assert_error missing-changeset pibox-test-gamma
 }
 
-@test "check: a file with a non-ASCII name is a Material change" {
+@test "check: a file with a non-ASCII name is a material change" {
   printf 'echo hi\n' > "$repo/pibox-test-gamma/café.sh"
   commit_all "Add café"
 
@@ -191,7 +191,7 @@ EOF
   assert_no_stderr
 }
 
-@test "check: Downstream images need a changeset at least as large as the changed image's" {
+@test "check: downstream images need a changeset at least as large as the changed image's" {
   change_image pibox-test-alpha
   write_changeset pibox-test-alpha new-tool.minor.md "Add a tool"
   commit_all "Change alpha"
@@ -204,7 +204,7 @@ EOF
   assert_stderr_contains "bin/release add pibox-test-gamma --minor"
 }
 
-@test "check: a Downstream image's changeset smaller than required fails" {
+@test "check: a downstream image's changeset smaller than required fails" {
   change_image pibox-test-alpha
   write_changeset pibox-test-alpha new-tool.minor.md "Add a tool"
   write_changeset pibox-test-beta-tools new-tool.patch.md "Add a tool"
@@ -218,7 +218,7 @@ EOF
   refute_error pibox-test-gamma
 }
 
-@test "check: a larger changeset on an image raises what its Downstream images need" {
+@test "check: a larger changeset on an image raises what its downstream images need" {
   change_image pibox-test-alpha
   write_changeset pibox-test-alpha new-tool.patch.md "Add a tool"
   write_changeset pibox-test-beta-tools new-tool.major.md "Remove a tool"
@@ -231,7 +231,7 @@ EOF
   assert_stderr_contains "bin/release add pibox-test-gamma --major"
 }
 
-@test "check: passes when every Downstream image has a large enough changeset" {
+@test "check: passes when every downstream image has a large enough changeset" {
   change_image pibox-test-alpha
   write_changeset pibox-test-alpha new-tool.minor.md "Add a tool"
   write_changeset pibox-test-beta-tools new-tool.minor.md "Add a tool"
@@ -262,7 +262,7 @@ EOF
   assert_stderr_contains "bin/release add pibox-test-delta --major"
 }
 
-@test "check: a change to an image's target in docker-bake.hcl is a Material change to that image" {
+@test "check: a change to an image's target in docker-bake.hcl is a material change to that image" {
   edit_bake '.target["pibox-test-gamma"].platforms = ["linux/arm64"]'
   commit_all "Change gamma's target"
 
@@ -272,7 +272,7 @@ EOF
   refute_error pibox-test-alpha
 }
 
-@test "check: a change to docker-bake.hcl that resolves the same is not a Material change" {
+@test "check: a change to docker-bake.hcl that resolves the same is not a material change" {
   edit_bake '.group = {}'
   commit_all "Reformat docker-bake.hcl"
 
@@ -353,7 +353,7 @@ EOF
   assert_error invalid-changeset-name pibox-test-gamma/.changeset/README.md
 }
 
-@test "check: a changeset without a Material change passes" {
+@test "check: a changeset without a material change passes" {
   write_changeset pibox-test-gamma pick-up-upstream.patch.md "Pick up upstream fixes"
   commit_all "Changeset only"
 

@@ -26,13 +26,13 @@ edit_bake() {
   printf '%s\n' "${content/"$1"/"$2"}" > "$repo/docker-bake.hcl"
 }
 
-@test "check: the real docker-bake.hcl resolves with the placeholder Release variables" {
+@test "check: the real docker-bake.hcl resolves with the placeholder release variables" {
   run -0 --separate-stderr release check
 
   assert_no_stderr
 }
 
-@test "check: every Downstream image of agent-shell needs a changeset" {
+@test "check: every downstream image of agent-shell needs a changeset" {
   printf '# change\n' >> "$repo/agent-shell/Dockerfile"
   write_changeset agent-shell change.minor.md "Change agent-shell"
   commit_all "Change agent-shell"
@@ -45,7 +45,7 @@ edit_bake() {
   done
 }
 
-@test "check: a change to one target in docker-bake.hcl is a Material change to that image only" {
+@test "check: a change to one target in docker-bake.hcl is a material change to that image only" {
   edit_bake 'kitVersion = PI_SBX_DOCKER_VERSION' 'kitVersion = PI_SBX_DOCKER_VERSION
     extra      = "1"'
   commit_all "Change pi-sbx-docker's target"
@@ -58,7 +58,7 @@ edit_bake() {
   done
 }
 
-@test "check: a change to how a Release pins a Base image digest is a Material change to the Workload Kits" {
+@test "check: a change to how a release pins a Base image digest is a material change to the Workload Kits" {
   edit_bake '"${tags(image, "")[0]}@${digest}"' '"${tags(image, "")[1]}@${digest}"'
   commit_all "Pin Base images by version tag"
 
@@ -70,7 +70,7 @@ edit_bake() {
   refute_error agent-shell-docker
 }
 
-@test "check: a change to the Release platforms is a Material change to every image" {
+@test "check: a change to the release platforms is a material change to every image" {
   edit_bake '["linux/amd64", "linux/arm64"]' '["linux/amd64"]'
   commit_all "Drop arm64"
 

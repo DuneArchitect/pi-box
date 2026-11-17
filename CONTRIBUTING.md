@@ -34,7 +34,7 @@ Runs `bin/release build` and `bin/release build --release` against the real imag
 
 ## How to release
 
-Every image (a top-level directory with a `VERSION` file, such as `agent-shell/` and `agent-shell-docker/`) is versioned on its own. `bin/release` writes changesets, cuts Releases from them, and builds the images. `VERSION`, `CHANGELOG.md`, and the Docker version tags are the record of a Release.
+Every image (a top-level directory with a `VERSION` file, such as `agent-shell/` and `agent-shell-docker/`) is versioned on its own. `bin/release` writes changesets, cuts releases from them, and builds the images. `VERSION`, `CHANGELOG.md`, and the Docker version tags are the record of a release.
 
 ### Adding a changeset
 
@@ -46,11 +46,11 @@ Choose what version to bump by what changes for consumers of the image:
 | -- | -- | -- |
 | `patch` | Resulting image is largely unchanged. | Security fixes, refreshed CA bundle, minor tweaks |
 | `minor` | Something is added or updated, and resulting image behavior is identical | A new tool, a new environment variable, updating a dependency |
-| `major` | Features of the image are removed or behave differently | A tool removed, interface changes, entrypoint changed, a completely new Upstream image |
+| `major` | Features of the image are removed or behave differently | A tool removed, interface changes, entrypoint changed, a completely new upstream image |
 
 #### Versioning
 
-Images in this repository depend on each other. For example `pi-sbx-docker` builds on `agent-shell-docker`, which builds on `agent-shell`. An update to `agent-shell` should also bump the matching version for all its Downstream images, ie. a `minor` update bumps the `minor` version of all the rest.
+Images in this repository depend on each other. For example `pi-sbx-docker` builds on `agent-shell-docker`, which builds on `agent-shell`. An update to `agent-shell` should also bump the matching version for all its downstream images, ie. a `minor` update bumps the `minor` version of all the rest.
 
 Note that in the future these images are rebuilt on a schedule. Therefore, individual packages can be updated between builds, while keeping the same version. To utilize a pinned version of an image, use the snapshot tag: `pi-sbx_0.2.3_20261130`, which is immutable.
 
@@ -65,9 +65,9 @@ Note that in the future these images are rebuilt on a schedule. Therefore, indiv
    * `VERSION` and `CHANGELOG.md` are written only by `bin/release cut`; don't edit them in a pull request.
    * A material change is a change to an image's directory, other than `*.md`, `scout/`, or `.changeset/`, or to the `docker-bake.hcl` target.
    * Every downstream image of a change needs its own changeset, at least as large as the changed image's largest.
-4. Changes will be squashed on merge, and Releases are cut and published by Maintainers.
+4. Changes will be squashed on merge, and releases are cut and published by maintainers.
 
-### Cutting a Release (Maintainers)
+### Cutting a release (maintainers)
 
 Releases are cut only on `main`, by a maintainer. All images with pending changesets are cut and released at once.
 
@@ -85,7 +85,7 @@ git push origin main
 
 ### Redoing a cut
 
-Before pushing, drop the Release commit and cut again:
+Before pushing, drop the release commit and cut again:
 
 ```sh
 # brings the changesets back
@@ -93,11 +93,11 @@ git reset --hard HEAD~1
 bin/release cut
 ```
 
-After pushing, a Release is permanent. Never rewrite it; cut a new Release instead.
+After pushing, a release is permanent. Never rewrite it; cut a new release instead.
 
 ## Publishing
 
-Maintainers publish new images manually after pushing a Release. Weekly or nightly builds are planned.
+Maintainers publish new images manually after pushing a release. Weekly or nightly builds are planned.
 
 ### Creating production builds
 ```sh
@@ -110,10 +110,10 @@ This rebuilds every image from fresh upstream content (`--pull --no-cache`) for 
 
 | Tag | Meaning |
 | -- | -- |
-| `<image>` | Latest Release |
-| `<image>_X.Y.Z` | That Release |
-| `<image>_X.Y.Z_YYYYMMDD` | Snapshot tag: this build of that Release, dated in UTC. Tells apart rebuilds of the same version with different upstream packages |
+| `<image>` | Latest release |
+| `<image>_X.Y.Z` | That release |
+| `<image>_X.Y.Z_YYYYMMDD` | Snapshot tag: this build of that release, dated in UTC. Tells apart rebuilds of the same version with different upstream packages |
 
 _Release builds need Docker's containerd image store, because the classic store can't hold multi-platform images or attestations._
 
-For a local build, `bin/release build [image…]` builds for the host platform and loads only the `<image>` tag. Naming `agent-shell-docker` builds `agent-shell` first locally and uses it directly. Naming a Workload Kit such as `pi-sbx` builds every Base image first, then builds the workload kit on the local base images. Build using `bin/release build` rather than `docker buildx bake` directly; Workload Kits need the args `bin/release` resolves.
+For a local build, `bin/release build [image…]` builds for the host platform and loads only the `<image>` tag. Naming `agent-shell-docker` builds `agent-shell` first locally and uses it directly. Naming a Workload Kit such as `pi-sbx` builds every Base image first, then builds the Workload Kit on the local Base images. Build using `bin/release build` rather than `docker buildx bake` directly; Workload Kits need the args `bin/release` resolves.

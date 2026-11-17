@@ -16,7 +16,7 @@ When your output names a domain concept (in an issue title, a refactor proposal,
 If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
 
 # Project Overview
-A set of Docker images to provide Docker Sandbox workload and mixin kits.
+A set of Docker images to provide Docker Sandbox Workload and Mixin Kits.
 
 The image build graph lives in `docker-bake.hcl`.
-The image build graph (Upstream image → Base images → Workload Kits), build order, platforms, and tags are defined in `docker-bake.hcl` at the repo root.
+The image build graph (upstream image → Base images → Workload Kits), build order, platforms, and tags are defined in `docker-bake.hcl` at the repo root.

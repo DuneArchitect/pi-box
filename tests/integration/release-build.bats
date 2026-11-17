@@ -24,7 +24,7 @@ released_images() {
   images_in "$repo"
 }
 
-@test "build --release: tags every image with its name, its version, and a Snapshot tag" {
+@test "build --release: tags every image with its name, its version, and a snapshot tag" {
   for image in $(released_images); do
     version=$(<"$repo/$image/VERSION")
     assert_image_exists "$PIBOX_REPOSITORY:$image"
