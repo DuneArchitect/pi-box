@@ -1,4 +1,4 @@
-name: Changesets
+name: Require Changesets
 
 # Validates that changes to docker images are accompanied by
 # changeset files, that are pulled into the changelog on release.
@@ -12,14 +12,23 @@ permissions:
 
 # Cancel in-progress runs of the same PR
 concurrency:
-  group: changesets-${{ github.event.pull_request.number }}
+  group: require-changesets-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   changesets:
+    # skipped when `no-changeset` label is applied, or for a release/* branch
+    # of this repository (forks can't skip it by naming a branch release/*)
+    if: >-
+      ${{
+        !contains(github.event.pull_request.labels.*.name, 'no-changeset')
+        && !(startsWith(github.head_ref, 'release/')
+        && github.event.pull_request.head.repo.full_name == github.repository)
+      }}
     runs-on: ubuntu-24.04
     steps:
-      # Checks out the pull request merged into main:
+      # Checks out the PR merge-preview on top (PR on top of main)
+      # fetch-depth:2 grabs the merge-preview's parents:
       # HEAD^1 is tip of main and HEAD^2 is the pull request head
       - name: Clone repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -27,9 +36,11 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      # skipped when `no-changeset` label is applied
+      # Establish origin/main ref and assign tip of main to it
+      # - (This is a quirk of how `bin/release check` was designed:
+      #   it assumes the command is run locally to compare against
+      #   the remote source of truth.)
       - name: Check every material change has a changeset
-        if: ${{ !contains(github.event.pull_request.labels.*.name, 'no-changeset') }}
         run: |
           git update-ref refs/remotes/origin/main HEAD^1
           bin/release check
