@@ -322,7 +322,7 @@ require_synced_main() {
 # returns: 0 if HEAD is origin/main, 1 otherwise; exits if origin cannot be fetched
 is_at_origin_main() {
   git -C "$root" fetch -q origin main \
-e   || die fetch-failed origin "Cannot fetch main– $1 needs HEAD to match origin/main"
+    || die fetch-failed origin "Cannot fetch main– $1 needs HEAD to match origin/main"
   [ "$(git -C "$root" rev-parse HEAD)" = "$(git -C "$root" rev-parse FETCH_HEAD)" ]
 }
 
