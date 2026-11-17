@@ -67,23 +67,21 @@ Note that in the future these images are rebuilt on a schedule. Therefore, indiv
    * Every downstream image of a change needs its own changeset, at least as large as the changed image's largest.
 4. Changes will be squashed on merge, and releases are cut on a `release/*` branch and published by maintainers.
 
-### Cutting a release (maintainers)
+### Cutting a release
 
-Releases are cut by a maintainer on a `release/*` branch started from `origin/main`, then merged into `main` through a pull request. Never cut on `main`. All images with pending changesets are cut and released at once.
+Releases are cut by maintainers on a `release/*` branch forked from `origin/main`. All images with pending changesets are cut and released at once.
 
 ```sh
 git fetch origin main
-git switch -c release/<name> origin/main
+git switch -c release/<date> origin/main
 bin/release cut --dry-run   # preview the image=version pairs
 bin/release cut
-git push -u origin release/<name>
+git push -u origin release/<date>
 ```
 
-Then open a pull request from `release/<name>` into `main`. The changesets check is skipped for `release/*` branches of this repository, since a cut edits `VERSION` and `CHANGELOG.md` and removes changesets. Branches from forks are always checked.
+`bin/release cut` refuses unless it is on a `release/*` branch, the working tree is clean, and the branch matches `origin/main` after fetching it, so the release commit is the only commit in the pull request. For each image with pending changesets it takes the largest bump-size, writes `VERSION`, prepends to `CHANGELOG.md`, removes the changesets and then commits: `Release agent-shell 0.4.1, agent-shell-docker 0.2.1`.
 
-`bin/release cut` refuses unless it is on a `release/*` branch, the working tree is clean, and the branch matches `origin/main` after fetching it, so the release commit is the only commit in the pull request. For each image with pending changesets it takes the largest bump-size, writes `VERSION`, prepends to `CHANGELOG.md`, removes the changesets and commits, e.g. `Release agent-shell 0.4.1, agent-shell-docker 0.2.1`. It does not push or open the pull request.
-
-`bin/release cut --dry-run` prints the `image=version` pairs it would release and changes nothing. It runs anywhere, including on `main` or with uncommitted changes.
+`bin/release cut --dry-run` prints the `image=version` pairs it would release and changes nothing.
 
 Changesets merged into `main` while the release pull request is open are not part of the cut. They stay pending for the next release, and `bin/release build --release` refuses until they are released.
 
@@ -98,7 +96,7 @@ bin/release cut
 git push --force-with-lease
 ```
 
-Once merged into `main`, a release is permanent. Never rewrite it; cut a new release instead.
+Once merged into `main`, a release is permanent and never rewritten. Cut a new release instead.
 
 ## Publishing
 
@@ -109,7 +107,11 @@ Maintainers publish new images manually after the release pull request is merged
 bin/release build --release
 ```
 
-It refuses unless on `main`, the working tree is clean, and `main` matches `origin/main` after fetching it. Also refuses if there are any changesets pending.
+Refuses under any of the following conditions:
+- Not on branch `main`
+- Working tree has pending changes
+- `main` does not match `origin/main`
+- There are pending changesets
 
 This rebuilds every image from fresh upstream content (`--pull --no-cache`) for `linux/amd64` and `linux/arm64` with SBOM and provenance attestations, and loads the images into the local store. Publishing the images is done in a separate step.
 
