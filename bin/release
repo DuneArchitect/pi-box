@@ -957,7 +957,7 @@ EOF
     {
       printf '## Changesets\n\n'
       if [ "$failures" -eq 0 ]; then
-        printf 'Every material change has a changeset.\n'
+        printf 'No changesets needed.\n'
       else
         printf '%s' "$failure_list"
         if [ -n "$missing_rows" ]; then
@@ -970,7 +970,7 @@ EOF
 
   # Failures were already printed by check_failure, so exit without another message
   [ "$failures" -eq 0 ] || exit 1
-  echo "Every material change has a changeset"
+  echo "No changesets needed."
 }
 
 # ..:: CMD dispatcher ::..
