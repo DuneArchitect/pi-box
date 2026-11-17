@@ -42,7 +42,7 @@ help_build() {
 usage: bin/release build [--release | image...]
 
 Build images and load them into the local image store. With no image named,
-or with --release, builds every image. Naming a Workload Kit builds every base
+or with --release, builds every image. Naming a Workload Kit builds every Base
 image first, then builds the kit on the Base images just built.
 
   --release   Release build: linux/amd64 and linux/arm64, SBOM and provenance,
