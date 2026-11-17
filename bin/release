@@ -317,12 +317,19 @@ require_synced_main() {
     || die main-out-of-sync main "Does not match origin/main; pull or push main so they match before running $1"
 }
 
+# Fetch origin/main and compare it with HEAD
+# usage: is_at_origin_main <command>
+# returns: 0 if HEAD is origin/main, 1 otherwise; exits if origin cannot be fetched
 is_at_origin_main() {
   git -C "$root" fetch -q origin main \
     || die fetch-failed origin "Cannot fetch main; $1 needs HEAD to match origin/main"
   [ "$(git -C "$root" rev-parse HEAD)" = "$(git -C "$root" rev-parse FETCH_HEAD)" ]
 }
 
+# Fail unless on a release/* branch with no commits of its own, starting at origin/main
+# usage: require_fresh_release_branch <command>
+# sets: branch (the current branch name)
+# exits: 1 if not on a release/* branch, origin cannot be fetched, or HEAD differs from origin/main
 require_fresh_release_branch() {
   branch=$(git -C "$root" symbolic-ref --quiet --short HEAD || true)
   case $branch in
