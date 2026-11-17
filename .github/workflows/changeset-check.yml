@@ -20,9 +20,11 @@ jobs:
     # skipped when `no-changeset` label is applied, or for a release/* branch
     # of this repository (forks can't skip it by naming a branch release/*)
     if: >-
-      ${{ !contains(github.event.pull_request.labels.*.name, 'no-changeset')
-          && !(startsWith(github.head_ref, 'release/')
-               && github.event.pull_request.head.repo.full_name == github.repository) }}
+      ${{
+        !contains(github.event.pull_request.labels.*.name, 'no-changeset')
+        && !(startsWith(github.head_ref, 'release/')
+        && github.event.pull_request.head.repo.full_name == github.repository)
+      }}
     runs-on: ubuntu-24.04
     steps:
       # Checks out the PR merge-preview on top (PR on top of main)
