@@ -26,7 +26,7 @@ released_images() {
 
 @test "build --release: tags every image with its name, its version, and a snapshot tag" {
   for image in $(released_images); do
-    version=$(<"$repo/$image/VERSION")
+    version=$(<"$repo/images/$image/VERSION")
     assert_image_exists "$PIBOX_REPOSITORY:$image"
     assert_image_exists "$PIBOX_REPOSITORY:${image}_$version"
     image_exists "$PIBOX_REPOSITORY:${image}_${version}_$BUILD_DATE_BEFORE" \
@@ -68,7 +68,7 @@ released_images() {
   revision=$(head_commit)
   for image in $(released_images); do
     assert_equal "$(image_label "$PIBOX_REPOSITORY:$image" org.opencontainers.image.revision)" "$revision"
-    assert_equal "$(image_label "$PIBOX_REPOSITORY:$image" org.opencontainers.image.version)" "$(<"$repo/$image/VERSION")"
+    assert_equal "$(image_label "$PIBOX_REPOSITORY:$image" org.opencontainers.image.version)" "$(<"$repo/images/$image/VERSION")"
   done
 }
 

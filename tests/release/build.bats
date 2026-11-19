@@ -27,9 +27,9 @@ EOF
 # Write an executable resolve-args hook for an image
 # usage: write_resolve_args <image> <shell line>
 write_resolve_args() {
-  mkdir -p "$repo/$1"
-  printf '#!/bin/sh\n%s\n' "$2" > "$repo/$1/resolve-args"
-  chmod +x "$repo/$1/resolve-args"
+  mkdir -p "$repo/images/$1"
+  printf '#!/bin/sh\n%s\n' "$2" > "$repo/images/$1/resolve-args"
+  chmod +x "$repo/images/$1/resolve-args"
 }
 
 @test "build: an unknown option is a usage error" {
@@ -90,7 +90,7 @@ write_resolve_args() {
   run -1 --separate-stderr release build --release
 
   assert_error pending-changesets
-  assert_stderr_contains "agent-shell/.changeset/refresh.patch.md"
+  assert_stderr_contains "images/agent-shell/.changeset/refresh.patch.md"
 }
 
 @test "build: a local build runs off main without an origin" {
@@ -115,7 +115,7 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build
 
-  assert_error invalid-version agent-shell/VERSION
+  assert_error invalid-version images/agent-shell/VERSION
 }
 
 @test "build: exports the KEY=VALUE lines an image's resolve-args prints, before running bake" {
@@ -147,7 +147,7 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_error resolve-args-failed pibox-test-alpha/resolve-args
+  assert_error resolve-args-failed images/pibox-test-alpha/resolve-args
   refute_output --partial "docker buildx"
 }
 
@@ -158,7 +158,7 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_error resolve-args-empty pibox-test-alpha/resolve-args
+  assert_error resolve-args-empty images/pibox-test-alpha/resolve-args
 }
 
 @test "build: refuses a resolve-args line that is not KEY=VALUE" {
@@ -168,7 +168,7 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_error resolve-args-invalid-line pibox-test-alpha/resolve-args
+  assert_error resolve-args-invalid-line images/pibox-test-alpha/resolve-args
   assert_stderr_contains "1.2.3"
 }
 
@@ -179,7 +179,7 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_error resolve-args-invalid-key pibox-test-alpha/resolve-args
+  assert_error resolve-args-invalid-key images/pibox-test-alpha/resolve-args
   assert_stderr_contains "pi-version"
 }
 
@@ -190,7 +190,7 @@ write_resolve_args() {
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_error resolve-args-empty-value pibox-test-alpha/resolve-args
+  assert_error resolve-args-empty-value images/pibox-test-alpha/resolve-args
   assert_stderr_contains "PIBOX_TEST_RESOLVED"
 }
 
@@ -198,9 +198,9 @@ write_resolve_args() {
   stub_docker
   write_version pibox-test-alpha 0.1.0
   write_resolve_args pibox-test-alpha "echo PIBOX_TEST_RESOLVED=1.2.3"
-  chmod -x "$repo/pibox-test-alpha/resolve-args"
+  chmod -x "$repo/images/pibox-test-alpha/resolve-args"
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_error resolve-args-not-executable pibox-test-alpha/resolve-args
+  assert_error resolve-args-not-executable images/pibox-test-alpha/resolve-args
 }

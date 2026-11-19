@@ -8,12 +8,12 @@ setup() {
   make_synthetic_repo
   write_version pibox-test-gamma 0.1.0
   for image in pibox-test-alpha pibox-test-beta-tools pibox-test-gamma; do
-    printf 'FROM scratch\n' > "$repo/$image/Dockerfile"
+    printf 'FROM scratch\n' > "$repo/images/$image/Dockerfile"
   done
   write_bake '{"target": {
-    "pibox-test-alpha": {"context": "pibox-test-alpha"},
-    "pibox-test-beta-tools": {"context": "pibox-test-beta-tools", "contexts": {"dunearchitect/pi-box:pibox-test-alpha": "target:pibox-test-alpha"}},
-    "pibox-test-gamma": {"context": "pibox-test-gamma", "args": {"baseImage": "dunearchitect/pi-box:pibox-test-beta-tools"}}
+    "pibox-test-alpha": {"context": "images/pibox-test-alpha"},
+    "pibox-test-beta-tools": {"context": "images/pibox-test-beta-tools", "contexts": {"dunearchitect/pi-box:pibox-test-alpha": "target:pibox-test-alpha"}},
+    "pibox-test-gamma": {"context": "images/pibox-test-gamma", "args": {"baseImage": "dunearchitect/pi-box:pibox-test-beta-tools"}}
   }}'
   commit_and_push "Fixture images"
   git -C "$repo" switch -q -c feature
@@ -55,7 +55,7 @@ edit_bake() {
 # Make a material change to an image
 # usage: change_image <image>
 change_image() {
-  printf 'RUN true\n' >> "$repo/$1/Dockerfile"
+  printf 'RUN true\n' >> "$repo/images/$1/Dockerfile"
 }
 
 fail_git_diff() {
@@ -105,9 +105,9 @@ EOF
 }
 
 @test "check: changes only to *.md, scout/, and examples/ are not material changes" {
-  printf 'notes\n' > "$repo/pibox-test-gamma/README.md"
-  mkdir -p "$repo/pibox-test-gamma/scout" "$repo/examples"
-  printf 'scan\n' > "$repo/pibox-test-gamma/scout/scan.txt"
+  printf 'notes\n' > "$repo/images/pibox-test-gamma/README.md"
+  mkdir -p "$repo/images/pibox-test-gamma/scout" "$repo/examples"
+  printf 'scan\n' > "$repo/images/pibox-test-gamma/scout/scan.txt"
   printf 'FROM scratch\n' > "$repo/examples/demo.dockerfile"
   commit_all "Docs"
 
@@ -117,7 +117,7 @@ EOF
 }
 
 @test "check: a new file in an image's directory is a material change" {
-  printf 'echo hi\n' > "$repo/pibox-test-gamma/entrypoint.sh"
+  printf 'echo hi\n' > "$repo/images/pibox-test-gamma/entrypoint.sh"
   commit_all "Add entrypoint"
 
   run -1 --separate-stderr release check
@@ -126,7 +126,7 @@ EOF
 }
 
 @test "check: a deleted file in an image's directory is a material change" {
-  rm "$repo/pibox-test-gamma/Dockerfile"
+  rm "$repo/images/pibox-test-gamma/Dockerfile"
   commit_all "Remove gamma's Dockerfile"
 
   run -1 --separate-stderr release check
@@ -135,7 +135,7 @@ EOF
 }
 
 @test "check: a file with a non-ASCII name is a material change" {
-  printf 'echo hi\n' > "$repo/pibox-test-gamma/café.sh"
+  printf 'echo hi\n' > "$repo/images/pibox-test-gamma/café.sh"
   commit_all "Add café"
 
   run -1 --separate-stderr release check
@@ -144,13 +144,13 @@ EOF
 }
 
 @test "check: refuses a file name git must quote" {
-  printf 'echo hi\n' > "$repo/pibox-test-gamma/tab"$'\t'"name.sh"
+  printf 'echo hi\n' > "$repo/images/pibox-test-gamma/tab"$'\t'"name.sh"
   write_changeset pibox-test-gamma add-file.patch.md "Add a file"
   commit_all "Add a file with a tab in its name"
 
   run -1 --separate-stderr release check
 
-  assert_error unquotable-path '"pibox-test-gamma/tab\tname.sh"'
+  assert_error unquotable-path '"images/pibox-test-gamma/tab\tname.sh"'
 }
 
 @test "check: a changeset already pending on origin/main does not count" {
@@ -246,8 +246,8 @@ EOF
 @test "check: an image with two upstreams needs the larger of their requirements" {
   git -C "$repo" switch -q main
   write_version pibox-test-delta 0.1.0
-  printf 'FROM scratch\n' > "$repo/pibox-test-delta/Dockerfile"
-  edit_bake '.target["pibox-test-delta"] = {"context": "pibox-test-delta", "contexts": {"dunearchitect/pi-box:pibox-test-alpha": "target:pibox-test-alpha"}, "args": {"baseImage": "dunearchitect/pi-box:pibox-test-gamma"}}'
+  printf 'FROM scratch\n' > "$repo/images/pibox-test-delta/Dockerfile"
+  edit_bake '.target["pibox-test-delta"] = {"context": "images/pibox-test-delta", "contexts": {"dunearchitect/pi-box:pibox-test-alpha": "target:pibox-test-alpha"}, "args": {"baseImage": "dunearchitect/pi-box:pibox-test-gamma"}}'
   commit_and_push "Add delta"
   git -C "$repo" switch -q -C feature
   change_image pibox-test-alpha
@@ -283,14 +283,14 @@ EOF
 
 @test "check: a new image needs a changeset, and may add its own VERSION" {
   write_version pibox-test-delta 0.0.0
-  printf 'FROM scratch\n' > "$repo/pibox-test-delta/Dockerfile"
-  edit_bake '.target["pibox-test-delta"] = {"context": "pibox-test-delta"}'
+  printf 'FROM scratch\n' > "$repo/images/pibox-test-delta/Dockerfile"
+  edit_bake '.target["pibox-test-delta"] = {"context": "images/pibox-test-delta"}'
   commit_all "Add delta"
 
   run -1 --separate-stderr release check
 
   assert_error missing-changeset pibox-test-delta
-  refute_error pibox-test-delta/VERSION
+  refute_error images/pibox-test-delta/VERSION
 
   write_changeset pibox-test-delta add-delta.minor.md "Add delta"
   commit_all "Add delta changeset"
@@ -302,17 +302,17 @@ EOF
 
 @test "check: refuses edits to an existing VERSION or CHANGELOG.md" {
   git -C "$repo" switch -q main
-  printf '## 0.1.0\n' > "$repo/pibox-test-alpha/CHANGELOG.md"
+  printf '## 0.1.0\n' > "$repo/images/pibox-test-alpha/CHANGELOG.md"
   commit_and_push "Add a changelog"
   git -C "$repo" switch -q -C feature
   write_version pibox-test-gamma 0.2.0
-  printf '## 0.2.0\n' > "$repo/pibox-test-alpha/CHANGELOG.md"
+  printf '## 0.2.0\n' > "$repo/images/pibox-test-alpha/CHANGELOG.md"
   commit_all "Bump by hand"
 
   run -1 --separate-stderr release check
 
-  assert_error edited-release-file pibox-test-gamma/VERSION
-  assert_error edited-release-file pibox-test-alpha/CHANGELOG.md
+  assert_error edited-release-file images/pibox-test-gamma/VERSION
+  assert_error edited-release-file images/pibox-test-alpha/CHANGELOG.md
 }
 
 @test "check: refuses a changeset name without a valid size" {
@@ -321,7 +321,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_error invalid-changeset-name pibox-test-gamma/.changeset/oops.huge.md
+  assert_error invalid-changeset-name images/pibox-test-gamma/.changeset/oops.huge.md
 }
 
 @test "check: refuses a changeset name starting with a dot, which cut would skip" {
@@ -331,7 +331,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_error hidden-changeset pibox-test-gamma/.changeset/.hidden.patch.md
+  assert_error hidden-changeset images/pibox-test-gamma/.changeset/.hidden.patch.md
 }
 
 @test "check: refuses a changeset with an empty body" {
@@ -340,17 +340,17 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_error empty-changeset pibox-test-gamma/.changeset/empty.patch.md
+  assert_error empty-changeset images/pibox-test-gamma/.changeset/empty.patch.md
 }
 
 @test "check: refuses a README.md in .changeset/" {
-  mkdir -p "$repo/pibox-test-gamma/.changeset"
-  printf 'notes\n' > "$repo/pibox-test-gamma/.changeset/README.md"
+  mkdir -p "$repo/images/pibox-test-gamma/.changeset"
+  printf 'notes\n' > "$repo/images/pibox-test-gamma/.changeset/README.md"
   commit_all "Changeset notes"
 
   run -1 --separate-stderr release check
 
-  assert_error invalid-changeset-name pibox-test-gamma/.changeset/README.md
+  assert_error invalid-changeset-name images/pibox-test-gamma/.changeset/README.md
 }
 
 @test "check: a changeset without a material change passes" {
@@ -377,7 +377,7 @@ EOF
 
   GITHUB_ACTIONS=true GITHUB_STEP_SUMMARY=$summary run -1 --separate-stderr release check
 
-  assert_line --partial "::error file=pibox-test-alpha/Dockerfile::[missing-changeset] pibox-test-alpha:"
+  assert_line --partial "::error file=images/pibox-test-alpha/Dockerfile::[missing-changeset] pibox-test-alpha:"
   assert_line --partial "::error::[downstream-changeset] pibox-test-beta-tools:"
   run grep -E '^\| pibox-test-gamma \|.*bin/release add pibox-test-gamma --patch' "$summary"
   assert_success

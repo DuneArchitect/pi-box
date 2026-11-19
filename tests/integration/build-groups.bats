@@ -93,11 +93,11 @@ group "workload-kits" {
 }
 
 target "pibox-test-beta-tools" {
-  context = "pibox-test-beta-tools"
+  context = "images/pibox-test-beta-tools"
 }
 
 target "pibox-test-alpha" {
-  context = "pibox-test-alpha"
+  context = "images/pibox-test-alpha"
   args = {
     $kit_args
   }
@@ -119,23 +119,23 @@ EOF
   make_grouped_repo
   # Naming the Base image as well puts it in the first pass twice, so its hook could run twice
   local ran=$BATS_TEST_TMPDIR/beta-tools-resolve-args-ran
-  printf '#!/bin/sh\necho ran >> %s\necho PIBOX_TEST_RESOLVED=1\n' "$ran" > "$repo/pibox-test-beta-tools/resolve-args"
-  chmod +x "$repo/pibox-test-beta-tools/resolve-args"
+  printf '#!/bin/sh\necho ran >> %s\necho PIBOX_TEST_RESOLVED=1\n' "$ran" > "$repo/images/pibox-test-beta-tools/resolve-args"
+  chmod +x "$repo/images/pibox-test-beta-tools/resolve-args"
 
   run -0 --separate-stderr release build pibox-test-beta-tools pibox-test-alpha
 
   assert_line --index 0 "docker buildx bake --load base-images pibox-test-beta-tools"
-  [ "$(cat "$ran")" = ran ] || fail "pibox-test-beta-tools/resolve-args ran $(grep -c . "$ran" 2> /dev/null || echo 0) times, expected once"
+  [ "$(cat "$ran")" = ran ] || fail "images/pibox-test-beta-tools/resolve-args ran $(grep -c . "$ran" 2> /dev/null || echo 0) times, expected once"
 }
 
 @test "build <Workload Kit>: refuses when a Base image's resolve-args fails, before building anything" {
   make_grouped_repo
-  printf '#!/bin/sh\nexit 1\n' > "$repo/pibox-test-beta-tools/resolve-args"
-  chmod +x "$repo/pibox-test-beta-tools/resolve-args"
+  printf '#!/bin/sh\nexit 1\n' > "$repo/images/pibox-test-beta-tools/resolve-args"
+  chmod +x "$repo/images/pibox-test-beta-tools/resolve-args"
 
   run -1 --separate-stderr release build pibox-test-alpha
 
-  assert_error resolve-args-failed pibox-test-beta-tools/resolve-args
+  assert_error resolve-args-failed images/pibox-test-beta-tools/resolve-args
   refute_output --partial "docker buildx bake"
 }
 
@@ -257,7 +257,7 @@ EOF
 @test "build pi-sbx: the real docker-bake.hcl groups build Base images first, then pi-sbx with baseImage pinned to the local agent-shell" {
   make_head_repo "$BATS_TEST_TMPDIR"
   # The hook fetches PI_VERSION from pi.dev, not needed for a test that does not build
-  rm "$repo/pi-sbx/resolve-args"
+  rm "$repo/images/pi-sbx/resolve-args"
 
   run -0 --separate-stderr release build pi-sbx
 
@@ -270,7 +270,7 @@ EOF
 @test "build pi-sbx-docker: the real docker-bake.hcl groups build Base images first, then pi-sbx-docker with baseImage pinned to the local agent-shell-docker" {
   make_head_repo "$BATS_TEST_TMPDIR"
   # The hook fetches PI_VERSION from pi.dev, not needed for a test that does not build
-  rm "$repo/pi-sbx-docker/resolve-args"
+  rm "$repo/images/pi-sbx-docker/resolve-args"
 
   run -0 --separate-stderr release build pi-sbx-docker
 
@@ -284,8 +284,8 @@ EOF
   make_head_repo "$BATS_TEST_TMPDIR"
   # The groups are read before resolve-args sets PI_VERSION, which CUT_RELEASE requires;
   # the stub hook stands in for the pi.dev lookup
-  printf '#!/bin/sh\necho PI_VERSION=1.2.3\n' > "$repo/pi-sbx/resolve-args"
-  printf '#!/bin/sh\necho PI_VERSION=1.2.3\n' > "$repo/pi-sbx-docker/resolve-args"
+  printf '#!/bin/sh\necho PI_VERSION=1.2.3\n' > "$repo/images/pi-sbx/resolve-args"
+  printf '#!/bin/sh\necho PI_VERSION=1.2.3\n' > "$repo/images/pi-sbx-docker/resolve-args"
   commit_and_push "Stub the pi.dev lookup"
 
   run -0 --separate-stderr release build --release

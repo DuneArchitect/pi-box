@@ -164,7 +164,7 @@ target "_common" {
 # ..:: build targets ::..
 target "agent-shell" {
   inherits = ["_common"]
-  context  = "agent-shell"
+  context  = "images/agent-shell"
   tags     = tags("agent-shell", AGENT_SHELL_VERSION)
   labels = {
     "org.opencontainers.image.version" = AGENT_SHELL_VERSION
@@ -173,7 +173,7 @@ target "agent-shell" {
 
 target "agent-shell-docker" {
   inherits = ["_common"]
-  context  = "agent-shell-docker"
+  context  = "images/agent-shell-docker"
   # Replaces the remote agent-shell dependency with the one just built
   contexts = {
     "dunearchitect/pi-box:agent-shell" = "target:agent-shell"
@@ -186,7 +186,7 @@ target "agent-shell-docker" {
 
 target "pi-sbx" {
   inherits   = ["_common"]
-  context    = "pi-sbx"
+  context    = "images/pi-sbx"
   dockerfile = "pi.yaml"
   args = {
     kitVersion = PI_SBX_VERSION
@@ -202,7 +202,7 @@ target "pi-sbx" {
 
 target "pi-sbx-docker" {
   inherits   = ["_common"]
-  context    = "pi-sbx-docker"
+  context    = "images/pi-sbx-docker"
   dockerfile = "pi.yaml"
   args = {
     kitVersion = PI_SBX_DOCKER_VERSION
