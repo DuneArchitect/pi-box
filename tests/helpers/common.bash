@@ -86,7 +86,7 @@ make_head_repo() {
 }
 
 # ..:: Fixture Files ::..
-# Write an image's VERSION file, creating the image directory if needed
+# Write an image's VERSION file, creating its images/<image> directory if needed
 # usage: write_version <image> <X.Y.Z>
 write_version() {
   mkdir -p "$repo/images/$1"
@@ -173,7 +173,7 @@ stderr: $stderr"
 }
 
 # usage: assert_no_changesets <image>
-# fails: if <image>/.changeset has any files
+# fails: if images/<image>/.changeset has any files
 assert_no_changesets() {
   # With no matches, the glob stays a literal pattern, so files[0] won't exist
   local files=("$repo/images/$1"/.changeset/*)

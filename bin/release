@@ -9,6 +9,7 @@ export LC_ALL
 
 # subshell navigate to repo root and print path
 root=$(cd "${0%/*}/.." && pwd -P)
+# directory holding one subdirectory per image, relative to $root
 images_dir=images
 repository=dunearchitect/pi-box
 
@@ -108,7 +109,8 @@ requests into main. Fails when:
   - a changeset has an invalid name or an empty body
 
 Material changes are changes to an image's target in docker-bake.hcl,
-or its image directory (excluding *.md files, scout/, and .changeset/).
+or its image directory, images/<image>/ (excluding *.md files, scout/,
+and .changeset/).
 Fails with uncommitted changes. Run 'git fetch origin main' first. Needs
 docker buildx and jq. For GitHub Actions also writes error annotations
 and a job summary.
@@ -289,7 +291,7 @@ EOF
 
 # grabs changeset files for each image and prints filepaths
 # usage: pending_changesets
-# prints: <image>/.changeset/<name>.md paths, one per line
+# prints: 'images/<image>/.changeset/<name>.md' paths, one per line
 pending_changesets() {
   for image in $(images); do
     for changeset in "$root/$images_dir/$image"/.changeset/*.md; do
@@ -725,7 +727,7 @@ cmd_cut() {
       fi
     } > "$changelog.new"
     mv "$changelog.new" "$changelog"
-    # Update <image>/VERSION
+    # Update images/<image>/VERSION
     printf '%s\n' "$version" > "$images_dir/$image/VERSION"
     # Remove consumed changesets
     git rm -q -- "$images_dir/$image"/.changeset/*.md
@@ -805,11 +807,11 @@ cmd_check() {
         continue
         ;;
       "$images_dir"/*/*) ;;
-      *) continue ;; # files at repo root; docker-bake.hcl is handled later
+      *) continue ;; # files outside images/ directory; docker-bake.hcl is handled later
     esac
-    image_path=${path#"$images_dir"/}
+    image_path=${path#"$images_dir"/} # strip images/, leaving <image>/<path>
     image=${image_path%%/*} # grab image from <image>/<path>
-    is_image "$image" || continue # skip directories that aren't images, ie. tests/
+    is_image "$image" || continue # skip directories in images/ that have no VERSION
     case ${image_path#*/} in VERSION | CHANGELOG.md)
         # Only `cut` writes these; a new image's own VERSION is allowed, since it did not exist at $base
         if git cat-file -e "$base:$path" 2>/dev/null; then
@@ -833,7 +835,7 @@ EOF
     export "$(bake_digest_variable "$image")=$placeholder_digest" # pins Workload Kits as a release does
   done
   CUT_RELEASE=true
-  PI_VERSION=3.1.4 # normally set by pi-sbx/resolve-args
+  PI_VERSION=3.1.4 # normally set by images/pi-sbx/resolve-args
   SNAPSHOT_DATE=20000101
   GIT_SHA=check # the revision label would otherwise differ between the two commits
   export CUT_RELEASE PI_VERSION SNAPSHOT_DATE GIT_SHA
@@ -869,11 +871,12 @@ EOF
   sizes= # "size <image> <1|2|3>" lines
   while IFS= read -r path; do
     [ -f "$path" ] || continue # skip deleted files, including changesets removed on this branch
+    # only include images/<image>/.changeset/*.md files
     case $path in
       "$images_dir"/*) ;;
       *) continue ;;
     esac
-    image_path=${path#"$images_dir"/}
+    image_path=${path#"$images_dir"/} # strip images/, leaving <image>/<path>
     case ${image_path#*/} in
       .changeset/*/*) continue ;;
       .changeset/*.md) ;;
