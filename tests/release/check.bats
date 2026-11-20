@@ -104,6 +104,28 @@ EOF
   assert_no_stderr
 }
 
+@test "check: a changeset outside images/ does not count" {
+  change_image pibox-test-gamma
+  mkdir -p "$repo/pibox-test-gamma/.changeset"
+  printf 'Run true\n' > "$repo/pibox-test-gamma/.changeset/run-true.patch.md"
+  commit_all "Change gamma"
+
+  run -1 --separate-stderr release check
+
+  assert_error missing-changeset pibox-test-gamma
+}
+
+@test "check: changes to a directory outside images/ named like an image are not material changes" {
+  mkdir -p "$repo/pibox-test-gamma"
+  printf '0.1.0\n' > "$repo/pibox-test-gamma/VERSION"
+  printf 'FROM scratch\n' > "$repo/pibox-test-gamma/Dockerfile"
+  commit_all "Add a root-level gamma directory"
+
+  run -0 --separate-stderr release check
+
+  assert_no_stderr
+}
+
 @test "check: changes only to *.md, scout/, and examples/ are not material changes" {
   printf 'notes\n' > "$repo/images/pibox-test-gamma/README.md"
   mkdir -p "$repo/images/pibox-test-gamma/scout" "$repo/examples"
