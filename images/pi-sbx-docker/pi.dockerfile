@@ -67,6 +67,7 @@ RUN --mount=type=bind,from=pi-installer,source=/install.sh,target=/tmp/pi-instal
 LABEL org.opencontainers.image.title="pi-sbx-docker" \
       org.opencontainers.image.description="sbx Workload Kit running the Pi coding agent on agent-shell-docker" \
       org.opencontainers.image.base.name="dunearchitect/pi-box:agent-shell-docker" \
-      com.docker.sandboxes.flavor="pi-docker"
+      com.docker.sandboxes.flavor="pi-docker" \
+      com.docker.sandboxes.start-docker="true"
 
 ENTRYPOINT ["pi"]

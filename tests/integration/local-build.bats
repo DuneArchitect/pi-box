@@ -69,6 +69,20 @@ teardown() {
   assert_line com.docker.sandbox/dockerd@1
 }
 
+@test "build pi-sbx-docker: the Kit descriptor falls back to privileged@1 on runtimes without dockerd@1" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx-docker
+
+  run -0 jq -r '.capabilities[] | select(.type == "com.docker.sandbox/dockerd@1" or .type == "com.docker.sandbox/privileged@1") | "\(.type) optional=\(.optional // false)"' <<< "$(image_annotation pi-sbx-docker vnd.docker.sandbox.kit.descriptor)"
+  assert_output "com.docker.sandbox/dockerd@1 optional=true
+com.docker.sandbox/privileged@1 optional=false"
+}
+
+@test "build pi-sbx-docker: the kit image asks runtimes without dockerd@1 to start the engine" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx-docker
+
+  assert_equal "$(image_label pi-sbx-docker com.docker.sandboxes.start-docker)" "true"
+}
+
 @test "build pi-sbx-docker: the Kit descriptor allows image pulls from Docker registries, but not pushes" {
   build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx-docker
 
