@@ -33,7 +33,7 @@ edit_bake() {
 }
 
 @test "check: every downstream image of agent-shell needs a changeset" {
-  printf '# change\n' >> "$repo/agent-shell/Dockerfile"
+  printf '# change\n' >> "$repo/images/agent-shell/Dockerfile"
   write_changeset agent-shell change.minor.md "Change agent-shell"
   commit_all "Change agent-shell"
 

@@ -9,6 +9,8 @@ export LC_ALL
 
 # subshell navigate to repo root and print path
 root=$(cd "${0%/*}/.." && pwd -P)
+# directory holding one subdirectory per image, relative to $root
+images_dir=images
 repository=dunearchitect/pi-box
 
 # Help function for the active cmd
@@ -61,7 +63,7 @@ help_add() {
   cat <<'EOF'
 usage: bin/release add [image] (--patch | --minor | --major) [--description <text>]
 
-Write a changeset to <image>/.changeset/<slug>.<size>.md and print its path.
+Write a changeset to images/<image>/.changeset/<slug>.<size>.md and print its path.
 Without an image arg, uses the image whose directory you are in.
 The release size is required. Without --description, asks for a one-line
 changelog description. Does not stage or commit.
@@ -107,7 +109,8 @@ requests into main. Fails when:
   - a changeset has an invalid name or an empty body
 
 Material changes are changes to an image's target in docker-bake.hcl,
-or its image directory (excluding *.md files, scout/, and .changeset/).
+or its image directory, images/<image>/ (excluding *.md files, scout/,
+and .changeset/).
 Fails with uncommitted changes. Run 'git fetch origin main' first. Needs
 docker buildx and jq. For GitHub Actions also writes error annotations
 and a job summary.
@@ -137,7 +140,7 @@ usage_error() {
 # usage: images
 # prints: image names, one per line
 images() {
-  for image_dir in "$root"/*; do
+  for image_dir in "$root/$images_dir"/*; do
     if [ -f "$image_dir/VERSION" ]; then
       printf '%s\n' "${image_dir##*/}"
     fi
@@ -152,7 +155,7 @@ is_image() {
   case $1 in
     '' | .* | */*) return 1 ;;
   esac
-  [ -f "$root/$1/VERSION" ]
+  [ -f "$root/$images_dir/$1/VERSION" ]
 }
 
 # Get image VERSION
@@ -169,7 +172,7 @@ version_of() {
       if (NR != 1 || version !~ /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/) exit 1
       print version
     }
-  ' "$root/$1/VERSION" || die invalid-version "$1/VERSION" "Must be a single line X.Y.Z"
+  ' "$root/$images_dir/$1/VERSION" || die invalid-version "$images_dir/$1/VERSION" "Must be a single line X.Y.Z"
 }
 
 # Format image name into docker-bake var
@@ -263,22 +266,23 @@ bake_target() {
 # usage: resolve_args <image>
 # sets: an env var per KEY=VALUE line the hook prints; exits if the hook fails or prints an invalid line
 resolve_args() {
-  hook=$root/$1/resolve-args
+  hook_path=$images_dir/$1/resolve-args
+  hook=$root/$hook_path
   [ -e "$hook" ] || return 0
-  [ -x "$hook" ] || die resolve-args-not-executable "$1/resolve-args" "Must be executable"
-  resolved=$("$hook") || die resolve-args-failed "$1/resolve-args" "Failed"
-  [ -n "$resolved" ] || die resolve-args-empty "$1/resolve-args" "Printed nothing; expected KEY=VALUE lines"
+  [ -x "$hook" ] || die resolve-args-not-executable "$hook_path" "Must be executable"
+  resolved=$("$hook") || die resolve-args-failed "$hook_path" "Failed"
+  [ -n "$resolved" ] || die resolve-args-empty "$hook_path" "Printed nothing; expected KEY=VALUE lines"
   while IFS= read -r line; do
     case $line in
       *=*) ;;
-      *) die resolve-args-invalid-line "$1/resolve-args" "Printed a line that is not KEY=VALUE: $line" ;;
+      *) die resolve-args-invalid-line "$hook_path" "Printed a line that is not KEY=VALUE: $line" ;;
     esac
     key=${line%%=*}
     value=${line#*=}
     case $key in # Validates ENV_VAR formatting
-      '' | [!A-Z_]* | *[!A-Z0-9_]*) die resolve-args-invalid-key "$1/resolve-args" "Printed an invalid key: $key" ;;
+      '' | [!A-Z_]* | *[!A-Z0-9_]*) die resolve-args-invalid-key "$hook_path" "Printed an invalid key: $key" ;;
     esac
-    [ -n "$value" ] || die resolve-args-empty-value "$1/resolve-args" "Printed an empty value for $key"
+    [ -n "$value" ] || die resolve-args-empty-value "$hook_path" "Printed an empty value for $key"
     export "$key=$value"
   done <<EOF
 $resolved
@@ -287,12 +291,12 @@ EOF
 
 # grabs changeset files for each image and prints filepaths
 # usage: pending_changesets
-# prints: <image>/.changeset/<name>.md paths, one per line
+# prints: 'images/<image>/.changeset/<name>.md' paths, one per line
 pending_changesets() {
   for image in $(images); do
-    for changeset in "$root/$image"/.changeset/*.md; do
+    for changeset in "$root/$images_dir/$image"/.changeset/*.md; do
       if [ -f "$changeset" ]; then
-        printf '%s\n' "$image/.changeset/${changeset##*/}"
+        printf '%s\n' "$images_dir/$image/.changeset/${changeset##*/}"
       fi
     done
   done
@@ -360,8 +364,8 @@ ask() {
 choose_image() {
   cwd=$(pwd -P)
   case $cwd in
-    "$root"/*)
-      image=${cwd#"$root"/}
+    "$root/$images_dir"/*)
+      image=${cwd#"$root/$images_dir"/}
       case $image in
         */*) ;;
         *) if is_image "$image"; then return; fi ;;
@@ -638,14 +642,14 @@ cmd_add() {
 
   slug=$(slugify "$description")
   [ -n "$slug" ] || slug=changeset
-  changeset="$image/.changeset/$slug.$size.md"
+  changeset="$images_dir/$image/.changeset/$slug.$size.md"
   suffix=1
   while [ -e "$root/$changeset" ]; do
     suffix=$((suffix + 1))
-    changeset="$image/.changeset/$slug-$suffix.$size.md"
+    changeset="$images_dir/$image/.changeset/$slug-$suffix.$size.md"
   done
 
-  mkdir -p "$root/$image/.changeset"
+  mkdir -p "$root/$images_dir/$image/.changeset"
   printf '%s\n' "$description" > "$root/$changeset"
   printf '%s\n' "$changeset"
 }
@@ -673,7 +677,7 @@ cmd_cut() {
   for image in $(images); do
     rank=0
     # iterate over pending changesets
-    for changeset in "$image"/.changeset/*.md; do
+    for changeset in "$images_dir/$image"/.changeset/*.md; do
       [ -f "$changeset" ] || continue
       # find largest version bump size
       changeset_size=$(bump_size "$changeset")
@@ -704,14 +708,14 @@ cmd_cut() {
   for entry in $plan; do
     image=${entry%%=*} # grab image from image=version
     version=${entry#*=} # grab version from image=version
-    changelog="$image/CHANGELOG.md"
+    changelog="$images_dir/$image/CHANGELOG.md"
     {
       # Craft changelog entry:
       ## 0.2.4 — 2026-11-03
       printf '## %s — %s\n' "$version" "$released_on"
       # Formatted changeset entries (changelog_entry's awk prints to stdout here)
       first_line=true # no blankline for first entry
-      for changeset in "$image"/.changeset/*.md; do
+      for changeset in "$images_dir/$image"/.changeset/*.md; do
         $first_line || printf '\n'
         first_line=false
         changelog_entry "$changeset"
@@ -723,11 +727,11 @@ cmd_cut() {
       fi
     } > "$changelog.new"
     mv "$changelog.new" "$changelog"
-    # Update <image>/VERSION
-    printf '%s\n' "$version" > "$image/VERSION"
+    # Update images/<image>/VERSION
+    printf '%s\n' "$version" > "$images_dir/$image/VERSION"
     # Remove consumed changesets
-    git rm -q -- "$image"/.changeset/*.md
-    git add -- "$image/VERSION" "$changelog"
+    git rm -q -- "$images_dir/$image"/.changeset/*.md
+    git add -- "$images_dir/$image/VERSION" "$changelog"
     message="${message:+$message, }$image $version"
   done
 
@@ -802,12 +806,13 @@ cmd_check() {
         check_failure "" unquotable-path "$path" "Cannot check a name with a control character, a double quote, or a backslash; rename it"
         continue
         ;;
-      */*) ;;
-      *) continue ;; # files at repo root; docker-bake.hcl is handled later
+      "$images_dir"/*/*) ;;
+      *) continue ;; # files outside images/ directory; docker-bake.hcl is handled later
     esac
-    image=${path%%/*} # grab image from <image>/<path>
-    is_image "$image" || continue # skip directories that aren't images, ie. tests/
-    case ${path#*/} in VERSION | CHANGELOG.md)
+    image_path=${path#"$images_dir"/} # strip images/, leaving <image>/<path>
+    image=${image_path%%/*} # grab image from <image>/<path>
+    is_image "$image" || continue # skip directories in images/ that have no VERSION
+    case ${image_path#*/} in VERSION | CHANGELOG.md)
         # Only `cut` writes these; a new image's own VERSION is allowed, since it did not exist at $base
         if git cat-file -e "$base:$path" 2>/dev/null; then
           check_failure "$path" edited-release-file "$path" "Do not edit directly; use 'bin/release add $image' to add changesets instead"
@@ -830,7 +835,7 @@ EOF
     export "$(bake_digest_variable "$image")=$placeholder_digest" # pins Workload Kits as a release does
   done
   CUT_RELEASE=true
-  PI_VERSION=3.1.4 # normally set by pi-sbx/resolve-args
+  PI_VERSION=3.1.4 # normally set by images/pi-sbx/resolve-args
   SNAPSHOT_DATE=20000101
   GIT_SHA=check # the revision label would otherwise differ between the two commits
   export CUT_RELEASE PI_VERSION SNAPSHOT_DATE GIT_SHA
@@ -866,12 +871,18 @@ EOF
   sizes= # "size <image> <1|2|3>" lines
   while IFS= read -r path; do
     [ -f "$path" ] || continue # skip deleted files, including changesets removed on this branch
-    case ${path#*/} in
+    # only include images/<image>/.changeset/*.md files
+    case $path in
+      "$images_dir"/*) ;;
+      *) continue ;;
+    esac
+    image_path=${path#"$images_dir"/} # strip images/, leaving <image>/<path>
+    case ${image_path#*/} in
       .changeset/*/*) continue ;;
       .changeset/*.md) ;;
       *) continue ;;
     esac
-    image=${path%%/*}
+    image=${image_path%%/*}
     is_image "$image" || continue
     case ${path##*/} in
       .*)

@@ -34,7 +34,7 @@ Runs `bin/release build` and `bin/release build --release` against the real imag
 
 ## How to release
 
-Every image (a top-level directory with a `VERSION` file, such as `agent-shell/` and `agent-shell-docker/`) is versioned on its own. `bin/release` writes changesets, cuts releases from them, and builds the images. `VERSION`, `CHANGELOG.md`, and the Docker version tags are the record of a release.
+Every image is defined by a directory under `images/` containing its own `VERSION` file (eg. `images/agent-shell/`). `bin/release` writes changesets, cuts releases from them, and builds the images. `VERSION`, `CHANGELOG.md`, and the Docker version tags are the record of a release.
 
 ### Adding a changeset
 
@@ -57,13 +57,13 @@ Note that in the future these images are rebuilt on a schedule. Therefore, indiv
 ### Workflow
 
 1. Make the change. Run `bin/release add` with a bump-size flag and commit the changeset it writes together with the change.
-   * Run from an image's directory, or name the image: `bin/release add agent-shell --patch --description "Refresh CA bundle"`
-   * The bump-size is one of `--patch`, `--minor`, or `--major`. The description becomes the changelog line written to `<image>/.changeset/<slug>.<size>.md`. Without `--description`, it asks for a one-line description.
+   * Run from an image's directory (`images/<image>/`), or name the image: `bin/release add agent-shell --patch --description "Refresh CA bundle"`
+   * The bump-size is one of `--patch`, `--minor`, or `--major`. The description becomes the changelog line written to `images/<image>/.changeset/<slug>.<size>.md`. Without `--description`, it asks for a one-line description.
    * Changesets can also be written by hand: the body is one changelog line without a leading `-`. Indent any further lines under its bullet.
 2. Run `bin/tests` (and `bin/tests --int` if the build changed).
 3. Open a pull request into `main`. Ensure your branch is properly rebased off `main`, and you've added changesets for every material change to an image.
    * `VERSION` and `CHANGELOG.md` are written only by `bin/release cut`; don't edit them in a pull request.
-   * A material change is a change to an image's directory, other than `*.md`, `scout/`, or `.changeset/`, or to the `docker-bake.hcl` target.
+   * A material change is any change that alters the final baked image.
    * Every downstream image of a change needs its own changeset, at least as large as the changed image's largest.
 4. Changes will be squashed on merge, and releases are cut on a `release/*` branch and published by maintainers.
 

@@ -50,7 +50,7 @@ pibox-test-beta-tools=1.2.4"
 @test "cut: patch, minor, and major bump the matching part of the version" {
   for bump in "patch 1.2.4" "minor 1.3.0" "major 2.0.0"; do
     size=${bump% *}
-    rm -rf "$repo/pibox-test-beta-tools/.changeset"
+    rm -rf "$repo/images/pibox-test-beta-tools/.changeset"
     write_changeset pibox-test-beta-tools "change.$size.md" "Change"
 
     run -0 release cut --dry-run
@@ -77,8 +77,8 @@ pibox-test-beta-tools=2.0.0"
 
   run -0 release cut
 
-  assert_equal "$(<"$repo/pibox-test-beta-tools/VERSION")" "1.2.3"
-  [[ ! -e $repo/pibox-test-beta-tools/CHANGELOG.md ]]
+  assert_equal "$(<"$repo/images/pibox-test-beta-tools/VERSION")" "1.2.3"
+  [[ ! -e $repo/images/pibox-test-beta-tools/CHANGELOG.md ]]
   run -0 git -C "$repo" show --name-only --format= HEAD
   refute_output --partial pibox-test-beta-tools
 }
@@ -89,7 +89,7 @@ pibox-test-beta-tools=2.0.0"
 
   run -0 release cut
 
-  assert_equal "$(<"$repo/pibox-test-alpha/VERSION")" "0.2.0"
+  assert_equal "$(<"$repo/images/pibox-test-alpha/VERSION")" "0.2.0"
 }
 
 @test "cut: creates CHANGELOG.md with a dated section for the release" {
@@ -98,18 +98,18 @@ pibox-test-beta-tools=2.0.0"
 
   run -0 release cut
 
-  assert_equal "$(<"$repo/pibox-test-alpha/CHANGELOG.md")" "## 0.1.1 — $today
+  assert_equal "$(<"$repo/images/pibox-test-alpha/CHANGELOG.md")" "## 0.1.1 — $today
 - Refresh CA bundle"
 }
 
 @test "cut: prepends the release to an existing CHANGELOG.md, keeping earlier releases verbatim" {
-  printf '## 0.1.0 — 2026-01-01\n- Initial release\n' > "$repo/pibox-test-alpha/CHANGELOG.md"
+  printf '## 0.1.0 — 2026-01-01\n- Initial release\n' > "$repo/images/pibox-test-alpha/CHANGELOG.md"
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
   commit_and_push_to_main "Add a changeset"
 
   run -0 release cut
 
-  assert_equal "$(<"$repo/pibox-test-alpha/CHANGELOG.md")" "## 0.1.1 — $today
+  assert_equal "$(<"$repo/images/pibox-test-alpha/CHANGELOG.md")" "## 0.1.1 — $today
 - Refresh CA bundle
 
 ## 0.1.0 — 2026-01-01
@@ -126,7 +126,7 @@ Drops expired intermediates."
 
   run -0 release cut
 
-  assert_equal "$(<"$repo/pibox-test-alpha/CHANGELOG.md")" "## 0.1.1 — $today
+  assert_equal "$(<"$repo/images/pibox-test-alpha/CHANGELOG.md")" "## 0.1.1 — $today
 - Refresh CA bundle
   Pulls the latest Mozilla roots.
 
@@ -140,7 +140,7 @@ Drops expired intermediates."
 
   run -0 release cut
 
-  assert_equal "$(<"$repo/pibox-test-alpha/CHANGELOG.md")" "## 0.1.1 — $today
+  assert_equal "$(<"$repo/images/pibox-test-alpha/CHANGELOG.md")" "## 0.1.1 — $today
 - First change
 
 - Second change"
@@ -153,7 +153,7 @@ Drops expired intermediates."
   run -0 release cut
 
   assert_no_changesets pibox-test-alpha
-  run -0 git -C "$repo" ls-files pibox-test-alpha/.changeset
+  run -0 git -C "$repo" ls-files images/pibox-test-alpha/.changeset
   refute_output
 }
 
@@ -269,19 +269,19 @@ Drops expired intermediates."
   run -1 --separate-stderr release cut
   assert_error dirty-tree
 
-  assert_equal "$(<"$repo/pibox-test-alpha/VERSION")" "0.1.0"
+  assert_equal "$(<"$repo/images/pibox-test-alpha/VERSION")" "0.1.0"
 }
 
 @test "cut: a changeset name without a valid size changes nothing in any image" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
   for name in notes.md big.huge.md; do
-    rm -rf "$repo/pibox-test-beta-tools/.changeset"
+    rm -rf "$repo/images/pibox-test-beta-tools/.changeset"
     write_changeset pibox-test-beta-tools "$name" "A change"
     commit_and_push_to_main "Add $name"
     before=$(repo_state)
 
     run -1 --separate-stderr release cut
-    assert_error invalid-changeset-name "pibox-test-beta-tools/.changeset/$name"
+    assert_error invalid-changeset-name "images/pibox-test-beta-tools/.changeset/$name"
     assert_equal "$(repo_state)" "$before"
 
     run -1 --separate-stderr release cut --dry-run
@@ -292,13 +292,13 @@ Drops expired intermediates."
 @test "cut: an empty changeset body changes nothing in any image" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
   for body in "" "   "; do
-    rm -rf "$repo/pibox-test-beta-tools/.changeset"
+    rm -rf "$repo/images/pibox-test-beta-tools/.changeset"
     write_changeset pibox-test-beta-tools empty.patch.md "$body"
     commit_and_push_to_main "Add an empty changeset"
     before=$(repo_state)
 
     run -1 --separate-stderr release cut
-    assert_error empty-changeset pibox-test-beta-tools/.changeset/empty.patch.md
+    assert_error empty-changeset images/pibox-test-beta-tools/.changeset/empty.patch.md
     assert_equal "$(repo_state)" "$before"
   done
 }
@@ -312,14 +312,14 @@ Drops expired intermediates."
     before=$(repo_state)
 
     run -1 --separate-stderr release cut
-    assert_error invalid-version pibox-test-alpha/VERSION
+    assert_error invalid-version images/pibox-test-alpha/VERSION
     assert_equal "$(repo_state)" "$before"
   done
 
-  : > "$repo/pibox-test-alpha/VERSION"
+  : > "$repo/images/pibox-test-alpha/VERSION"
   commit_and_push_to_main "Empty VERSION"
   run -1 --separate-stderr release cut
-  assert_error invalid-version pibox-test-alpha/VERSION
+  assert_error invalid-version images/pibox-test-alpha/VERSION
 }
 
 @test "cut: an unknown option or any image argument is a usage error" {

@@ -78,7 +78,7 @@ make_head_repo() {
   # Pipe through tar to copy only the listed files, keeping their paths and modes
   tar -C "$PROJECT_ROOT" --no-recursion -cf - "${files[@]}" | tar -x -C "$repo"
   # Remove copied changesets so the fixture starts with none pending
-  rm -rf "$repo"/*/.changeset
+  rm -rf "$repo"/images/*/.changeset
   init_fixture_repo
   add_fixture_origin
   export repo
@@ -86,18 +86,18 @@ make_head_repo() {
 }
 
 # ..:: Fixture Files ::..
-# Write an image's VERSION file, creating the image directory if needed
+# Write an image's VERSION file, creating its images/<image> directory if needed
 # usage: write_version <image> <X.Y.Z>
 write_version() {
-  mkdir -p "$repo/$1"
-  printf '%s\n' "$2" > "$repo/$1/VERSION"
+  mkdir -p "$repo/images/$1"
+  printf '%s\n' "$2" > "$repo/images/$1/VERSION"
 }
 
 # Write a changeset file for an image
 # usage: write_changeset <image> <filename> <body>
 write_changeset() {
-  mkdir -p "$repo/$1/.changeset"
-  printf '%s\n' "$3" > "$repo/$1/.changeset/$2"
+  mkdir -p "$repo/images/$1/.changeset"
+  printf '%s\n' "$3" > "$repo/images/$1/.changeset/$2"
 }
 
 # Stage every change in $repo and commit it
@@ -135,7 +135,7 @@ repo_state() {
 # prints: image names, one per line
 images_in() {
   local version_file image
-  for version_file in "$1"/*/VERSION; do
+  for version_file in "$1"/images/*/VERSION; do
     image=${version_file%/VERSION} # strip `/VERSION`, leaving the image dir
     printf '%s\n' "${image##*/}" # strip everything before the last slash, leaving the image name
   done
@@ -173,9 +173,9 @@ stderr: $stderr"
 }
 
 # usage: assert_no_changesets <image>
-# fails: if <image>/.changeset has any files
+# fails: if images/<image>/.changeset has any files
 assert_no_changesets() {
   # With no matches, the glob stays a literal pattern, so files[0] won't exist
-  local files=("$repo/$1"/.changeset/*)
+  local files=("$repo/images/$1"/.changeset/*)
   [[ ! -e ${files[0]} ]] || fail "expected no changesets in $1, found: ${files[*]}"
 }

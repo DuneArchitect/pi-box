@@ -17,6 +17,7 @@ If the concept you need isn't in the glossary yet, that's a signal: either you'r
 
 # Project Overview
 A set of Docker images to provide Docker Sandbox Workload and Mixin Kits.
+Each image lives in its own directory under `images/`.
 
 The image build graph lives in `docker-bake.hcl`.
 The image build graph (upstream image → Base images → Workload Kits), build order, platforms, and tags are defined in `docker-bake.hcl` at the repo root.

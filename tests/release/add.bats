@@ -5,8 +5,8 @@ setup() {
 }
 
 assert_changeset_path() {
-  [[ $1 =~ ^$2/\.changeset/[^/]+\.$3\.md$ ]] \
-    || fail "expected a $3 changeset path under $2/.changeset/, got: $1"
+  [[ $1 =~ ^images/$2/\.changeset/[^/]+\.$3\.md$ ]] \
+    || fail "expected a $3 changeset path under images/$2/.changeset/, got: $1"
 }
 
 assert_valid_slug() {
@@ -59,7 +59,7 @@ assert_valid_slug() {
 }
 
 @test "add: a name that is not an image is a usage error" {
-  mkdir "$repo/docs"
+  mkdir "$repo/images/docs"
   write_version .hidden 0.1.0
 
   for name in nope docs .hidden pibox-test-alpha/../pibox-test-beta-tools; do
@@ -99,7 +99,7 @@ assert_valid_slug() {
 }
 
 @test "add: without an image, uses the image whose top directory it runs from" {
-  cd "$repo/pibox-test-beta-tools"
+  cd "$repo/images/pibox-test-beta-tools"
 
   run -0 release add --patch --description "Refresh CA bundle"
 
@@ -107,9 +107,9 @@ assert_valid_slug() {
 }
 
 @test "add: without an image, outside an image's top directory is a usage error that lists the images" {
-  mkdir "$repo/pibox-test-alpha/scout"
+  mkdir "$repo/images/pibox-test-alpha/scout"
 
-  for dir in "$repo" "$repo/pibox-test-alpha/scout" "$BATS_TEST_TMPDIR"; do
+  for dir in "$repo" "$repo/images" "$repo/images/pibox-test-alpha/scout" "$BATS_TEST_TMPDIR"; do
     cd "$dir"
     run -2 --separate-stderr release add --patch --description "Refresh CA bundle"
     assert_error no-image
