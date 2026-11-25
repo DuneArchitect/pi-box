@@ -29,20 +29,40 @@ EOF
 
 # ..:: Arg Parsing ::..
 # Rewrites $@ into the test paths handed to bats
+check_tags=0
 case ${1-} in # ${1-}: empty instead of an unset error when no args given
   -h | --help) usage; exit 0 ;;
   --all) # fast and integration tiers
     [ $# -eq 1 ] || { usage >&2; exit 2; } # flags take no other arguments
+    check_tags=1
     set -- "$root/tests/release" "$root/tests/integration"
     ;;
   --int) # integration tier only
     [ $# -eq 1 ] || { usage >&2; exit 2; } # flags take no other arguments
+    check_tags=1
     set -- "$root/tests/integration"
     ;;
   -*) usage >&2; exit 2 ;; # presently no other --args accepted
   '') set -- "$root/tests/release" ;; # no args: fast tier only
 esac
 # Any other args are assumed to be .bats files, passed through to bats as-is
+
+if [ "$check_tags" -eq 1 ] && command -v docker >/dev/null 2>&1; then
+  leftovers=$(
+    docker image ls --format '{{.Repository}}:{{.Tag}}' dunearchitect/pi-box 2>/dev/null || true
+    for version_file in "$root"/images/*/VERSION; do
+      image=${version_file%/VERSION}
+      docker image ls --format '{{.Repository}}:{{.Tag}}' "${image##*/}" 2>/dev/null || true
+    done
+  )
+  if [ -n "$leftovers" ]; then
+    {
+      echo "integration tests refuse to run while these tags exist locally; remove them first:"
+      echo "docker image rm $(echo $leftovers)"
+    } >&2
+    exit 1
+  fi
+fi
 
 # ..:: Bats Setup ::..
 # Fetch the bats submodules on first run
