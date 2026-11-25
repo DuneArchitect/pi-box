@@ -1,1 +1,4 @@
-Make baseImage arg optional. Make the Pi install version step failure more explicit.
+Minor build improvements.
+
+Make the Pi install version step failure more explicit.
+Make baseImage arg optional.
