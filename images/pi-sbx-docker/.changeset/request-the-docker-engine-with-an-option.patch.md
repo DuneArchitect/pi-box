@@ -1,1 +1,1 @@
-Remove the dockerd@1 capability until runtimes support it, and request the Docker Engine with privileged@1 and the start-docker label instead.
+Apply the optional tag to the dockerd@1 capability, and add privileged@1 alongside the start-docker label.
