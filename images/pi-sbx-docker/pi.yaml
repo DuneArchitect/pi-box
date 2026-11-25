@@ -37,12 +37,8 @@ provides: ["pi@${{ kit.args.piVersion }}"]
 capabilities:
   - type: com.docker.sandbox/sbx@1
 
-  - type: com.docker.sandbox/dockerd@1
-    optional: true
-    description: Runs the in-sandbox Docker Engine
-
   - type: com.docker.sandbox/privileged@1
-    description: Runs the in-sandbox Docker Engine on runtimes without dockerd@1
+    description: Runs the in-sandbox Docker Engine
 
   - type: com.docker.sandbox/network-policy@2
     config:
