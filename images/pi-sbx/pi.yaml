@@ -27,7 +27,7 @@ args:
     description: Pi release to install, as published by pi.dev
     buildArg: PI_VERSION
   baseImage:
-    required: true
+    required: false
     description: agent-shell Base image the Kit image builds on, pinned by bin/release as name:tag@sha256:<digest>
     buildArg: BASE_IMAGE
 

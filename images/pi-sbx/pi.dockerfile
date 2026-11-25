@@ -13,7 +13,7 @@ ARG BASE_IMAGE=dunearchitect/pi-box:agent-shell
 # Node source stage: the node binary and npm are copied out of it
 FROM dhi.io/node:24-debian13-dev AS node
 
-# Pi's official installer, fetched once and bind-mounted into the install step
+# Pi's official installer, bind-mounted into the install step
 FROM scratch AS pi-installer
 ADD --chmod=0644 https://pi.dev/install.sh /install.sh
 
@@ -52,14 +52,17 @@ ENV PI_TELEMETRY=0 \
 
 USER agent
 
-# Installs Pi as the agent user, then verifies the installed
-# version == PI_VERSION and that `pi` resolves to ~/.local/bin
+# Installs Pi as the agent user, then verifies the installed version matches
+# the "provides" described in pi.yaml, passed in as PI_VERSION.
+# (In practice this is set by ./resolve_args during bin/release)
 ARG PI_VERSION
 RUN --mount=type=bind,from=pi-installer,source=/install.sh,target=/tmp/pi-install.sh \
     --mount=type=cache,target=/tmp/npm-cache,uid=1000,gid=1000,sharing=locked \
     test -n "$PI_VERSION" \
     && npm_config_cache=/tmp/npm-cache sh /tmp/pi-install.sh \
-    && test "$(cat "$PI_CODING_AGENT_DIR/install/current-version")" = "$PI_VERSION" \
+    && installed="$(cat "$PI_CODING_AGENT_DIR/install/current-version")" \
+    && { [ "$installed" = "$PI_VERSION" ] \
+         || { echo "piVersion mismatch: kit arg piVersion=$PI_VERSION, but pi.dev/install.sh installed $installed. Set piVersion=$installed." >&2; exit 1; }; } \
     && test "$(command -v pi)" = /home/agent/.local/bin/pi \
     && [[ "$(pi --version)" == *"$PI_VERSION"* ]] \
     && mkdir -p "$PI_CODING_AGENT_SESSION_DIR"
