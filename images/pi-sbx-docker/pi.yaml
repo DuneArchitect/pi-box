@@ -9,7 +9,7 @@ description: >-
   agent-shell-docker Base image, with a Docker Engine inside the sandbox,
   installed with Pi's official installer.
 sourceUrl: https://github.com/DuneArchitect/pi-box
-licenses: [MIT]
+licenses: [GPL-3.0-or-later, MIT]
 version: "${{ kit.args.kitVersion }}"
 dockerfile: ./pi.dockerfile
 
