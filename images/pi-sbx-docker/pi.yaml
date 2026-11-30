@@ -7,8 +7,7 @@ author: DuneArchitect
 description: >-
   The Pi coding agent (https://github.com/earendil-works/pi) on the pi-box
   agent-shell-docker Base image, with a Docker Engine inside the sandbox,
-  installed with Pi's official installer and using OpenCode Zen as its
-  model provider.
+  installed with Pi's official installer.
 sourceUrl: https://github.com/DuneArchitect/pi-box
 licenses: [MIT]
 version: "${{ kit.args.kitVersion }}"
@@ -48,25 +47,10 @@ capabilities:
     config:
       runtime:
         allow:
-          - opencode.ai:443
           - hosts: [pi.dev:443, registry.npmjs.org:443]
             methods: [GET, HEAD]
           - hosts: [registry-1.docker.io:443, auth.docker.io:443, production.cloudfront.docker.com:443, dhi.io:443]
             methods: [GET, HEAD]
-
-  - type: com.docker.sandbox/credential@1
-    name: OpenCode Zen
-    description: OpenCode Zen API key for Pi's opencode provider
-    config:
-      service: opencode
-      phase: runtime
-      apiKey:
-        name: OPENCODE_API_KEY
-        proxyManaged: true
-        inject:
-          - {domain: opencode.ai, header: Authorization, format: "Bearer %s"}
-          - {domain: opencode.ai, header: x-api-key, format: "%s"}
-          - {domain: opencode.ai, header: x-goog-api-key, format: "%s"}
 
   - type: com.docker.sandbox/volume@1
     description: Pi session history, kept across sandbox recreation
