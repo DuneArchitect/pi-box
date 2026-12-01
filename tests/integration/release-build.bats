@@ -76,7 +76,7 @@ released_images() {
   assert_equal "$(tail -n 1 "$BATS_FILE_TMPDIR/stdout")" "docker push -a $PIBOX_REPOSITORY"
 }
 
-@test "build --release: refuses while dunearchitect/pi-box tags exist locally" {
+@test "build --release: refuses while voar/pi-box tags exist locally" {
   run -1 --separate-stderr release build --release
 
   assert_error local-tags-exist "$PIBOX_REPOSITORY"

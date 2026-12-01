@@ -1,9 +1,9 @@
-# Scout scan — 2026-10-30 — `dunearchitect/pi-box:agent-shell`
+# Scout scan — 2026-10-30 — `voar/pi-box:agent-shell`
 
 | Field | Value |
 |---|---|
 | Scan date | 2026-10-30 |
-| Image | `dunearchitect/pi-box:agent-shell` |
+| Image | `voar/pi-box:agent-shell` |
 | Digest | `0a8bd58cd62f` (linux/arm64) |
 | Provenance | `git@github.com:DuneArchitect/pi-box.git` @ `30fdbd4` |
 | Base image | `dhi.io/debian-base:trixie-dev` (`7995f6739e5a`) |

@@ -12,8 +12,8 @@ setup() {
   done
   write_bake '{"target": {
     "pibox-test-alpha": {"context": "images/pibox-test-alpha"},
-    "pibox-test-beta-tools": {"context": "images/pibox-test-beta-tools", "contexts": {"dunearchitect/pi-box:pibox-test-alpha": "target:pibox-test-alpha"}},
-    "pibox-test-gamma": {"context": "images/pibox-test-gamma", "args": {"baseImage": "dunearchitect/pi-box:pibox-test-beta-tools"}}
+    "pibox-test-beta-tools": {"context": "images/pibox-test-beta-tools", "contexts": {"voar/pi-box:pibox-test-alpha": "target:pibox-test-alpha"}},
+    "pibox-test-gamma": {"context": "images/pibox-test-gamma", "args": {"baseImage": "voar/pi-box:pibox-test-beta-tools"}}
   }}'
   commit_and_push "Fixture images"
   git -C "$repo" switch -q -c feature
@@ -269,7 +269,7 @@ EOF
   git -C "$repo" switch -q main
   write_version pibox-test-delta 0.1.0
   printf 'FROM scratch\n' > "$repo/images/pibox-test-delta/Dockerfile"
-  edit_bake '.target["pibox-test-delta"] = {"context": "images/pibox-test-delta", "contexts": {"dunearchitect/pi-box:pibox-test-alpha": "target:pibox-test-alpha"}, "args": {"baseImage": "dunearchitect/pi-box:pibox-test-gamma"}}'
+  edit_bake '.target["pibox-test-delta"] = {"context": "images/pibox-test-delta", "contexts": {"voar/pi-box:pibox-test-alpha": "target:pibox-test-alpha"}, "args": {"baseImage": "voar/pi-box:pibox-test-gamma"}}'
   commit_and_push "Add delta"
   git -C "$repo" switch -q -C feature
   change_image pibox-test-alpha

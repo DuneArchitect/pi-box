@@ -15,7 +15,7 @@ teardown() {
   fi
 }
 
-@test "build: builds every image under its bare name, without dunearchitect/pi-box tags" {
+@test "build: builds every image under its bare name, without voar/pi-box tags" {
   build_showing_steps "$BATS_TEST_TMPDIR" build
 
   for image in $(images_in "$repo"); do
@@ -45,7 +45,7 @@ teardown() {
 
   assert_equal "$(image_label pi-sbx org.opencontainers.image.title)" "pi-sbx"
   assert_equal "$(image_label pi-sbx org.opencontainers.image.description)" "sbx Workload Kit running the Pi coding agent on agent-shell"
-  assert_equal "$(image_label pi-sbx org.opencontainers.image.base.name)" "dunearchitect/pi-box:agent-shell"
+  assert_equal "$(image_label pi-sbx org.opencontainers.image.base.name)" "voar/pi-box:agent-shell"
 }
 
 @test "build pi-sbx: the kit image builds on the agent-shell just built, not the published one" {
@@ -107,7 +107,7 @@ registry-1.docker.io:443 GET,HEAD"
 
   assert_equal "$(image_label pi-sbx-docker org.opencontainers.image.title)" "pi-sbx-docker"
   assert_equal "$(image_label pi-sbx-docker org.opencontainers.image.description)" "sbx Workload Kit running the Pi coding agent on agent-shell-docker"
-  assert_equal "$(image_label pi-sbx-docker org.opencontainers.image.base.name)" "dunearchitect/pi-box:agent-shell-docker"
+  assert_equal "$(image_label pi-sbx-docker org.opencontainers.image.base.name)" "voar/pi-box:agent-shell-docker"
 }
 
 @test "build pi-sbx-docker: the kit image builds on the agent-shell-docker just built, not the published one" {

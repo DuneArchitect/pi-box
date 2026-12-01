@@ -11,7 +11,7 @@ export LC_ALL
 root=$(cd "${0%/*}/.." && pwd -P)
 # directory holding one subdirectory per image, relative to $root
 images_dir=images
-repository=dunearchitect/pi-box
+repository=voar/pi-box
 
 # Help function for the active cmd
 help=usage
@@ -50,7 +50,7 @@ image first, then builds the kit on the Base images just built.
   --release   Release build: linux/amd64 and linux/arm64, SBOM and provenance,
               fresh upstream content, and the version and snapshot tags.
               Requires main up-to-date with origin/main, a clean working tree,
-              no pending changesets, no dunearchitect/pi-box tags locally, and
+              no pending changesets, no voar/pi-box tags locally, and
               the Docker containerd store.
 
   -h, --help  Show this help.
@@ -856,8 +856,8 @@ EOF
   # 1. passes $repository into jq as the string $repo
   # 2. emits each target as {key: <target name>, value: <target>}, saving the name as $downstream
   # 3. Base images link through a `target:<image>` context, ie. agent-shell-docker's
-  #    "dunearchitect/pi-box:agent-shell" = "target:agent-shell"
-  # 4. Workload Kits link through a baseImage arg, ie. dunearchitect/pi-box:agent-shell@sha256:...,
+  #    "voar/pi-box:agent-shell" = "target:agent-shell"
+  # 4. Workload Kits link through a baseImage arg, ie. voar/pi-box:agent-shell@sha256:...,
   #    stripping the repository prefix and the @digest to leave the image name
   # 5. prints one edge per link; a target with no links prints nothing
   edges=$(printf '%s\n' "$head_bake" | jq -r --arg repo "$repository" '

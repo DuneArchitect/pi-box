@@ -49,7 +49,7 @@ esac
 
 if [ "$check_tags" -eq 1 ] && command -v docker >/dev/null 2>&1; then
   leftovers=$(
-    docker image ls --format '{{.Repository}}:{{.Tag}}' dunearchitect/pi-box 2>/dev/null || true
+    docker image ls --format '{{.Repository}}:{{.Tag}}' voar/pi-box 2>/dev/null || true
     for version_file in "$root"/images/*/VERSION; do
       image=${version_file%/VERSION}
       docker image ls --format '{{.Repository}}:{{.Tag}}' "${image##*/}" 2>/dev/null || true

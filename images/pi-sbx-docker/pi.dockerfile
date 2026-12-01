@@ -8,7 +8,7 @@
 #   bin/release build pi-sbx-docker
 
 # agent-shell-docker Base image, replaced by bin/release as name:tag@sha256:<digest>
-ARG BASE_IMAGE=dunearchitect/pi-box:agent-shell-docker
+ARG BASE_IMAGE=voar/pi-box:agent-shell-docker
 
 # Node source stage: the node binary and npm are copied out of it
 FROM dhi.io/node:24-debian13-dev AS node
@@ -69,7 +69,7 @@ RUN --mount=type=bind,from=pi-installer,source=/install.sh,target=/tmp/pi-instal
 
 LABEL org.opencontainers.image.title="pi-sbx-docker" \
       org.opencontainers.image.description="sbx Workload Kit running the Pi coding agent on agent-shell-docker" \
-      org.opencontainers.image.base.name="dunearchitect/pi-box:agent-shell-docker" \
+      org.opencontainers.image.base.name="voar/pi-box:agent-shell-docker" \
       com.docker.sandboxes.flavor="pi-docker" \
       com.docker.sandboxes.start-docker="true"
 

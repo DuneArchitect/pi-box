@@ -1,6 +1,6 @@
 source "${BASH_SOURCE[0]%/*}/common.bash"
 
-PIBOX_REPOSITORY=dunearchitect/pi-box
+PIBOX_REPOSITORY=voar/pi-box
 
 # ..:: Docker Lookups ::..
 # Find the Docker daemon's socket, from $DOCKER_HOST or else the current context
@@ -14,7 +14,7 @@ docker_socket() {
 }
 
 # usage: pibox_tags
-# prints: local dunearchitect/pi-box <repository>:<tag> names, one per line
+# prints: local voar/pi-box <repository>:<tag> names, one per line
 pibox_tags() {
   docker image ls --format '{{.Repository}}:{{.Tag}}' "$PIBOX_REPOSITORY"
 }

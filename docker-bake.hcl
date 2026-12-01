@@ -123,16 +123,16 @@ variable "SNAPSHOT_DATE" {
 function "tags" {
   params = [image, version]
   result = CUT_RELEASE ? [
-    "dunearchitect/pi-box:${image}",
-    "dunearchitect/pi-box:${image}_${version}",
-    "dunearchitect/pi-box:${image}_${version}_${SNAPSHOT_DATE}",
+    "voar/pi-box:${image}",
+    "voar/pi-box:${image}_${version}",
+    "voar/pi-box:${image}_${version}_${SNAPSHOT_DATE}",
   ] : ["${image}"]
 }
 
 # Returns the Base image digest, used by Workload Kit builds
 function "base_image_tag" {
   params = [image, digest]
-  result = digest == "" ? "dunearchitect/pi-box:${image}" : "${tags(image, "")[0]}@${digest}"
+  result = digest == "" ? "voar/pi-box:${image}" : "${tags(image, "")[0]}@${digest}"
 }
 
 # ..:: build utils ::..
@@ -176,7 +176,7 @@ target "agent-shell-docker" {
   context  = "images/agent-shell-docker"
   # Replaces the remote agent-shell dependency with the one just built
   contexts = {
-    "dunearchitect/pi-box:agent-shell" = "target:agent-shell"
+    "voar/pi-box:agent-shell" = "target:agent-shell"
   }
   tags = tags("agent-shell-docker", AGENT_SHELL_DOCKER_VERSION)
   labels = {

@@ -7,16 +7,16 @@
 #   docker buildx build \
 #     --platform linux/amd64,linux/arm64 \
 #     --sbom=true --provenance=mode=max \
-#     -t dunearchitect/pi-box:agent-shell-docker \
-#     -t dunearchitect/pi-box:agent-shell-docker_<version> .
+#     -t voar/pi-box:agent-shell-docker \
+#     -t voar/pi-box:agent-shell-docker_<version> .
 #
-#   docker push -a dunearchitect/pi-box
+#   docker push -a voar/pi-box
 
-FROM dunearchitect/pi-box:agent-shell
+FROM voar/pi-box:agent-shell
 
 LABEL org.opencontainers.image.title="agent-shell-docker" \
       org.opencontainers.image.description="Minimal Base image for sbx agent harnesses with a Docker engine" \
-      org.opencontainers.image.base.name="dunearchitect/pi-box:agent-shell" \
+      org.opencontainers.image.base.name="voar/pi-box:agent-shell" \
       com.docker.sandboxes.flavor="shell-docker"
 
 # Strict bash for RUN steps: stop on errors, unset variables, and pipe failures

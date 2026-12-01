@@ -7,10 +7,10 @@
 #   docker buildx build \
 #     --platform linux/amd64,linux/arm64 \
 #     --sbom=true --provenance=mode=max \
-#     -t dunearchitect/pi-box:agent-shell \
-#     -t dunearchitect/pi-box:agent-shell_<version> .
+#     -t voar/pi-box:agent-shell \
+#     -t voar/pi-box:agent-shell_<version> .
 #
-#   docker push -a dunearchitect/pi-box
+#   docker push -a voar/pi-box
 
 ARG BASE_IMAGE=dhi.io/debian-base:trixie-dev
 

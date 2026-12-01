@@ -1,6 +1,6 @@
 # pi-box
 
-Hardened images and Docker Sandbox Kits for running coding agents under `sbx`, built and published to Docker Hub as `dunearchitect/pi-box`.
+Hardened images and Docker Sandbox Kits for running coding agents under `sbx`, built and published to Docker Hub as `voar/pi-box`.
 
 ## Language
 

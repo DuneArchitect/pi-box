@@ -72,7 +72,7 @@ EOF
 #   '' gives the kit no args
 # sets: repo; changes the current directory to $repo
 make_grouped_repo() {
-  local kit_args=${1-'baseImage = PIBOX_TEST_BETA_TOOLS_DIGEST == "" ? "dunearchitect/pi-box:pibox-test-beta-tools" : "${CUT_RELEASE ? "dunearchitect/pi-box:" : ""}pibox-test-beta-tools@${PIBOX_TEST_BETA_TOOLS_DIGEST}"'}
+  local kit_args=${1-'baseImage = PIBOX_TEST_BETA_TOOLS_DIGEST == "" ? "voar/pi-box:pibox-test-beta-tools" : "${CUT_RELEASE ? "voar/pi-box:" : ""}pibox-test-beta-tools@${PIBOX_TEST_BETA_TOOLS_DIGEST}"'}
   make_synthetic_repo
   cat > "$repo/docker-bake.hcl" <<EOF
 variable "CUT_RELEASE" {
@@ -140,13 +140,13 @@ EOF
 }
 
 @test "build <Workload Kit>: refuses a kit built on the published Base image, before building the kit" {
-  make_grouped_repo 'baseImage = "dunearchitect/pi-box:pibox-test-beta-tools"'
+  make_grouped_repo 'baseImage = "voar/pi-box:pibox-test-beta-tools"'
 
   run -1 --separate-stderr release build pibox-test-alpha
 
   assert_error unpinned-workload-kits
   assert_stderr_contains "pibox-test-alpha"
-  assert_stderr_contains "dunearchitect/pi-box:pibox-test-beta-tools"
+  assert_stderr_contains "voar/pi-box:pibox-test-beta-tools"
   refute_line "docker buildx bake --load pibox-test-alpha"
 }
 
@@ -178,7 +178,7 @@ EOF
   run -0 --separate-stderr release build --release
 
   assert_line "docker buildx bake --load --pull --no-cache workload-kits"
-  assert_line "baseImage=dunearchitect/pi-box:pibox-test-beta-tools@sha256:$(printf '%064d' 0)"
+  assert_line "baseImage=voar/pi-box:pibox-test-beta-tools@sha256:$(printf '%064d' 0)"
 }
 
 @test "build <Base image>: builds only that image, in a single bake" {
@@ -292,6 +292,6 @@ EOF
 
   assert_line "docker buildx bake --load --pull --no-cache base-images"
   assert_line "docker buildx bake --load --pull --no-cache workload-kits"
-  assert_line "baseImage=dunearchitect/pi-box:agent-shell@sha256:$(printf '%064d' 0)"
-  assert_line "baseImage=dunearchitect/pi-box:agent-shell-docker@sha256:$(printf '%064d' 0)"
+  assert_line "baseImage=voar/pi-box:agent-shell@sha256:$(printf '%064d' 0)"
+  assert_line "baseImage=voar/pi-box:agent-shell-docker@sha256:$(printf '%064d' 0)"
 }
