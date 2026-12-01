@@ -1,6 +1,6 @@
 # pi-box
 
-Hardened images and Docker Sandbox Kits for running coding agents under `sbx`, published to Docker Hub as `voar/pi-box`.
+Docker Sandbox Kits & tooling for running The [Pi coding agent](https://pi.dev), published to Docker Hub as `voar/pi-box`. _(V.O.A.R.: Versioned Open Artifact Registry)_
 
 ## Development
 
