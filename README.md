@@ -1,14 +1,13 @@
 # pi-box
 
-Docker Sandbox Kits & tooling for running The [Pi coding agent](https://pi.dev), published to Docker Hub as `voar/pi-box`.\
-_(V.O.A.R.– Versioned Open Artifact Registry)_
+Docker Sandbox Kits & tooling for running The [Pi coding agent](https://pi.dev), published to Docker Hub as `voar/pi-box`.
 
 ## Development
 
 Run the test suite with:
 
 ```sh
-bin/tests
+bin/tests [--int] [--all]
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the test tiers, the release workflow, and publishing.
