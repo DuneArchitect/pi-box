@@ -87,16 +87,26 @@ Feature: Build and publish Mixin Kits with bin/release
   Rule: Changesets for a Mixin Kit live in its own directory
 
     @fast
-    Scenario: Adding a changeset by image name
-      When I run "bin/release add github-mixin --minor --description 'Add a tool'"
-      Then it prints "mixins/github/.changeset/add-a-tool.minor.md"
+    Scenario Outline: Adding a changeset by image name
+      When I run "bin/release add <image> --minor --description 'Add a tool'"
+      Then it prints "<directory>/.changeset/add-a-tool.minor.md"
       And that file contains "Add a tool"
 
+      Examples:
+        | image                | directory                   |
+        | github-mixin         | mixins/github               |
+        | creds-opencode-mixin | mixins/credentials/opencode |
+
     @fast
-    Scenario: Adding a changeset from the Mixin Kit's directory
-      Given my current directory is "mixins/github"
+    Scenario Outline: Adding a changeset from the Mixin Kit's directory
+      Given my current directory is "<directory>"
       When I run "bin/release add --patch --description 'Fix a rule'"
-      Then it prints "mixins/github/.changeset/fix-a-rule.patch.md"
+      Then it prints "<directory>/.changeset/fix-a-rule.patch.md"
+
+      Examples:
+        | directory                   |
+        | mixins/github               |
+        | mixins/credentials/opencode |
 
     @fast
     Scenario Outline: Other directories in mixins/ do not name an image
@@ -114,13 +124,15 @@ Feature: Build and publish Mixin Kits with bin/release
   Rule: cut releases Mixin Kits with every other image
 
     @fast
-    Scenario: A dry run lists Mixin Kits after the images in images/
-      Given "agent-shell" at 0.1.0 has a pending "patch" changeset
+    Scenario: A dry run lists the images in images/, then Mixin Kits, each in image-name order
+      Given "pi-sbx" at 0.2.0 has a pending "patch" changeset
       And "github-mixin" at 0.1.0 has a pending "minor" changeset
+      And "creds-opencode-mixin" at 0.1.0 has a pending "patch" changeset
       When I run "bin/release cut --dry-run"
       Then it prints:
         """
-        agent-shell=0.1.1
+        pi-sbx=0.2.1
+        creds-opencode-mixin=0.1.1
         github-mixin=0.2.0
         """
       And nothing changes
@@ -147,21 +159,25 @@ Feature: Build and publish Mixin Kits with bin/release
 
     @fast
     Scenario Outline: Changes to a Mixin Kit's directory
-      Given a branch that changes only "mixins/github/<path>"
+      Given a branch that changes only "<path>"
       When I run "bin/release check"
       Then it <result>
 
       Examples: Material changes
-        | path              | result                                                 |
-        | github.yaml       | exits 1 with error "missing-changeset" for "github-mixin" |
-        | github.dockerfile | exits 1 with error "missing-changeset" for "github-mixin" |
-        | resolve-args      | exits 1 with error "missing-changeset" for "github-mixin" |
-        | .dockerignore     | exits 1 with error "missing-changeset" for "github-mixin" |
+        | path                                      | result                                                            |
+        | mixins/github/github.yaml                 | exits 1 with error "missing-changeset" for "github-mixin"         |
+        | mixins/github/github.dockerfile           | exits 1 with error "missing-changeset" for "github-mixin"         |
+        | mixins/github/resolve-args                | exits 1 with error "missing-changeset" for "github-mixin"         |
+        | mixins/github/.dockerignore               | exits 1 with error "missing-changeset" for "github-mixin"         |
+        | mixins/credentials/opencode/opencode.yaml | exits 1 with error "missing-changeset" for "creds-opencode-mixin" |
+        | mixins/credentials/opencode/.dockerignore | exits 1 with error "missing-changeset" for "creds-opencode-mixin" |
 
       Examples: Not material changes
-        | path          | result  |
-        | README.md     | exits 0 |
-        | scout/scan.md | exits 0 |
+        | path                                      | result  |
+        | mixins/github/README.md                   | exits 0 |
+        | mixins/github/scout/scan.md               | exits 0 |
+        | mixins/credentials/opencode/README.md     | exits 0 |
+        | mixins/credentials/opencode/scout/scan.md | exits 0 |
 
     @fast
     Scenario: A changeset satisfies the check
@@ -178,15 +194,17 @@ Feature: Build and publish Mixin Kits with bin/release
 
     @fast
     Scenario Outline: Release files are written only by cut
-      Given "mixins/github/<file>" exists on origin/main
-      And a branch that edits "mixins/github/<file>"
+      Given "<file>" exists on origin/main
+      And a branch that edits "<file>"
       When I run "bin/release check"
-      Then it exits 1 with error "edited-release-file" for "mixins/github/<file>"
+      Then it exits 1 with error "edited-release-file" for "<file>"
 
       Examples:
-        | file         |
-        | VERSION      |
-        | CHANGELOG.md |
+        | file                                     |
+        | mixins/github/VERSION                    |
+        | mixins/github/CHANGELOG.md               |
+        | mixins/credentials/opencode/VERSION      |
+        | mixins/credentials/opencode/CHANGELOG.md |
 
     @fast
     Scenario Outline: Invalid changesets are refused
@@ -469,11 +487,16 @@ Feature: Build and publish Mixin Kits with bin/release
       And its descriptor provides the newer gh
 
     @fast
-    Scenario: Pending Mixin Kit changesets block a release build
-      Given origin/main has a pending changeset for "github-mixin"
+    Scenario Outline: Pending Mixin Kit changesets block a release build
+      Given origin/main has a pending changeset for "<image>"
       When I run "bin/release build --release"
       Then it exits 1 with error "pending-changesets"
-      And the error lists the changeset's path under "mixins/github/.changeset/"
+      And the error lists the changeset's path under "<directory>/.changeset/"
+
+      Examples:
+        | image                | directory                   |
+        | github-mixin         | mixins/github               |
+        | creds-opencode-mixin | mixins/credentials/opencode |
 
     @integration
     Scenario Outline: Local tags in any published repository block a release build
@@ -495,8 +518,8 @@ Feature: Build and publish Mixin Kits with bin/release
       Then its output ends with:
         """
         docker push -a dunearchitect/pi-box
-        docker push -a dunearchitect/github-mixin
         docker push -a dunearchitect/creds-opencode-mixin
+        docker push -a dunearchitect/github-mixin
         """
       And nothing has been pushed
 
