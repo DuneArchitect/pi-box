@@ -115,3 +115,71 @@ registry-1.docker.io:443 GET,HEAD"
 
   assert_builds_on pi-sbx-docker agent-shell-docker
 }
+
+@test "build <workload kit>: the Kit descriptor optionally requests the github-scoped credential for GitHub's hosts" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx pi-sbx-docker
+
+  local kit
+  for kit in pi-sbx pi-sbx-docker; do
+    run -0 jq -r '
+      .capabilities[] | select(.type == "com.docker.sandbox/credential@1")
+        | "\(.config.service) optional=\(.optional) \(.config.phase | if type == "array" then join(",") else . end) \(.config.apiKey.name) proxyManaged=\(.config.apiKey.proxyManaged)",
+          (.config.apiKey.inject[] | "\(.domain) \(.username)")
+    ' <<< "$(image_annotation "$kit" vnd.docker.sandbox.kit.descriptor)"
+    assert_output "github-scoped optional=true runtime GH_TOKEN proxyManaged=true
+github.com x-access-token
+api.github.com x-access-token"
+  done
+}
+
+@test "build <workload kit>: the Kit descriptor bounds GitHub's hosts to HTTP methods" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx pi-sbx-docker
+
+  local kit
+  for kit in pi-sbx pi-sbx-docker; do
+    run -0 jq -r '
+      [.capabilities[] | select(.type == "com.docker.sandbox/network-policy@2")
+        | .config.runtime.allow[] | if type == "string" then {hosts: [.]} else . end
+        | (.methods // ["any"] | join(",")) as $methods
+        | .hosts[] | select(test("github"))
+        | "\(.) \($methods)"]
+      | sort[]
+    ' <<< "$(image_annotation "$kit" vnd.docker.sandbox.kit.descriptor)"
+    assert_output "api.github.com:443 GET,HEAD,POST,PATCH,PUT
+github.com:443 GET,HEAD,POST"
+  done
+}
+
+@test "build <workload kit>: the kit image runs gh" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx pi-sbx-docker
+
+  local kit
+  for kit in pi-sbx pi-sbx-docker; do
+    run -0 docker run --rm --network none --entrypoint gh "$kit" --version
+    assert_line --regexp '^gh version '
+  done
+}
+
+@test "build <workload kit>: the kit image rewrites GitHub SSH remotes to HTTPS" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx pi-sbx-docker
+
+  local kit remote
+  for kit in pi-sbx pi-sbx-docker; do
+    for remote in git@github.com:owner/repo.git ssh://git@github.com/owner/repo.git; do
+      run -0 docker run --rm --network none --entrypoint git "$kit" ls-remote --get-url "$remote"
+      assert_output "https://github.com/owner/repo.git"
+    done
+  done
+}
+
+@test "build <workload kit>: the kit image sets the sandbox commit identity" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi-sbx pi-sbx-docker
+
+  local kit
+  for kit in pi-sbx pi-sbx-docker; do
+    run -0 docker run --rm --network none --entrypoint git "$kit" config --system --get user.name
+    assert_output "Duncan Idaho"
+    run -0 docker run --rm --network none --entrypoint git "$kit" config --system --get user.email
+    assert_output "duncan@agent.test"
+  done
+}

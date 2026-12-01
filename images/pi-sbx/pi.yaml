@@ -41,6 +41,23 @@ capabilities:
         allow:
           - hosts: [pi.dev:443, registry.npmjs.org:443]
             methods: [GET, HEAD]
+          - hosts: [github.com:443]
+            methods: [GET, HEAD, POST]
+          - hosts: [api.github.com:443]
+            methods: [GET, HEAD, POST, PATCH, PUT]
+
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    description: GitHub access limited by the user's PAT
+    config:
+      service: github-scoped
+      phase: runtime
+      apiKey:
+        name: GH_TOKEN
+        proxyManaged: true
+        inject:
+          - {domain: github.com, username: x-access-token}
+          - {domain: api.github.com, username: x-access-token}
 
   - type: com.docker.sandbox/volume@1
     description: Pi session history, kept across sandbox recreation
@@ -79,3 +96,6 @@ capabilities:
         Pi is running inside a docker sandbox microVM.
         Network access is restricted to an allowlist; if a necessary request fails
         with HTTP 403 ask the user to allow the domain.
+
+        - GitHub access provided via GH_TOKEN only
+        - Some commands may fail because of PAT access. Flag these to the user if an expanded scope is needed.

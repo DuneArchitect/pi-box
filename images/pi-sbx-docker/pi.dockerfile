@@ -17,6 +17,9 @@ FROM dhi.io/node:24-debian13-dev AS node
 FROM scratch AS pi-installer
 ADD --chmod=0644 https://pi.dev/install.sh /install.sh
 
+FROM scratch AS gh-keyring
+ADD --chmod=0644 https://cli.github.com/packages/githubcli-archive-keyring.gpg /keyring.gpg
+
 FROM ${BASE_IMAGE}
 
 USER root
@@ -26,14 +29,24 @@ USER root
 # (fd-find ships as `fdfind` on Debian; symlinked to `fd` for Pi's tooling)
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
-    apt-get update --error-on=any \
+    --mount=type=bind,from=gh-keyring,source=/keyring.gpg,target=/tmp/gh-keyring.gpg \
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/tmp/gh-keyring.gpg] https://cli.github.com/packages stable main" \
+        > /etc/apt/sources.list.d/github-cli.list \
+    && apt-get update --error-on=any \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         fd-find \
+        gh \
         libstdc++6 \
     && mkdir -p /usr/local/bin \
     && ln -sf /usr/bin/fdfind /usr/local/bin/fd \
     && fd --version \
-    && rm -rf /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
+    && gh --version \
+    && rm -rf /etc/apt/sources.list.d/github-cli.list /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
+
+RUN git config --system --add url.https://github.com/.insteadOf git@github.com: \
+    && git config --system --add url.https://github.com/.insteadOf ssh://git@github.com/ \
+    && git config --system user.name "Duncan Idaho" \
+    && git config --system user.email duncan@agent.test
 
 # Node runtime copied from the node stage, with npm/npx wired onto PATH.
 # Fails the build if Node is older than Pi's minimum (22.19)

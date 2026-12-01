@@ -51,6 +51,23 @@ capabilities:
             methods: [GET, HEAD]
           - hosts: [registry-1.docker.io:443, auth.docker.io:443, production.cloudfront.docker.com:443, dhi.io:443]
             methods: [GET, HEAD]
+          - hosts: [github.com:443]
+            methods: [GET, HEAD, POST]
+          - hosts: [api.github.com:443]
+            methods: [GET, HEAD, POST, PATCH, PUT]
+
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    description: GitHub access limited by the user's PAT
+    config:
+      service: github-scoped
+      phase: runtime
+      apiKey:
+        name: GH_TOKEN
+        proxyManaged: true
+        inject:
+          - {domain: github.com, username: x-access-token}
+          - {domain: api.github.com, username: x-access-token}
 
   - type: com.docker.sandbox/volume@1
     description: Pi session history, kept across sandbox recreation
@@ -91,3 +108,6 @@ capabilities:
         with HTTP 403 ask the user to allow the domain.
         A Docker Engine runs inside the sandbox; `docker` works without sudo.
         Image pulls from Docker Hub and dhi.io are allowed; pushes are blocked.
+
+        - GitHub access provided via GH_TOKEN only
+        - Some commands may fail because of PAT access. Flag these to the user if an expanded scope is needed.
