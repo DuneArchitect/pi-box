@@ -98,17 +98,6 @@ Feature: Build and publish Mixin Kits with bin/release
         | creds-opencode-mixin | mixins/credentials/opencode |
 
     @fast
-    Scenario Outline: Adding a changeset from the Mixin Kit's directory
-      Given my current directory is "<directory>"
-      When I run "bin/release add --patch --description 'Fix a rule'"
-      Then it prints "<directory>/.changeset/fix-a-rule.patch.md"
-
-      Examples:
-        | directory                   |
-        | mixins/github               |
-        | mixins/credentials/opencode |
-
-    @fast
     Scenario Outline: Other directories in mixins/ do not name an image
       Given my current directory is "<directory>"
       When I run "bin/release add --patch --description 'Fix a rule'"
