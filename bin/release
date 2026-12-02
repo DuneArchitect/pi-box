@@ -26,7 +26,7 @@ usage: bin/release <command> [args]
   build [image | --release]     Build images for local, or with
                                 --release build all images for
                                 publishing.
-  add [image]                   Write a changeset for an image.
+  add <image>                   Write a changeset for an image.
     --patch|--minor|--major
     [--description <text>]
   cut [--dry-run]               Cut a release from pending changesets.
@@ -61,10 +61,9 @@ EOF
 # prints: add help
 help_add() {
   cat <<'EOF'
-usage: bin/release add [image] (--patch | --minor | --major) [--description <text>]
+usage: bin/release add <image> (--patch | --minor | --major) [--description <text>]
 
 Write a changeset to images/<image>/.changeset/<slug>.<size>.md and print its path.
-Without an image arg, uses the image whose directory you are in.
 The release size is required. Without --description, asks for a one-line
 changelog description. Does not stage or commit.
 
@@ -359,22 +358,6 @@ ask() {
   answer=${answer%"${answer##*[![:space:]]}"}
 }
 
-# usage: choose_image
-# sets: image (from the current directory); exits with a usage error if not in an image's directory
-choose_image() {
-  cwd=$(pwd -P)
-  case $cwd in
-    "$root/$images_dir"/*)
-      image=${cwd#"$root/$images_dir"/}
-      case $image in
-        */*) ;;
-        *) if is_image "$image"; then return; fi ;;
-      esac
-      ;;
-  esac
-  usage_error no-image "" "Name an image or run from an image's directory; images: $(echo $(images))"
-}
-
 # generate a file-slug from a changeset description
 # usage: slugify <text>
 # prints: lowercase dash-separated slug, at most 40 chars
@@ -626,13 +609,10 @@ cmd_add() {
     esac
   done
 
-  [ $# -le 1 ] || usage_error too-many-images "" "Give at most one image"
+  [ $# -gt 0 ] || usage_error no-image "" "Name an image; images: $(echo $(images))"
+  [ $# -eq 1 ] || usage_error too-many-images "" "Give exactly one image"
   [ -n "$size" ] || usage_error missing-size "" "Give one of --patch, --minor, or --major"
-  if [ $# -eq 1 ]; then
-    image=$1
-  else
-    choose_image
-  fi
+  image=$1
 
   if [ -z "$description" ]; then
     ask "One-line changelog description: "
