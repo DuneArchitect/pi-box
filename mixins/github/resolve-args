@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+release=$(curl -fsSL -H 'Accept: application/vnd.github+json' https://api.github.com/repos/cli/cli/releases/latest)
+resolved=$(printf '%s\n' "$release" | jq -r '
+  (.tag_name
+    | if type == "string" and test("^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
+      then ltrimstr("v")
+      else error("latest release tag is not vX.Y.Z: \(.)") end) as $version
+  | def sha256($arch):
+      [.assets[]? | select(.name == "gh_\($version)_linux_\($arch).tar.gz")
+        | .digest | select(type == "string" and test("^sha256:[0-9a-f]{64}$")) | ltrimstr("sha256:")]
+      | if length == 1 then .[0] else error("no SHA-256 digest for the linux \($arch) archive of gh \($version)") end;
+  "GH_VERSION=\($version)",
+  "GH_SHA256_AMD64=\(sha256("amd64"))",
+  "GH_SHA256_ARM64=\(sha256("arm64"))"
+')
+printf '%s\n' "$resolved"

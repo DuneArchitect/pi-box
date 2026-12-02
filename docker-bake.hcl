@@ -70,6 +70,34 @@ variable "PI_SBX_DOCKER_VERSION" {
   }
 }
 
+variable "GITHUB_MIXIN_VERSION" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || GITHUB_MIXIN_VERSION != ""
+    error_message = "GITHUB_MIXIN_VERSION is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex(SEMVER_REGEX, GITHUB_MIXIN_VERSION))
+    error_message = "GITHUB_MIXIN_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
+  }
+}
+
+variable "CREDS_OPENCODE_MIXIN_VERSION" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || CREDS_OPENCODE_MIXIN_VERSION != ""
+    error_message = "CREDS_OPENCODE_MIXIN_VERSION is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex(SEMVER_REGEX, CREDS_OPENCODE_MIXIN_VERSION))
+    error_message = "CREDS_OPENCODE_MIXIN_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
+  }
+}
+
 variable "PI_VERSION" {
   default = ""
 
@@ -81,6 +109,48 @@ variable "PI_VERSION" {
   validation {
     condition = can(regex(SEMVER_REGEX, PI_VERSION))
     error_message = "PI_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
+  }
+}
+
+variable "GH_VERSION" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || GH_VERSION != ""
+    error_message = "GH_VERSION is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex(SEMVER_REGEX, GH_VERSION))
+    error_message = "GH_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
+  }
+}
+
+variable "GH_SHA256_AMD64" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || GH_SHA256_AMD64 != ""
+    error_message = "GH_SHA256_AMD64 is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex("^([0-9a-f]{64})?$", GH_SHA256_AMD64))
+    error_message = "GH_SHA256_AMD64 must be 64 lowercase hex digits"
+  }
+}
+
+variable "GH_SHA256_ARM64" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || GH_SHA256_ARM64 != ""
+    error_message = "GH_SHA256_ARM64 is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex("^([0-9a-f]{64})?$", GH_SHA256_ARM64))
+    error_message = "GH_SHA256_ARM64 must be 64 lowercase hex digits"
   }
 }
 
@@ -129,6 +199,15 @@ function "tags" {
   ] : ["${image}"]
 }
 
+function "mixin_kit_tags" {
+  params = [image, version]
+  result = CUT_RELEASE ? [
+    "dunearchitect/${image}:latest",
+    "dunearchitect/${image}:${version}",
+    "dunearchitect/${image}:${version}_${SNAPSHOT_DATE}",
+  ] : ["${image}"]
+}
+
 # Returns the Base image digest, used by Workload Kit builds
 function "base_image_tag" {
   params = [image, digest]
@@ -139,7 +218,7 @@ function "base_image_tag" {
 # Default build when no image names are passed to `docker buildx bake`
 # (bin/release bakes base-images and workload-kits separately instead)
 group "default" {
-  targets = ["base-images", "workload-kits"]
+  targets = ["base-images", "workload-kits", "mixin-kits"]
 }
 
 # Built first by bin/release, so Workload Kits can pin to their digests
@@ -150,6 +229,10 @@ group "base-images" {
 # Built by bin/release after base-images, in a second bake
 group "workload-kits" {
   targets = ["pi-sbx", "pi-sbx-docker"]
+}
+
+group "mixin-kits" {
+  targets = ["creds-opencode-mixin", "github-mixin"]
 }
 
 # Multi-platform build and attestation only when using CUT_RELEASE
@@ -213,5 +296,34 @@ target "pi-sbx-docker" {
   tags = tags("pi-sbx-docker", PI_SBX_DOCKER_VERSION)
   labels = {
     "org.opencontainers.image.version" = PI_SBX_DOCKER_VERSION
+  }
+}
+
+target "github-mixin" {
+  inherits   = ["_common"]
+  context    = "mixins/github"
+  dockerfile = "github.yaml"
+  args = {
+    kitVersion    = GITHUB_MIXIN_VERSION
+    ghVersion     = GH_VERSION
+    ghSha256Amd64 = GH_SHA256_AMD64
+    ghSha256Arm64 = GH_SHA256_ARM64
+  }
+  tags = mixin_kit_tags("github-mixin", GITHUB_MIXIN_VERSION)
+  labels = {
+    "org.opencontainers.image.version" = GITHUB_MIXIN_VERSION
+  }
+}
+
+target "creds-opencode-mixin" {
+  inherits   = ["_common"]
+  context    = "mixins/credentials/opencode"
+  dockerfile = "opencode.yaml"
+  args = {
+    kitVersion = CREDS_OPENCODE_MIXIN_VERSION
+  }
+  tags = mixin_kit_tags("creds-opencode-mixin", CREDS_OPENCODE_MIXIN_VERSION)
+  labels = {
+    "org.opencontainers.image.version" = CREDS_OPENCODE_MIXIN_VERSION
   }
 }

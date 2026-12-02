@@ -54,6 +54,17 @@ if [ "$check_tags" -eq 1 ] && command -v docker >/dev/null 2>&1; then
       image=${version_file%/VERSION}
       docker image ls --format '{{.Repository}}:{{.Tag}}' "${image##*/}" 2>/dev/null || true
     done
+    for version_file in "$root"/mixins/*/VERSION "$root"/mixins/credentials/*/VERSION; do
+      [ -f "$version_file" ] || continue
+      dir=${version_file%/VERSION}
+      case $dir in
+        ("$root"/mixins/credentials) continue ;;
+        ("$root"/mixins/credentials/*) image=creds-${dir##*/}-mixin ;;
+        (*) image=${dir##*/}-mixin ;;
+      esac
+      docker image ls --format '{{.Repository}}:{{.Tag}}' "$image" 2>/dev/null || true
+      docker image ls --format '{{.Repository}}:{{.Tag}}' "dunearchitect/$image" 2>/dev/null || true
+    done
   )
   if [ -n "$leftovers" ]; then
     {
