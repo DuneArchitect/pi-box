@@ -541,6 +541,71 @@ Feature: Build and publish Mixin Kits with bin/release
       When I create a sandbox with "dunearchitect/github-mixin:0.1.0" and "--kit-arg github-mixin.repo=pi-box"
       Then the GitHub credential uses the "github-pi-box" secret
 
+  Rule: A VERSION in images/ or mixins/ outside the known layouts is refused
+
+    The known layouts are images/<name>/VERSION, mixins/<name>/VERSION
+    (except mixins/credentials), and mixins/credentials/<name>/VERSION.
+    Any other VERSION in images/ or mixins/ would need new handling, so it is an error.
+
+    @fast
+    Scenario Outline: A VERSION outside the known layouts is refused
+      Given "<path>" contains "0.1.0"
+      When I run "bin/release cut --dry-run"
+      Then it exits 1 with error "unexpected-version" for "<path>"
+      And the error lists the known layouts
+      And nothing changes
+
+      Examples: A new level of nesting in mixins/
+        | path                           |
+        | mixins/tools/something/VERSION |
+        | mixins/credentials/VERSION     |
+
+      Examples: Inside an image's directory
+        | path                                      |
+        | images/pi-sbx/scout/VERSION               |
+        | images/pi-sbx/scout/deep/VERSION          |
+        | mixins/github/scout/VERSION               |
+        | mixins/credentials/opencode/scout/VERSION |
+
+      Examples: Directly in images/ or mixins/
+        | path           |
+        | images/VERSION |
+        | mixins/VERSION |
+
+    @fast
+    Scenario: A VERSION outside images/ and mixins/ is ignored
+      Given "docs/VERSION" contains "0.1.0"
+      When I run "bin/release cut --dry-run"
+      Then it exits 0
+
+    @fast
+    Scenario Outline: Every command refuses before it acts
+      Given "mixins/tools/something/VERSION" contains "0.1.0"
+      When I run "bin/release <command>"
+      Then it exits 1 with error "unexpected-version" for "mixins/tools/something/VERSION"
+      And nothing is built
+      And nothing changes
+
+      Examples:
+        | command                                           |
+        | build                                             |
+        | build github-mixin                                |
+        | add github-mixin --patch --description "A change" |
+        | cut                                               |
+        | check                                             |
+
+    @fast
+    Scenario Outline: A directory without a VERSION is not refused
+      Given a directory "<directory>" containing only "README.md"
+      When I run "bin/release cut --dry-run"
+      Then it exits 0
+
+      Examples:
+        | directory              |
+        | mixins/tools/something |
+        | mixins/github/scout    |
+        | images/pi-sbx/scout    |
+
   Rule: The test suite treats Mixin Kits as images
 
     @integration
@@ -560,3 +625,10 @@ Feature: Build and publish Mixin Kits with bin/release
       Given the working tree has a pending changeset for "github-mixin"
       When a test copies the working tree into a fixture repo
       Then the fixture repo has no pending changesets
+
+    @integration
+    Scenario: bin/tests refuses while a VERSION is outside the known layouts
+      Given "mixins/tools/something/VERSION" contains "0.1.0"
+      When I run "bin/tests --int"
+      Then it exits 1 before running any test
+      And it names "mixins/tools/something/VERSION"
