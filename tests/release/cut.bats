@@ -6,14 +6,6 @@ setup() {
   today=$(date -u +%Y-%m-%d)
 }
 
-# Stage every change in $repo, commit it, and push HEAD to origin's main,
-# so the release branch stays at origin/main as if each commit merged there
-# usage: commit_and_push_to_main <message>
-commit_and_push_to_main() {
-  commit_all "$1"
-  git -C "$repo" push -q origin HEAD:main
-}
-
 @test "cut: with no pending changesets, there is nothing to release" {
   before=$(head_commit)
 

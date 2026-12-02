@@ -100,6 +100,19 @@ write_changeset() {
   printf '%s\n' "$3" > "$repo/images/$1/.changeset/$2"
 }
 
+# Write docker-bake.hcl as the JSON the docker stub prints for it
+# usage: write_bake <bake-json>
+write_bake() {
+  printf '%s\n' "$1" > "$repo/docker-bake.hcl"
+}
+
+# Edit the fixture's docker-bake.hcl JSON with a jq filter
+# usage: edit_bake <jq-filter>
+edit_bake() {
+  jq "$1" "$repo/docker-bake.hcl" > "$repo/docker-bake.hcl.new"
+  mv "$repo/docker-bake.hcl.new" "$repo/docker-bake.hcl"
+}
+
 # Stage every change in $repo and commit it
 # usage: commit_all <message>
 commit_all() {
@@ -112,6 +125,14 @@ commit_all() {
 commit_and_push() {
   commit_all "$1"
   git -C "$repo" push -q origin main
+}
+
+# Stage every change in $repo, commit it, and push HEAD to origin's main,
+# so the release branch stays at origin/main as if each commit merged there
+# usage: commit_and_push_to_main <message>
+commit_and_push_to_main() {
+  commit_all "$1"
+  git -C "$repo" push -q origin HEAD:main
 }
 
 # ..:: Repo Inspection ::..
@@ -175,7 +196,11 @@ stderr: $stderr"
 # usage: assert_no_changesets <image>
 # fails: if images/<image>/.changeset has any files
 assert_no_changesets() {
+  assert_no_changesets_in "images/$1"
+}
+
+assert_no_changesets_in() {
   # With no matches, the glob stays a literal pattern, so files[0] won't exist
-  local files=("$repo/images/$1"/.changeset/*)
+  local files=("$repo/$1"/.changeset/*)
   [[ ! -e ${files[0]} ]] || fail "expected no changesets in $1, found: ${files[*]}"
 }
