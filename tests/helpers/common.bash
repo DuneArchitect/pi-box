@@ -78,7 +78,7 @@ make_head_repo() {
   # Pipe through tar to copy only the listed files, keeping their paths and modes
   tar -C "$PROJECT_ROOT" --no-recursion -cf - "${files[@]}" | tar -x -C "$repo"
   # Remove copied changesets so the fixture starts with none pending
-  rm -rf "$repo"/images/*/.changeset
+  rm -rf "$repo"/images/*/.changeset "$repo"/mixins/*/.changeset "$repo"/mixins/credentials/*/.changeset
   init_fixture_repo
   add_fixture_origin
   export repo
@@ -155,11 +155,68 @@ repo_state() {
 # usage: images_in <repo-dir>
 # prints: image names, one per line
 images_in() {
+  pibox_images_in "$1"
+  mixin_kits_in "$1"
+}
+
+# List the Base images and Workload Kits, which publish to dunearchitect/pi-box
+# usage: pibox_images_in <repo-dir>
+# prints: image names, one per line
+pibox_images_in() {
   local version_file image
   for version_file in "$1"/images/*/VERSION; do
+    [[ -e $version_file ]] || continue
     image=${version_file%/VERSION} # strip `/VERSION`, leaving the image dir
     printf '%s\n' "${image##*/}" # strip everything before the last slash, leaving the image name
   done
+}
+
+# List the Mixin Kits: mixins/<name> is <name>-mixin, mixins/credentials/<name> is creds-<name>-mixin
+# usage: mixin_kits_in <repo-dir>
+# prints: Mixin Kit image names in image-name order, one per line
+mixin_kits_in() {
+  local version_file name
+  {
+    for version_file in "$1"/mixins/*/VERSION; do
+      [[ -e $version_file ]] || continue
+      name=${version_file%/VERSION}
+      printf '%s-mixin\n' "${name##*/}"
+    done
+    for version_file in "$1"/mixins/credentials/*/VERSION; do
+      [[ -e $version_file ]] || continue
+      name=${version_file%/VERSION}
+      printf 'creds-%s-mixin\n' "${name##*/}"
+    done
+  } | LC_ALL=C sort
+}
+
+# Guard tests that loop over images or refute errors, so they cannot pass with no Mixin Kits
+# usage: assert_mixin_kits_in <repo-dir>
+# fails: unless creds-opencode-mixin and github-mixin are both Mixin Kits in the repo
+assert_mixin_kits_in() {
+  local kits image
+  kits=$(mixin_kits_in "$1")
+  for image in creds-opencode-mixin github-mixin; do
+    [[ $'\n'$kits$'\n' == *$'\n'$image$'\n'* ]] \
+      || fail "expected $image among the Mixin Kits in $1; found: ${kits:-none}"
+  done
+}
+
+# usage: image_dir <image>
+# prints: the image's directory relative to the repo root, e.g. mixins/credentials/opencode
+image_dir() {
+  local name
+  case $1 in
+    creds-*-mixin) name=${1#creds-}; printf 'mixins/credentials/%s\n' "${name%-mixin}" ;;
+    *-mixin) printf 'mixins/%s\n' "${1%-mixin}" ;;
+    *) printf 'images/%s\n' "$1" ;;
+  esac
+}
+
+# usage: version_in <repo-dir> <image>
+# prints: the image's VERSION
+version_in() {
+  printf '%s\n' "$(<"$1/$(image_dir "$2")/VERSION")"
 }
 
 # ..:: Assertions ::..

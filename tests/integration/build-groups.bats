@@ -35,6 +35,7 @@ stub_docker() {
   export PIBOX_REAL_DOCKER
   cat > "$stub_dir/docker" <<'EOF'
 #!/bin/sh
+[ -z "${PIBOX_STUB_LOG-}" ] || printf '%s\n' "$*" >> "$PIBOX_STUB_LOG"
 case $* in
   'buildx bake --print '*) exec "$PIBOX_REAL_DOCKER" "$@" ;;
   'image inspect --format {{.Id}} '*)
@@ -44,10 +45,24 @@ case $* in
     ;;
   'image inspect '*)
     [ -z "${PIBOX_STUB_RELEASE_INSPECT_FAILS-}" ] || exit 1
+    [ -z "${PIBOX_STUB_MISSING_IMAGE-}" ] || case $* in *" $PIBOX_STUB_MISSING_IMAGE"*) exit 1 ;; esac
     exit 0
     ;;
   'info '*) printf '[["io.containerd.snapshotter.v1"]]\n'; exit 0 ;;
-  'image ls '*) exit 0 ;;
+  'image ls '*)
+    [ -n "${PIBOX_STUB_LOCAL_TAG-}" ] || exit 0
+    repository=${PIBOX_STUB_LOCAL_TAG%:*}
+    # Any argument may name the tag's repository, bare or as a reference filter
+    for arg; do
+      case $arg in
+        "$repository" | "reference=$repository" | "--filter=reference=$repository")
+          printf '%s\n' "$PIBOX_STUB_LOCAL_TAG"
+          break
+          ;;
+      esac
+    done
+    exit 0
+    ;;
   'buildx bake '*)
     printf 'docker %s\n' "$*"
     [ -z "${PIBOX_STUB_BAKE_FAILS-}" ] || case " $* " in *" $PIBOX_STUB_BAKE_FAILS "*) exit 1 ;; esac
@@ -90,6 +105,10 @@ group "base-images" {
 
 group "workload-kits" {
   targets = ["pibox-test-alpha"]
+}
+
+group "mixin-kits" {
+  targets = []
 }
 
 target "pibox-test-beta-tools" {
@@ -281,11 +300,9 @@ EOF
 }
 
 @test "build --release: the real docker-bake.hcl groups build with PI_VERSION from the Workload Kits' resolve-args" {
-  make_head_repo "$BATS_TEST_TMPDIR"
   # The groups are read before resolve-args sets PI_VERSION, which CUT_RELEASE requires;
   # the stub hook stands in for the pi.dev lookup
-  printf '#!/bin/sh\necho PI_VERSION=1.2.3\n' > "$repo/images/pi-sbx/resolve-args"
-  printf '#!/bin/sh\necho PI_VERSION=1.2.3\n' > "$repo/images/pi-sbx-docker/resolve-args"
+  make_head_repo_with_stub_hooks
   commit_and_push "Stub the pi.dev lookup"
 
   run -0 --separate-stderr release build --release
@@ -294,4 +311,192 @@ EOF
   assert_line "docker buildx bake --load --pull --no-cache workload-kits"
   assert_line "baseImage=dunearchitect/pi-box:agent-shell@sha256:$(printf '%064d' 0)"
   assert_line "baseImage=dunearchitect/pi-box:agent-shell-docker@sha256:$(printf '%064d' 0)"
+}
+
+# Copy the pi-box working tree with the real docker-bake.hcl, replacing every
+# resolve-args hook, and adding the GitHub Mixin Kit's, with one that records its
+# directory and prints valid values for every build arg a hook sets.
+# Also logs every docker command the stub receives.
+# usage: make_head_repo_with_stub_hooks
+# sets: repo, hook_log, PIBOX_STUB_LOG (exported); changes the current directory to $repo
+make_head_repo_with_stub_hooks() {
+  make_head_repo "$BATS_TEST_TMPDIR"
+  hook_log=$BATS_TEST_TMPDIR/hooks.log
+  : > "$hook_log"
+  local hook
+  while IFS= read -r hook; do
+    cat > "$hook" <<HOOK
+#!/bin/sh
+echo "\${0%/resolve-args}" | sed 's|^$repo/||' >> '$hook_log'
+echo PI_VERSION=1.2.3
+echo GH_VERSION=2.107.0
+echo GH_SHA256_AMD64=$(printf '%064d' 1)
+echo GH_SHA256_ARM64=$(printf '%064d' 2)
+HOOK
+    chmod +x "$hook"
+  done < <({ find "$repo/images" "$repo/mixins" -name resolve-args -type f; echo "$repo/mixins/github/resolve-args"; } | sort -u)
+  export PIBOX_STUB_LOG=$BATS_TEST_TMPDIR/docker.log
+  : > "$PIBOX_STUB_LOG"
+}
+
+# usage: bakes
+# prints: the build bakes in $output, in the order they ran
+bakes() {
+  printf '%s\n' "$output" | grep '^docker buildx bake ' || true
+}
+
+# Take a Mixin Kit out of the mixin-kits group in the fixture's docker-bake.hcl,
+# leaving it in no build group
+# usage: ungroup_mixin_kit <image>
+ungroup_mixin_kit() {
+  awk -v image="\"$1\"" '
+    /^group "mixin-kits"/ { in_group = 1 }
+    in_group { gsub(image " *, *", ""); gsub(", *" image, ""); gsub(image, "") }
+    in_group && /^}/ { in_group = 0 }
+    { print }
+  ' "$repo/docker-bake.hcl" > "$repo/docker-bake.hcl.new"
+  mv "$repo/docker-bake.hcl.new" "$repo/docker-bake.hcl"
+  local group
+  for group in base-images workload-kits mixin-kits; do
+    "$PIBOX_REAL_DOCKER" buildx bake -f "$repo/docker-bake.hcl" --print "$group" \
+      | jq -e --arg image "$1" '.target | has($image) | not' > /dev/null \
+      || fail "expected $1 in no build group of docker-bake.hcl after removing it from mixin-kits"
+  done
+}
+
+# bats test_tags=mixin-kits
+@test "build: bakes the base-images group, then workload-kits, then mixin-kits" {
+  make_head_repo_with_stub_hooks
+
+  run -0 --separate-stderr release build
+
+  assert_equal "$(bakes)" "docker buildx bake --load base-images
+docker buildx bake --load workload-kits
+docker buildx bake --load mixin-kits"
+}
+
+# bats test_tags=mixin-kits
+@test "build github-mixin: bakes only github-mixin, resolves no Base image digest, and runs only its resolve-args hook" {
+  make_head_repo_with_stub_hooks
+
+  run -0 --separate-stderr release build github-mixin
+
+  assert_output "docker buildx bake --load github-mixin"
+  refute grep -q '^image inspect' "$PIBOX_STUB_LOG"
+  assert_equal "$(<"$hook_log")" "mixins/github"
+}
+
+# bats test_tags=mixin-kits
+@test "build creds-opencode-mixin: bakes only creds-opencode-mixin, and runs no resolve-args hook" {
+  make_head_repo_with_stub_hooks
+
+  run -0 --separate-stderr release build creds-opencode-mixin
+
+  assert_output "docker buildx bake --load creds-opencode-mixin"
+  assert_equal "$(<"$hook_log")" ""
+}
+
+# bats test_tags=mixin-kits
+@test "build github-mixin pi-sbx: bakes base-images, then pi-sbx pinned to the agent-shell just built, then github-mixin" {
+  make_head_repo_with_stub_hooks
+
+  run -0 --separate-stderr release build github-mixin pi-sbx
+
+  assert_equal "$(bakes)" "docker buildx bake --load base-images
+docker buildx bake --load pi-sbx
+docker buildx bake --load github-mixin"
+  assert_line "baseImage=agent-shell@sha256:$(printf '%064d' 0)"
+}
+
+# bats test_tags=mixin-kits
+@test "build github-mixin agent-shell: bakes agent-shell, then github-mixin" {
+  make_head_repo_with_stub_hooks
+
+  run -0 --separate-stderr release build github-mixin agent-shell
+
+  assert_equal "$(bakes)" "docker buildx bake --load agent-shell
+docker buildx bake --load github-mixin"
+}
+
+# bats test_tags=mixin-kits
+@test "build github-mixin: names the Mixin Kit pass when its bake fails" {
+  make_head_repo_with_stub_hooks
+  export PIBOX_STUB_BAKE_FAILS=github-mixin
+
+  run -1 --separate-stderr release build github-mixin
+
+  assert_error build-failed "Mixin Kit pass"
+  assert_stderr_contains "docker buildx bake --load github-mixin"
+}
+
+# bats test_tags=mixin-kits
+@test "build: refuses a Mixin Kit in no build group, before building anything" {
+  make_head_repo_with_stub_hooks
+  ungroup_mixin_kit github-mixin
+
+  run -1 --separate-stderr release build
+
+  assert_error ungrouped-images
+  assert_stderr_contains github-mixin
+  refute_output --partial "docker buildx bake"
+}
+
+# bats test_tags=mixin-kits
+@test "build --release: refuses a Mixin Kit in no build group, before building anything" {
+  make_head_repo_with_stub_hooks
+  ungroup_mixin_kit github-mixin
+  commit_and_push "Take github-mixin out of the mixin-kits group"
+
+  run -1 --separate-stderr release build --release
+
+  assert_error ungrouped-images
+  assert_stderr_contains github-mixin
+  refute_output --partial "docker buildx bake"
+}
+
+# bats test_tags=mixin-kits
+@test "build --release: bakes mixin-kits as a release, prints a push command per published repository, and pushes nothing" {
+  make_head_repo_with_stub_hooks
+  commit_and_push "Stub every resolve-args hook"
+
+  run -0 --separate-stderr release build --release
+
+  assert_line "docker buildx bake --load --pull --no-cache mixin-kits"
+  assert_equal "$(printf '%s\n' "$output" | tail -n 3)" "docker push -a $PIBOX_REPOSITORY
+docker push -a $MIXIN_KIT_NAMESPACE/creds-opencode-mixin
+docker push -a $MIXIN_KIT_NAMESPACE/github-mixin"
+  refute grep -q '^push' "$PIBOX_STUB_LOG"
+}
+
+# bats test_tags=mixin-kits
+@test "build --release: refuses when a Mixin Kit was not built, without printing any push command" {
+  make_head_repo_with_stub_hooks
+  commit_and_push "Stub every resolve-args hook"
+  export PIBOX_STUB_MISSING_IMAGE=$MIXIN_KIT_NAMESPACE/github-mixin
+
+  run -1 --separate-stderr release build --release
+
+  assert_error image-not-built github-mixin
+  refute_output --partial "docker push"
+  [[ $stderr != *"docker push"* ]] || fail "expected no docker push command
+stderr: $stderr"
+}
+
+# bats test_tags=mixin-kits
+@test "build --release: refuses while any published repository has a local tag, before building anything" {
+  make_head_repo_with_stub_hooks
+  commit_and_push "Stub every resolve-args hook"
+
+  for row in \
+    "$PIBOX_REPOSITORY $PIBOX_REPOSITORY:agent-shell" \
+    "$MIXIN_KIT_NAMESPACE/github-mixin $MIXIN_KIT_NAMESPACE/github-mixin:0.1.0" \
+    "$MIXIN_KIT_NAMESPACE/creds-opencode-mixin $MIXIN_KIT_NAMESPACE/creds-opencode-mixin:0.1.0"; do
+    read -r repository tag <<< "$row"
+    export PIBOX_STUB_LOCAL_TAG=$tag
+
+    run -1 --separate-stderr release build --release
+    assert_error local-tags-exist "$repository"
+    assert_stderr_contains "docker image rm $tag"
+    refute_output --partial "docker buildx bake"
+  done
 }

@@ -1,6 +1,8 @@
 source "${BASH_SOURCE[0]%/*}/common.bash"
 
 PIBOX_REPOSITORY=dunearchitect/pi-box
+# Each Mixin Kit publishes to its own repository, dunearchitect/<image>
+MIXIN_KIT_NAMESPACE=dunearchitect
 
 # ..:: Docker Lookups ::..
 # Find the Docker daemon's socket, from $DOCKER_HOST or else the current context
@@ -17,6 +19,23 @@ docker_socket() {
 # prints: local dunearchitect/pi-box <repository>:<tag> names, one per line
 pibox_tags() {
   docker image ls --format '{{.Repository}}:{{.Tag}}' "$PIBOX_REPOSITORY"
+}
+
+# usage: mixin_kit_tags
+# prints: local dunearchitect/<Mixin Kit> <repository>:<tag> names, one per line
+mixin_kit_tags() {
+  local image
+  for image in $(mixin_kits_in "$PROJECT_ROOT"); do
+    docker image ls --format '{{.Repository}}:{{.Tag}}' "$MIXIN_KIT_NAMESPACE/$image"
+  done
+}
+
+# Tags in every published repository: dunearchitect/pi-box and each Mixin Kit's
+# usage: published_tags
+# prints: local <repository>:<tag> names, one per line
+published_tags() {
+  pibox_tags
+  mixin_kit_tags
 }
 
 # Tags a local build makes, one bare-named repository per image
@@ -55,7 +74,7 @@ require_integration_preconditions() {
     || fail "integration tests need a Docker context on a unix:// socket"
   # Refuse to run over existing tags, so teardown never removes tags it did not build
   local leftovers
-  leftovers=$(pibox_tags; local_build_tags)
+  leftovers=$(published_tags; local_build_tags)
   [[ -z $leftovers ]] \
     || fail "integration tests refuse to run while these tags exist locally; remove them first:
 docker image rm $(echo $leftovers)"
@@ -138,6 +157,72 @@ image_annotation() {
   for file in "$layout/index.json" "$layout"/blobs/sha256/*; do
     jq -r --arg key "$2" '(.annotations // {})[$key] // empty, (.manifests[]?.annotations // {})[$key] // empty' "$file" 2> /dev/null || true
   done | sort -u
+}
+
+# Read one platform's annotation from the saved OCI layout, whether it is on the
+# index's descriptor of that platform's manifest or on the manifest itself
+# usage: platform_annotation <image> <os/arch> <key>
+# prints: the annotation's value, or nothing if that platform does not carry it
+platform_annotation() {
+  local layout file digest
+  layout=$(mktemp -d "$BATS_TEST_TMPDIR/layout.XXXXXX")
+  docker save "$1" | tar -x -C "$layout"
+  for digest in $(
+    for file in "$layout/index.json" "$layout"/blobs/sha256/*; do
+      jq -r --arg platform "$2" '
+        .manifests[]? | select(.platform != null and "\(.platform.os)/\(.platform.architecture)" == $platform)
+        | .digest' "$file" 2> /dev/null || true
+    done | sort -u
+  ); do
+    for file in "$layout/index.json" "$layout"/blobs/sha256/*; do
+      jq -r --arg digest "$digest" --arg key "$3" '
+        .manifests[]? | select(.digest == $digest) | (.annotations // {})[$key] // empty' "$file" 2> /dev/null || true
+    done
+    # sha256:<hex> is stored at blobs/sha256/<hex>
+    jq -r --arg key "$3" '(.annotations // {})[$key] // empty' "$layout/blobs/${digest/://}" 2> /dev/null || true
+  done | sort -u
+}
+
+# List the files in an image's layers, from the saved OCI layout
+# usage: image_files <image>
+# prints: paths without a leading ./ or /, directories left out, sorted and unique
+image_files() {
+  local layout file
+  layout=$(mktemp -d "$BATS_TEST_TMPDIR/layout.XXXXXX")
+  docker save "$1" | tar -x -C "$layout"
+  for file in "$layout"/blobs/sha256/*; do
+    # Manifests and configs are JSON, not tar, so tar fails on them
+    tar -tf "$file" 2> /dev/null || true
+  done | sed -e 's|^\./||' -e 's|^/||' | grep -v -e '/$' -e '^$' | sort -u
+}
+
+# Run the gh the kit image installed, so its version is the binary's own
+# usage: image_gh_version <image> [platform]
+# prints: the version gh reports, e.g. 2.107.0
+image_gh_version() {
+  docker run --rm ${2:+--platform "$2"} --entrypoint /usr/local/bin/gh "$1" --version \
+    | awk 'NR == 1 { print $3 }'
+}
+
+# Wrap an image's resolve-args hook so each run also saves what it printed
+# usage: capture_resolve_args <image-dir> <capture-file>
+# Moves the hook to resolve-args.real beside the wrapper
+capture_resolve_args() {
+  mv "$repo/$1/resolve-args" "$repo/$1/resolve-args.real"
+  cat > "$repo/$1/resolve-args" <<EOF
+#!/bin/sh
+set -eu
+resolved=\$("\${0%/*}/resolve-args.real")
+printf '%s\n' "\$resolved" > '$2'
+printf '%s\n' "\$resolved"
+EOF
+  chmod +x "$repo/$1/resolve-args"
+}
+
+# usage: resolved_arg <capture-file> <KEY>
+# prints: the value the captured resolve-args run printed for KEY
+resolved_arg() {
+  awk -F= -v key="$2" '$1 == key { sub(/^[^=]*=/, ""); print; exit }' "$1"
 }
 
 # ..:: Build Progress ::..
