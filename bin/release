@@ -34,6 +34,7 @@ usage: bin/release <command> [args]
   cut [--dry-run]               Cut a release from pending changesets.
   check                         Check this branch has a changeset for
                                 every material change.
+  images                        List each image and its directory.
 
 Run 'bin/release <command> -h' for details.
 EOF
@@ -115,6 +116,17 @@ and .changeset/).
 Fails with uncommitted changes. Run 'git fetch origin main' first. Needs
 docker buildx and jq. For GitHub Actions also writes error annotations
 and a job summary.
+
+  -h, --help  Show this help.
+EOF
+}
+
+help_images() {
+  cat <<'EOF'
+usage: bin/release images
+
+Print one line per image: its name, a space, and its directory relative to the
+repo root. Lists images/ first, then mixins/, then mixins/credentials/.
 
   -h, --help  Show this help.
 EOF
@@ -1037,6 +1049,16 @@ EOF
   echo "No changesets needed."
 }
 
+cmd_images() {
+  for arg; do
+    case $arg in
+      -*) usage_error unknown-option "$arg" "Unknown option" ;;
+      *) usage_error unexpected-argument "$arg" "Not accepted; images takes no arguments" ;;
+    esac
+  done
+  printf '%s' "$image_dirs"
+}
+
 # ..:: CMD dispatcher ::..
 # usage: main <command> [args...]
 main() {
@@ -1045,7 +1067,7 @@ main() {
   command=$1
   shift # removes command from arg list "$@"
   case $command in
-    build | add | cut | check)
+    build | add | cut | check | images)
       help=help_$command
       # Look for --help arg, print usage and exit
       for arg; do

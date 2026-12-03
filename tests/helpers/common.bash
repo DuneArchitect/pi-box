@@ -155,39 +155,21 @@ repo_state() {
 # usage: images_in <repo-dir>
 # prints: image names, one per line
 images_in() {
-  pibox_images_in "$1"
-  mixin_kits_in "$1"
+  "$1/bin/release" images | awk '{ print $1 }'
 }
 
 # List the Base images and Workload Kits, which publish to dunearchitect/pi-box
 # usage: pibox_images_in <repo-dir>
 # prints: image names, one per line
 pibox_images_in() {
-  local version_file image
-  for version_file in "$1"/images/*/VERSION; do
-    [[ -e $version_file ]] || continue
-    image=${version_file%/VERSION} # strip `/VERSION`, leaving the image dir
-    printf '%s\n' "${image##*/}" # strip everything before the last slash, leaving the image name
-  done
+  "$1/bin/release" images | awk '$2 ~ /^images\// { print $1 }'
 }
 
 # List the Mixin Kits: mixins/<name> is <name>-mixin, mixins/credentials/<name> is creds-<name>-mixin
 # usage: mixin_kits_in <repo-dir>
 # prints: Mixin Kit image names in image-name order, one per line
 mixin_kits_in() {
-  local version_file name
-  {
-    for version_file in "$1"/mixins/*/VERSION; do
-      [[ -e $version_file ]] || continue
-      name=${version_file%/VERSION}
-      printf '%s-mixin\n' "${name##*/}"
-    done
-    for version_file in "$1"/mixins/credentials/*/VERSION; do
-      [[ -e $version_file ]] || continue
-      name=${version_file%/VERSION}
-      printf 'creds-%s-mixin\n' "${name##*/}"
-    done
-  } | LC_ALL=C sort
+  "$1/bin/release" images | awk '$2 ~ /^mixins\// { print $1 }'
 }
 
 # Guard tests that loop over images or refute errors, so they cannot pass with no Mixin Kits
@@ -202,21 +184,12 @@ assert_mixin_kits_in() {
   done
 }
 
-# usage: image_dir <image>
-# prints: the image's directory relative to the repo root, e.g. mixins/credentials/opencode
-image_dir() {
-  local name
-  case $1 in
-    creds-*-mixin) name=${1#creds-}; printf 'mixins/credentials/%s\n' "${name%-mixin}" ;;
-    *-mixin) printf 'mixins/%s\n' "${1%-mixin}" ;;
-    *) printf 'images/%s\n' "$1" ;;
-  esac
-}
-
 # usage: version_in <repo-dir> <image>
 # prints: the image's VERSION
 version_in() {
-  printf '%s\n' "$(<"$1/$(image_dir "$2")/VERSION")"
+  local dir
+  dir=$("$1/bin/release" images | awk -v image="$2" '$1 == image { print $2 }')
+  printf '%s\n' "$(<"$1/$dir/VERSION")"
 }
 
 # ..:: Assertions ::..

@@ -157,6 +157,22 @@ $bakes"
   assert_no_changesets_in mixins/credentials/opencode
 }
 
+@test "images: prints each image's name and directory, images/ then mixins/ then mixins/credentials/" {
+  run -0 --separate-stderr release images
+
+  assert_output "pibox-test-alpha images/pibox-test-alpha
+pibox-test-beta-tools images/pibox-test-beta-tools
+github-mixin mixins/github
+creds-opencode-mixin mixins/credentials/opencode"
+  assert_no_stderr
+}
+
+@test "images: any argument is a usage error" {
+  run -2 --separate-stderr release images github-mixin
+
+  assert_error unexpected-argument github-mixin
+}
+
 @test "cut --dry-run: lists the images in images/, then Mixin Kits in mixins/, then in mixins/credentials/" {
   write_version pi-sbx 0.2.0
   write_changeset pi-sbx refresh.patch.md "Refresh CA bundle"

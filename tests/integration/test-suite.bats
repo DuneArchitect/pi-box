@@ -15,6 +15,7 @@ make_suite() {
   bats_ran=$BATS_TEST_TMPDIR/bats-ran
   mkdir -p "$suite/bin" "$suite/tests/integration" "$suite/tests/libs/bats-core/bin"
   cp "$PROJECT_ROOT/bin/tests" "$suite/bin/tests"
+  cp "$PROJECT_ROOT/bin/release" "$suite/bin/release"
   local version_file relative
   for version_file in "$PROJECT_ROOT"/images/*/VERSION; do
     relative=${version_file#"$PROJECT_ROOT"/}
