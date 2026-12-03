@@ -1,10 +1,28 @@
 #!/bin/sh
+# -e: exit immediately on errors
+# -u: fail on unset $variables
 set -eu
 
+# resolve-args hook for github-mixin, run by bin/release build before any bake
+# Resolves the latest gh release at build time, so a new gh release needs no code edit
+# usage: mixins/github/resolve-args
+# prints: GH_VERSION, GH_SHA256_AMD64, and GH_SHA256_ARM64 as KEY=VALUE lines;
+#   exits 1, printing nothing to stdout, if the release cannot be read or is unusable
+
+# Fetch the latest cli/cli release as JSON
+# (-f fails on an HTTP error status, ie. 403 or 429 when rate limited; -sS hides progress but shows errors; -L follows redirects)
 release=$(curl -fsSL -H 'Accept: application/vnd.github+json' https://api.github.com/repos/cli/cli/releases/latest) || {
   echo "resolve-args: cannot read the latest cli/cli release from api.github.com (unreachable, or rate limited: unauthenticated requests are limited to 60 per hour)" >&2
   exit 1
 }
+# Read the gh version and both archive digests from the one response
+# 1. requires tag_name to be vX.Y.Z, then strips the v, saving it as $version
+# 2. sha256($arch) finds the one gh_<version>_linux_<arch>.tar.gz asset,
+#    failing when there is none, or more than one
+# 3. requires that asset's digest to be sha256:<64 lowercase hex>, then strips sha256:,
+#    as the ADD --checksum in github.dockerfile adds it back
+# 4. prints one KEY=VALUE line per build arg
+# Any error() exits jq nonzero, so set -e exits before anything is printed
 resolved=$(printf '%s\n' "$release" | jq -r '
   (.tag_name
     | if type == "string" and test("^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
@@ -23,8 +41,10 @@ resolved=$(printf '%s\n' "$release" | jq -r '
   "GH_SHA256_AMD64=\(sha256("amd64"))",
   "GH_SHA256_ARM64=\(sha256("arm64"))"
 ')
+# jq succeeds with no output on an empty response, so check for it here
 [ -n "$resolved" ] || {
   echo "resolve-args: the latest cli/cli release response from api.github.com was empty" >&2
   exit 1
 }
+# bin/release exports each line as a build arg
 printf '%s\n' "$resolved"
