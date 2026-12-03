@@ -77,7 +77,8 @@ edit_bake() {
   run -1 --separate-stderr release check
 
   assert_mixin_kits_in "$repo"
-  for image in $(images_in "$repo"); do
+  images=$(images_in "$repo")
+  for image in $images; do
     assert_error missing-changeset "$image"
   done
 }
@@ -101,7 +102,8 @@ append_bake() {
   run -1 --separate-stderr release check
 
   assert_error missing-changeset github-mixin
-  for image in $(images_in "$repo"); do
+  images=$(images_in "$repo")
+  for image in $images; do
     [[ $image == github-mixin ]] || refute_error "$image"
   done
 }

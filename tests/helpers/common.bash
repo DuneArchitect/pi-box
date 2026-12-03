@@ -155,22 +155,27 @@ repo_state() {
 # usage: images_in <repo-dir>
 # prints: image names, one per line
 images_in() {
-  "$1/bin/release" images | awk '{ print $1 }'
+  images_under "$1" ''
 }
 
 # List the Base images and Workload Kits, which publish to dunearchitect/pi-box
 # usage: pibox_images_in <repo-dir>
 # prints: image names, one per line
 pibox_images_in() {
-  "$1/bin/release" images | awk '$2 ~ /^images\// { print $1 }'
+  images_under "$1" images/
 }
 
 # List the Mixin Kits: mixins/<name> is <name>-mixin, mixins/credentials/<name> is creds-<name>-mixin
 # usage: mixin_kits_in <repo-dir>
 # prints: Mixin Kit image names in image-name order, one per line
 mixin_kits_in() {
-  "$1/bin/release" images | awk '$2 ~ /^mixins\// { print $1 }'
+  images_under "$1" mixins/
 }
+
+images_under() (
+  set -o pipefail
+  "$1/bin/release" images | awk -v prefix="$2" 'index($2, prefix) == 1 { print $1 }'
+)
 
 # Guard tests that loop over images or refute errors, so they cannot pass with no Mixin Kits
 # usage: assert_mixin_kits_in <repo-dir>
@@ -187,8 +192,10 @@ assert_mixin_kits_in() {
 # usage: version_in <repo-dir> <image>
 # prints: the image's VERSION
 version_in() {
-  local dir
-  dir=$("$1/bin/release" images | awk -v image="$2" '$1 == image { print $2 }')
+  local listing dir
+  listing=$("$1/bin/release" images) || return
+  dir=$(awk -v image="$2" '$1 == image { print $2 }' <<< "$listing")
+  [[ -n $dir ]] || { fail "expected $2 to be an image in $1"; return; }
   printf '%s\n' "$(<"$1/$dir/VERSION")"
 }
 

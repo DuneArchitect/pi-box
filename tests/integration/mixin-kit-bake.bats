@@ -21,8 +21,9 @@ setup() {
 # the resolve-args hooks would
 # usage: export_release_variables
 export_release_variables() {
-  local image
-  for image in $(images_in "$repo"); do
+  local images image
+  images=$(images_in "$repo")
+  for image in $images; do
     export "$(printf '%s' "$image" | tr 'a-z-' 'A-Z_')_VERSION=0.1.0" # e.g. GITHUB_MIXIN_VERSION=0.1.0
   done
   export GITHUB_MIXIN_VERSION=0.3.0 CREDS_OPENCODE_MIXIN_VERSION=0.2.0
@@ -69,7 +70,8 @@ exported_version() {
   run -0 --separate-stderr docker buildx bake --print mixin-kits
 
   assert_mixin_kits_in "$repo"
-  for image in $(mixin_kits_in "$repo"); do
+  kits=$(mixin_kits_in "$repo")
+  for image in $kits; do
     version=$(exported_version "$image")
     assert_equal "$(bake_tags "$output" "$image")" "$MIXIN_KIT_NAMESPACE/$image:$version
 $MIXIN_KIT_NAMESPACE/$image:${version}_20261201
@@ -82,7 +84,8 @@ $MIXIN_KIT_NAMESPACE/$image:latest"
   bake=$output
 
   assert_mixin_kits_in "$repo"
-  for image in $(mixin_kits_in "$repo"); do
+  kits=$(mixin_kits_in "$repo")
+  for image in $kits; do
     version=$(exported_version "$image")
     assert_equal "$(jq -r --arg target "$image" '.target[$target].args.kitVersion' <<< "$bake")" "$version"
     run -0 jq -r --arg target "$image" '.target[$target].annotations[]' <<< "$bake"

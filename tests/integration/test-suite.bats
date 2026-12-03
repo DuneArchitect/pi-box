@@ -159,3 +159,40 @@ docker buildx history open --builder desktop-linux failedbakeref'
   assert_stderr_contains "Inspect the build:
 docker buildx history logs --builder desktop-linux failedbakeref"
 }
+
+@test "failed_build_steps: prints every line of a failed step, however long its output" {
+  {
+    printf '#1 [internal] load local bake definitions\n'
+    printf '#7 [agent-shell 2/2] RUN make\n'
+    for n in $(seq 1 50); do printf '#7 %d.00 line %d\n' "$n" "$n"; done
+    printf '#7 ERROR: process "make" did not complete successfully: exit code: 2\n'
+  } > "$BATS_TEST_TMPDIR/build-output"
+
+  run -0 failed_build_steps "$BATS_TEST_TMPDIR/build-output"
+
+  assert_equal "${#lines[@]}" 52
+  assert_line --index 0 '#7 [agent-shell 2/2] RUN make'
+}
+
+@test "images_in, pibox_images_in, mixin_kits_in: fail when bin/release cannot list the images" {
+  make_synthetic_repo
+  write_version github-mixin 0.1.0
+  mkdir -p "$repo/mixins/github"
+  printf '0.1.0\n' > "$repo/mixins/github/VERSION"
+
+  for lister in images_in pibox_images_in mixin_kits_in; do
+    run --separate-stderr "$lister" "$repo"
+
+    assert_failure
+    assert_error duplicate-image github-mixin
+  done
+}
+
+@test "version_in: an image not in the repo fails, naming the image" {
+  make_synthetic_repo
+
+  run version_in "$repo" no-such-image
+
+  assert_failure
+  assert_output --partial "expected no-such-image to be an image in $repo"
+}

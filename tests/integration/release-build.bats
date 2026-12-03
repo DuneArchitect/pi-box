@@ -15,7 +15,9 @@ setup_file() {
 
 teardown_file() {
   if owns_tags; then
-    remove_tags $(published_tags) $(local_build_tags)
+    local tags
+    tags=$(published_tags && local_build_tags)
+    remove_tags $tags
   fi
 }
 
@@ -28,7 +30,8 @@ released_images() {
 }
 
 @test "build --release: tags every image with its name, its version, and a snapshot tag" {
-  for image in $(released_images); do
+  images=$(released_images)
+  for image in $images; do
     version=$(<"$repo/images/$image/VERSION")
     assert_image_exists "$PIBOX_REPOSITORY:$image"
     assert_image_exists "$PIBOX_REPOSITORY:${image}_$version"
@@ -38,7 +41,8 @@ released_images() {
 }
 
 @test "build --release: every image is built for linux/amd64 and linux/arm64" {
-  for image in $(released_images); do
+  images=$(released_images)
+  for image in $images; do
     run -0 docker image ls --tree "$PIBOX_REPOSITORY:$image"
     assert_output --partial linux/amd64
     assert_output --partial linux/arm64
@@ -46,7 +50,8 @@ released_images() {
 }
 
 @test "build --release: every platform of every image has an attestation" {
-  for image in $(released_images); do
+  images=$(released_images)
+  for image in $images; do
     image_manifests "$PIBOX_REPOSITORY:$image" | jq -e '
       [.Manifests[] | select(.Kind == "image") | .Descriptor.digest] as $platforms
       | [.Manifests[] | select(.Kind == "attestation") | .AttestationData.For] as $attested
@@ -69,7 +74,8 @@ released_images() {
 
 @test "build --release: labels every image with the commit it was built from and its version" {
   revision=$(head_commit)
-  for image in $(released_images); do
+  images=$(released_images)
+  for image in $images; do
     assert_equal "$(image_label "$PIBOX_REPOSITORY:$image" org.opencontainers.image.revision)" "$revision"
     assert_equal "$(image_label "$PIBOX_REPOSITORY:$image" org.opencontainers.image.version)" "$(<"$repo/images/$image/VERSION")"
   done
@@ -101,7 +107,8 @@ snapshot_date_of() {
 
 # bats test_tags=mixin-kits
 @test "build --release: tags each Mixin Kit in its own repository as latest, its version, and a snapshot tag" {
-  for image in $(mixin_kits_in "$repo"); do
+  kits=$(mixin_kits_in "$repo")
+  for image in $kits; do
     version=$(version_in "$repo" "$image")
     repository=$MIXIN_KIT_NAMESPACE/$image
     snapshot=${version}_$(snapshot_date_of "$repository:$version")
@@ -114,7 +121,8 @@ snapshot_date_of() {
 
 # bats test_tags=mixin-kits
 @test "build --release: every Mixin Kit is built for linux/amd64 and linux/arm64" {
-  for image in $(mixin_kits_in "$repo"); do
+  kits=$(mixin_kits_in "$repo")
+  for image in $kits; do
     run -0 docker image ls --tree "$MIXIN_KIT_NAMESPACE/$image"
     assert_output --partial linux/amd64
     assert_output --partial linux/arm64
@@ -123,7 +131,8 @@ snapshot_date_of() {
 
 # bats test_tags=mixin-kits
 @test "build --release: every platform of every Mixin Kit has an attestation" {
-  for image in $(mixin_kits_in "$repo"); do
+  kits=$(mixin_kits_in "$repo")
+  for image in $kits; do
     image_manifests "$MIXIN_KIT_NAMESPACE/$image" | jq -e '
       [.Manifests[] | select(.Kind == "image") | .Descriptor.digest] as $platforms
       | [.Manifests[] | select(.Kind == "attestation") | .AttestationData.For] as $attested
@@ -134,7 +143,8 @@ snapshot_date_of() {
 
 # bats test_tags=mixin-kits
 @test "build --release: every platform of every Mixin Kit carries its descriptor annotation" {
-  for image in $(mixin_kits_in "$repo"); do
+  kits=$(mixin_kits_in "$repo")
+  for image in $kits; do
     for platform in linux/amd64 linux/arm64; do
       descriptor=$(platform_annotation "$MIXIN_KIT_NAMESPACE/$image" "$platform" vnd.docker.sandbox.kit.descriptor)
       [[ -n $descriptor ]] || fail "expected a vnd.docker.sandbox.kit.descriptor annotation on $MIXIN_KIT_NAMESPACE/$image for $platform"
@@ -145,7 +155,8 @@ snapshot_date_of() {
 # bats test_tags=mixin-kits
 @test "build --release: annotates every platform of every Mixin Kit with the commit it was built from and its version" {
   revision=$(head_commit)
-  for image in $(mixin_kits_in "$repo"); do
+  kits=$(mixin_kits_in "$repo")
+  for image in $kits; do
     for platform in linux/amd64 linux/arm64; do
       assert_equal "$(platform_annotation "$MIXIN_KIT_NAMESPACE/$image" "$platform" org.opencontainers.image.revision)" "$revision"
       assert_equal "$(platform_annotation "$MIXIN_KIT_NAMESPACE/$image" "$platform" org.opencontainers.image.version)" "$(version_in "$repo" "$image")"

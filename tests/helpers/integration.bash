@@ -24,8 +24,9 @@ pibox_tags() {
 # usage: mixin_kit_tags
 # prints: local dunearchitect/<Mixin Kit> <repository>:<tag> names, one per line
 mixin_kit_tags() {
-  local image
-  for image in $(mixin_kits_in "$PROJECT_ROOT"); do
+  local kits image
+  kits=$(mixin_kits_in "$PROJECT_ROOT") || return
+  for image in $kits; do
     docker image ls --format '{{.Repository}}:{{.Tag}}' "$MIXIN_KIT_NAMESPACE/$image"
   done
 }
@@ -42,8 +43,9 @@ published_tags() {
 # usage: local_build_tags
 # prints: local <image>:<tag> names, one per line
 local_build_tags() {
-  local image
-  for image in $(images_in "$PROJECT_ROOT"); do
+  local images image
+  images=$(images_in "$PROJECT_ROOT") || return
+  for image in $images; do
     docker image ls --format '{{.Repository}}:{{.Tag}}' "$image"
   done
 }
@@ -74,7 +76,7 @@ require_integration_preconditions() {
     || fail "integration tests need a Docker context on a unix:// socket"
   # Refuse to run over existing tags, so teardown never removes tags it did not build
   local leftovers
-  leftovers=$(published_tags; local_build_tags)
+  leftovers=$(published_tags && local_build_tags)
   [[ -z $leftovers ]] \
     || fail "integration tests refuse to run while these tags exist locally; remove them first:
 docker image rm $(echo $leftovers)"
@@ -279,7 +281,7 @@ failed_build_steps() {
       next
     }
     FNR >= start && ($1 in failed)
-  ' "$1" "$1" | tail -n 40
+  ' "$1" "$1"
 }
 
 build_record_commands() {

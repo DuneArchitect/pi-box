@@ -12,7 +12,9 @@ setup() {
 
 teardown() {
   if owns_tags; then
-    remove_tags $(local_build_tags) $(published_tags)
+    local tags
+    tags=$(local_build_tags && published_tags)
+    remove_tags $tags
   fi
 }
 
@@ -21,7 +23,8 @@ teardown() {
   assert_mixin_kits_in "$repo"
   build_showing_steps "$BATS_TEST_TMPDIR" build
 
-  for image in $(images_in "$repo"); do
+  images=$(images_in "$repo")
+  for image in $images; do
     assert_image_exists "$image"
   done
   assert_equal "$(published_tags)" ""
