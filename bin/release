@@ -9,10 +9,10 @@ export LC_ALL
 
 # subshell navigate to repo root and print path
 root=$(cd "${0%/*}/.." && pwd -P)
-# directory holding one subdirectory per image, relative to $root
+# directory holding one subdirectory per Workload Kit, relative to $root
 images_dir=images
-# directory holding one subdirectory per Mixin Kit, and credentials/ with one per
-# credential Mixin Kit, relative to $root
+# directory holding one subdirectory per Mixin Kit, relative to $root
+# Exception: /credentials is a group of additional Mixin Kits
 mixins_dir=mixins
 # published repository of every Base image and Workload Kit, tagged by image name
 repository=dunearchitect/pi-box
@@ -58,8 +58,7 @@ build last, on no Base image.
   --release   Release build: linux/amd64 and linux/arm64, SBOM and provenance,
               fresh upstream content, and the version and snapshot tags.
               Requires main up-to-date with origin/main, a clean working tree,
-              no pending changesets, no local tags in any published repository
-              (dunearchitect/pi-box, or dunearchitect/<image> for a Mixin Kit),
+              no pending changesets, no local tags in any published repository,
               and the Docker containerd store.
 
   -h, --help  Show this help.
@@ -72,7 +71,7 @@ help_add() {
   cat <<'EOF'
 usage: bin/release add <image> (--patch | --minor | --major) [--description <text>]
 
-Write a changeset to <image directory>/.changeset/<slug>.<size>.md and print its
+Write a changeset to <image_directory>/.changeset/<slug>.<size>.md and print its
 path. 'bin/release images' lists each image's directory.
 The release size is required. Without --description, asks for a one-line
 changelog description. Does not stage or commit.
@@ -169,11 +168,11 @@ images() {
 }
 
 # Find every image: each directory with a VERSION in images/, mixins/, or mixins/credentials/
-# Names: images/<name> is <name>, mixins/<name> is <name>-mixin,
-#   and mixins/credentials/<name> is creds-<name>-mixin
 # usage: find_images
 # sets: image_dirs ("<image> <directory>" lines, directory relative to $root),
-#   in the order images/, mixins/, mixins/credentials/; exits if two directories are the same image
+# - images/<name> is <name>
+# - mixins/<name> is <name>-mixin
+# - mixins/credentials/<name> is creds-<name>-mixin
 find_images() {
   image_dirs=
   for version_file in "$root/$images_dir"/*/VERSION "$root/$mixins_dir"/*/VERSION "$root/$mixins_dir"/credentials/*/VERSION; do
@@ -201,10 +200,10 @@ image_dir() {
   printf '%s\n' "$image_dirs" | awk -v image="$1" 'NF && $1 == image { print $2; exit }'
 }
 
-# Find the image whose directory holds a path
+# Returns the image a given filepath is located in
 # usage: image_at <path relative to $root>
 # reads: image_dirs (from find_images)
-# sets: image, image_file (the path relative to the image's directory)
+# sets: image, image_file
 # returns: 0 if the path is in an image's directory, 1 otherwise
 image_at() {
   # the trailing / keeps images/pi-sbx from matching images/pi-sbx-docker/...
@@ -223,7 +222,7 @@ is_mixin_kit() {
   return 1
 }
 
-# The repository a release build tags an image in
+# The Docker Hub repository a release build tags an image in
 # usage: published_repository <image>
 # prints: dunearchitect/<image> for a Mixin Kit, otherwise dunearchitect/pi-box
 published_repository() {
@@ -387,7 +386,7 @@ EOF
 
 # grabs changeset files for each image and prints filepaths
 # usage: pending_changesets
-# prints: '<image directory>/.changeset/<name>.md' paths, one per line
+# prints: '<image_directory>/.changeset/<name>.md' paths, one per line
 pending_changesets() {
   for image in $(images); do
     dir=$(image_dir "$image")
@@ -842,7 +841,7 @@ cmd_cut() {
       fi
     } > "$changelog.new"
     mv "$changelog.new" "$changelog"
-    # Update <image directory>/VERSION
+    # Update <image_directory>/VERSION
     printf '%s\n' "$version" > "$dir/VERSION"
     # Remove consumed changesets
     git rm -q -- "$dir"/.changeset/*.md
@@ -987,7 +986,7 @@ EOF
   sizes= # "size <image> <1|2|3>" lines
   while IFS= read -r path; do
     [ -f "$path" ] || continue # skip deleted files, including changesets removed on this branch
-    # only include <image directory>/.changeset/*.md files
+    # only include <image_directory>/.changeset/*.md files
     image_at "$path" || continue
     case $image_file in
       .changeset/*/*) continue ;;
