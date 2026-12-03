@@ -60,7 +60,7 @@ capabilities:
         name: GH_TOKEN
         proxyManaged: true
         inject:
-          - {domain: github.com, header: Authorization, format: "Bearer %s"}
+          - {domain: github.com, scheme: basic, username: x-access-token}
           - {domain: api.github.com, header: Authorization, format: "Bearer %s"}
 
   - type: com.docker.sandbox/git-identity@1
