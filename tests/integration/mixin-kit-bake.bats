@@ -1,0 +1,111 @@
+# bats file_tags=mixin-kits
+load ../helpers/integration
+
+# Resolves the real docker-bake.hcl as a release would, without building.
+# `buildx bake --print` needs no daemon, so point Docker at a socket that does not exist
+unset DOCKER_CONTEXT
+export DOCKER_HOST="unix://$BATS_RUN_TMPDIR/no-docker.sock"
+
+setup_file() {
+  command -v jq > /dev/null || fail "Mixin Kit bake tests need jq"
+  docker buildx version > /dev/null 2>&1 \
+    || fail "Mixin Kit bake tests need the docker CLI with the buildx plugin"
+}
+
+setup() {
+  make_head_repo "$BATS_TEST_TMPDIR"
+  export_release_variables
+}
+
+# Export valid values for every variable a release requires, as bin/release and
+# the resolve-args hooks would
+# usage: export_release_variables
+export_release_variables() {
+  local images image
+  images=$(images_in "$repo")
+  for image in $images; do
+    export "$(printf '%s' "$image" | tr 'a-z-' 'A-Z_')_VERSION=0.1.0" # e.g. GITHUB_MIXIN_VERSION=0.1.0
+  done
+  export GITHUB_MIXIN_VERSION=0.3.0 CREDS_OPENCODE_MIXIN_VERSION=0.2.0
+  export CUT_RELEASE=true PI_VERSION=3.1.4 SNAPSHOT_DATE=20261201 GIT_SHA=test
+  export GH_VERSION=2.107.0
+  GH_SHA256_AMD64=$(printf '%064d' 1)
+  GH_SHA256_ARM64=$(printf '%064d' 2)
+  export GH_SHA256_AMD64 GH_SHA256_ARM64
+}
+
+# usage: bake_tags <bake-json> <target>
+# prints: the target's tags, sorted, one per line
+bake_tags() {
+  jq -r --arg target "$2" '.target[$target].tags[]' <<< "$1" | LC_ALL=C sort
+}
+
+exported_version() {
+  local variable
+  variable=$(printf '%s' "$1" | tr 'a-z-' 'A-Z_')_VERSION
+  printf '%s\n' "${!variable}"
+}
+
+@test "docker-bake.hcl: a release resolves github-mixin with the gh build args resolve-args prints" {
+  run -0 --separate-stderr docker buildx bake --print github-mixin
+
+  assert_equal "$(jq -r '.target["github-mixin"].args.ghVersion' <<< "$output")" 2.107.0
+  assert_equal "$(jq -r '.target["github-mixin"].args.ghSha256Amd64' <<< "$output")" "$GH_SHA256_AMD64"
+  assert_equal "$(jq -r '.target["github-mixin"].args.ghSha256Arm64' <<< "$output")" "$GH_SHA256_ARM64"
+}
+
+@test "docker-bake.hcl: a release requires every gh build arg" {
+  for row in "GH_VERSION|" "GH_VERSION|latest" \
+    "GH_SHA256_AMD64|" "GH_SHA256_AMD64|abc123" \
+    "GH_SHA256_ARM64|" "GH_SHA256_ARM64|abc123"; do
+    IFS='|' read -r variable value <<< "$row"
+
+    run --separate-stderr env "$variable=$value" docker buildx bake --print github-mixin
+    assert_failure
+    assert_stderr_contains "$variable"
+  done
+}
+
+@test "docker-bake.hcl: a release tags each Mixin Kit in its own repository, and not in dunearchitect/pi-box" {
+  run -0 --separate-stderr docker buildx bake --print mixin-kits
+
+  assert_mixin_kits_in "$repo"
+  kits=$(mixin_kits_in "$repo")
+  for image in $kits; do
+    version=$(exported_version "$image")
+    assert_equal "$(bake_tags "$output" "$image")" "$MIXIN_KIT_NAMESPACE/$image:$version
+$MIXIN_KIT_NAMESPACE/$image:${version}_20261201
+$MIXIN_KIT_NAMESPACE/$image:latest"
+  done
+}
+
+@test "docker-bake.hcl: a release gives each Mixin Kit its own version as its kitVersion arg and version annotation" {
+  run -0 --separate-stderr docker buildx bake --print mixin-kits
+  bake=$output
+
+  assert_mixin_kits_in "$repo"
+  kits=$(mixin_kits_in "$repo")
+  for image in $kits; do
+    version=$(exported_version "$image")
+    assert_equal "$(jq -r --arg target "$image" '.target[$target].args.kitVersion' <<< "$bake")" "$version"
+    run -0 jq -r --arg target "$image" '.target[$target].annotations[]' <<< "$bake"
+    assert_line "manifest:org.opencontainers.image.version=$version"
+  done
+}
+
+@test "docker-bake.hcl: a rebuild of the same release tags a new snapshot and installs the newer gh" {
+  run -0 --separate-stderr env SNAPSHOT_DATE=20261101 GH_VERSION=2.106.0 docker buildx bake --print github-mixin
+  earlier=$output
+  run -0 --separate-stderr env SNAPSHOT_DATE=20261201 GH_VERSION=2.107.0 docker buildx bake --print github-mixin
+  later=$output
+
+  # The version tag moves to the new build, beside its own snapshot tag
+  run -0 bake_tags "$earlier" github-mixin
+  assert_line "$MIXIN_KIT_NAMESPACE/github-mixin:0.3.0"
+  assert_line "$MIXIN_KIT_NAMESPACE/github-mixin:0.3.0_20261101"
+  run -0 bake_tags "$later" github-mixin
+  assert_line "$MIXIN_KIT_NAMESPACE/github-mixin:0.3.0"
+  assert_line "$MIXIN_KIT_NAMESPACE/github-mixin:0.3.0_20261201"
+  refute_line "$MIXIN_KIT_NAMESPACE/github-mixin:0.3.0_20261101"
+  assert_equal "$(jq -r '.target["github-mixin"].args.ghVersion' <<< "$later")" 2.107.0
+}

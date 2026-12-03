@@ -78,7 +78,7 @@ make_head_repo() {
   # Pipe through tar to copy only the listed files, keeping their paths and modes
   tar -C "$PROJECT_ROOT" --no-recursion -cf - "${files[@]}" | tar -x -C "$repo"
   # Remove copied changesets so the fixture starts with none pending
-  rm -rf "$repo"/images/*/.changeset
+  rm -rf "$repo"/images/*/.changeset "$repo"/mixins/*/.changeset "$repo"/mixins/credentials/*/.changeset
   init_fixture_repo
   add_fixture_origin
   export repo
@@ -100,6 +100,19 @@ write_changeset() {
   printf '%s\n' "$3" > "$repo/images/$1/.changeset/$2"
 }
 
+# Write docker-bake.hcl as the JSON the docker stub prints for it
+# usage: write_bake <bake-json>
+write_bake() {
+  printf '%s\n' "$1" > "$repo/docker-bake.hcl"
+}
+
+# Edit the fixture's docker-bake.hcl JSON with a jq filter
+# usage: edit_bake <jq-filter>
+edit_bake() {
+  jq "$1" "$repo/docker-bake.hcl" > "$repo/docker-bake.hcl.new"
+  mv "$repo/docker-bake.hcl.new" "$repo/docker-bake.hcl"
+}
+
 # Stage every change in $repo and commit it
 # usage: commit_all <message>
 commit_all() {
@@ -112,6 +125,14 @@ commit_all() {
 commit_and_push() {
   commit_all "$1"
   git -C "$repo" push -q origin main
+}
+
+# Stage every change in $repo, commit it, and push HEAD to origin's main,
+# so the release branch stays at origin/main as if each commit merged there
+# usage: commit_and_push_to_main <message>
+commit_and_push_to_main() {
+  commit_all "$1"
+  git -C "$repo" push -q origin HEAD:main
 }
 
 # ..:: Repo Inspection ::..
@@ -134,11 +155,48 @@ repo_state() {
 # usage: images_in <repo-dir>
 # prints: image names, one per line
 images_in() {
-  local version_file image
-  for version_file in "$1"/images/*/VERSION; do
-    image=${version_file%/VERSION} # strip `/VERSION`, leaving the image dir
-    printf '%s\n' "${image##*/}" # strip everything before the last slash, leaving the image name
+  images_under "$1" ''
+}
+
+# List the Base images and Workload Kits, which publish to dunearchitect/pi-box
+# usage: pibox_images_in <repo-dir>
+# prints: image names, one per line
+pibox_images_in() {
+  images_under "$1" images/
+}
+
+# List the Mixin Kits: mixins/<name> is <name>-mixin, mixins/credentials/<name> is creds-<name>-mixin
+# usage: mixin_kits_in <repo-dir>
+# prints: Mixin Kit image names in image-name order, one per line
+mixin_kits_in() {
+  images_under "$1" mixins/
+}
+
+images_under() (
+  set -o pipefail
+  "$1/bin/release" images | awk -v prefix="$2" 'index($2, prefix) == 1 { print $1 }'
+)
+
+# Guard tests that loop over images or refute errors, so they cannot pass with no Mixin Kits
+# usage: assert_mixin_kits_in <repo-dir>
+# fails: unless creds-opencode-mixin and github-mixin are both Mixin Kits in the repo
+assert_mixin_kits_in() {
+  local kits image
+  kits=$(mixin_kits_in "$1")
+  for image in creds-opencode-mixin github-mixin; do
+    [[ $'\n'$kits$'\n' == *$'\n'$image$'\n'* ]] \
+      || fail "expected $image among the Mixin Kits in $1; found: ${kits:-none}"
   done
+}
+
+# usage: version_in <repo-dir> <image>
+# prints: the image's VERSION
+version_in() {
+  local listing dir
+  listing=$("$1/bin/release" images) || return
+  dir=$(awk -v image="$2" '$1 == image { print $2 }' <<< "$listing")
+  [[ -n $dir ]] || { fail "expected $2 to be an image in $1"; return; }
+  printf '%s\n' "$(<"$1/$dir/VERSION")"
 }
 
 # ..:: Assertions ::..
@@ -175,7 +233,11 @@ stderr: $stderr"
 # usage: assert_no_changesets <image>
 # fails: if images/<image>/.changeset has any files
 assert_no_changesets() {
+  assert_no_changesets_in "images/$1"
+}
+
+assert_no_changesets_in() {
   # With no matches, the glob stays a literal pattern, so files[0] won't exist
-  local files=("$repo/images/$1"/.changeset/*)
+  local files=("$repo/$1"/.changeset/*)
   [[ ! -e ${files[0]} ]] || fail "expected no changesets in $1, found: ${files[*]}"
 }
