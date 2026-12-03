@@ -3,6 +3,7 @@ load ../helpers/integration
 setup_file() {
   require_integration_preconditions
   make_head_repo "$BATS_FILE_TMPDIR"
+  write_distinct_mixin_kit_versions
 }
 
 setup() {

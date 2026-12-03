@@ -145,6 +145,28 @@ images() {
 }
 
 find_images() {
+  unexpected_version=$(
+    cd "$root"
+    for top in "$images_dir" "$mixins_dir"; do
+      [ -d "$top" ] || continue
+      find "$top" -name VERSION -type f
+    done | sort | while IFS= read -r version_path; do
+      case $version_path in
+        (images/*/*/VERSION | mixins/credentials/*/*/VERSION | mixins/*/*/*/VERSION) layout=bad ;;
+        (images/*/VERSION | mixins/credentials/*/VERSION) layout=ok ;;
+        (mixins/credentials/VERSION) layout=bad ;;
+        (mixins/*/*/VERSION) layout=bad ;;
+        (mixins/*/VERSION) layout=ok ;;
+        (*) layout=bad ;;
+      esac
+      if [ "$layout" != ok ]; then
+        printf '%s\n' "$version_path"
+        break
+      fi
+    done
+  )
+  [ -z "$unexpected_version" ] \
+    || die unexpected-version "$unexpected_version" "Not a known image layout; a VERSION in images/ or mixins/ must be at images/<name>/VERSION, mixins/<name>/VERSION, or mixins/credentials/<name>/VERSION"
   image_dirs=$(
     for version_file in "$root/$images_dir"/*/VERSION; do
       [ -f "$version_file" ] || continue
@@ -155,7 +177,6 @@ find_images() {
       for version_file in "$root/$mixins_dir"/*/VERSION; do
         [ -f "$version_file" ] || continue
         dir=${version_file%/VERSION}
-        [ "${dir##*/}" != credentials ] || continue
         printf '%s-mixin %s\n' "${dir##*/}" "$mixins_dir/${dir##*/}"
       done
       for version_file in "$root/$mixins_dir"/credentials/*/VERSION; do
@@ -256,7 +277,7 @@ bake_group_targets() {
   # CUT_RELEASE false here to bypass --release validation while getting group targets
   printed=$(CUT_RELEASE=false docker buildx bake --print "$1") \
     || die bake-read-failed docker-bake.hcl "Cannot read the \"$1\" group"
-  printf '%s\n' "$printed" | jq -r '.target // {} | keys[]' \
+  printf '%s\n' "$printed" | jq -r '.target | keys[]' \
     || die bake-read-failed docker-bake.hcl "Cannot list the targets of the \"$1\" group"
 }
 

@@ -260,3 +260,8 @@ build_showing_steps() {
   [[ $(<"$capture/status") -eq 0 ]] || fail "bin/release $* failed; last lines of its output:
 $(tail -n 20 "$capture/stderr")"
 }
+
+write_distinct_mixin_kit_versions() {
+  printf '0.3.0\n' > "$repo/mixins/github/VERSION"
+  printf '0.2.0\n' > "$repo/mixins/credentials/opencode/VERSION"
+}

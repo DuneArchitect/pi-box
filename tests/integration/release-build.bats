@@ -3,6 +3,7 @@ load ../helpers/integration
 setup_file() {
   require_integration_preconditions
   make_head_repo "$BATS_FILE_TMPDIR"
+  write_distinct_mixin_kit_versions
   capture_resolve_args mixins/github "$BATS_FILE_TMPDIR/github-mixin.resolved"
   commit_and_push "Capture the gh release the build resolves"
 

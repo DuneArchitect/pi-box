@@ -1,18 +1,30 @@
 #!/bin/sh
 set -eu
 
-release=$(curl -fsSL -H 'Accept: application/vnd.github+json' https://api.github.com/repos/cli/cli/releases/latest)
+release=$(curl -fsSL -H 'Accept: application/vnd.github+json' https://api.github.com/repos/cli/cli/releases/latest) || {
+  echo "resolve-args: cannot read the latest cli/cli release from api.github.com (unreachable, or rate limited: unauthenticated requests are limited to 60 per hour)" >&2
+  exit 1
+}
 resolved=$(printf '%s\n' "$release" | jq -r '
   (.tag_name
     | if type == "string" and test("^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
       then ltrimstr("v")
       else error("latest release tag is not vX.Y.Z: \(.)") end) as $version
   | def sha256($arch):
-      [.assets[]? | select(.name == "gh_\($version)_linux_\($arch).tar.gz")
-        | .digest | select(type == "string" and test("^sha256:[0-9a-f]{64}$")) | ltrimstr("sha256:")]
-      | if length == 1 then .[0] else error("no SHA-256 digest for the linux \($arch) archive of gh \($version)") end;
+      "gh_\($version)_linux_\($arch).tar.gz" as $name
+      | [.assets[]? | select(.name == $name)]
+      | if length == 0 then error("no linux \($arch) archive in gh \($version)")
+        elif length > 1 then error("\(length) linux \($arch) archives named \($name) in gh \($version); expected one")
+        else .[0].digest
+          | if type == "string" and test("^sha256:[0-9a-f]{64}$") then ltrimstr("sha256:")
+            else error("no SHA-256 digest for the linux \($arch) archive of gh \($version)") end
+        end;
   "GH_VERSION=\($version)",
   "GH_SHA256_AMD64=\(sha256("amd64"))",
   "GH_SHA256_ARM64=\(sha256("arm64"))"
 ')
+[ -n "$resolved" ] || {
+  echo "resolve-args: the latest cli/cli release response from api.github.com was empty" >&2
+  exit 1
+}
 printf '%s\n' "$resolved"

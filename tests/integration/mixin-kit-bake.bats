@@ -25,6 +25,7 @@ export_release_variables() {
   for image in $(images_in "$repo"); do
     export "$(printf '%s' "$image" | tr 'a-z-' 'A-Z_')_VERSION=0.1.0" # e.g. GITHUB_MIXIN_VERSION=0.1.0
   done
+  export GITHUB_MIXIN_VERSION=0.3.0 CREDS_OPENCODE_MIXIN_VERSION=0.2.0
   export CUT_RELEASE=true PI_VERSION=3.1.4 SNAPSHOT_DATE=20261201 GIT_SHA=test
   export GH_VERSION=2.107.0
   GH_SHA256_AMD64=$(printf '%064d' 1)
@@ -36,6 +37,12 @@ export_release_variables() {
 # prints: the target's tags, sorted, one per line
 bake_tags() {
   jq -r --arg target "$2" '.target[$target].tags[]' <<< "$1" | LC_ALL=C sort
+}
+
+exported_version() {
+  local variable
+  variable=$(printf '%s' "$1" | tr 'a-z-' 'A-Z_')_VERSION
+  printf '%s\n' "${!variable}"
 }
 
 @test "docker-bake.hcl: a release resolves github-mixin with the gh build args resolve-args prints" {
@@ -61,10 +68,23 @@ bake_tags() {
 @test "docker-bake.hcl: a release tags each Mixin Kit in its own repository, and not in dunearchitect/pi-box" {
   run -0 --separate-stderr docker buildx bake --print mixin-kits
 
+  assert_mixin_kits_in "$repo"
   for image in $(mixin_kits_in "$repo"); do
-    assert_equal "$(bake_tags "$output" "$image")" "$MIXIN_KIT_NAMESPACE/$image:0.1.0
-$MIXIN_KIT_NAMESPACE/$image:0.1.0_20261201
+    version=$(exported_version "$image")
+    assert_equal "$(bake_tags "$output" "$image")" "$MIXIN_KIT_NAMESPACE/$image:$version
+$MIXIN_KIT_NAMESPACE/$image:${version}_20261201
 $MIXIN_KIT_NAMESPACE/$image:latest"
+  done
+}
+
+@test "docker-bake.hcl: a release gives each Mixin Kit its own version as its kitVersion arg and version label" {
+  run -0 --separate-stderr docker buildx bake --print mixin-kits
+
+  assert_mixin_kits_in "$repo"
+  for image in $(mixin_kits_in "$repo"); do
+    version=$(exported_version "$image")
+    assert_equal "$(jq -r --arg target "$image" '.target[$target].args.kitVersion' <<< "$output")" "$version"
+    assert_equal "$(jq -r --arg target "$image" '.target[$target].labels["org.opencontainers.image.version"]' <<< "$output")" "$version"
   done
 }
 
@@ -76,11 +96,11 @@ $MIXIN_KIT_NAMESPACE/$image:latest"
 
   # The version tag moves to the new build, beside its own snapshot tag
   run -0 bake_tags "$earlier" github-mixin
-  assert_line "$MIXIN_KIT_NAMESPACE/github-mixin:0.1.0"
-  assert_line "$MIXIN_KIT_NAMESPACE/github-mixin:0.1.0_20261101"
+  assert_line "$MIXIN_KIT_NAMESPACE/github-mixin:0.3.0"
+  assert_line "$MIXIN_KIT_NAMESPACE/github-mixin:0.3.0_20261101"
   run -0 bake_tags "$later" github-mixin
-  assert_line "$MIXIN_KIT_NAMESPACE/github-mixin:0.1.0"
-  assert_line "$MIXIN_KIT_NAMESPACE/github-mixin:0.1.0_20261201"
-  refute_line "$MIXIN_KIT_NAMESPACE/github-mixin:0.1.0_20261101"
+  assert_line "$MIXIN_KIT_NAMESPACE/github-mixin:0.3.0"
+  assert_line "$MIXIN_KIT_NAMESPACE/github-mixin:0.3.0_20261201"
+  refute_line "$MIXIN_KIT_NAMESPACE/github-mixin:0.3.0_20261101"
   assert_equal "$(jq -r '.target["github-mixin"].args.ghVersion' <<< "$later")" 2.107.0
 }

@@ -86,9 +86,9 @@ assert_prints_no_build_args() {
 @test "resolve-args: reads the gh version and both archive digests from one releases API response" {
   run -0 --separate-stderr "$hook"
 
-  assert_line "GH_VERSION=2.107.0"
-  assert_line "GH_SHA256_AMD64=$amd64_sha"
-  assert_line "GH_SHA256_ARM64=$arm64_sha"
+  assert_output "GH_VERSION=2.107.0
+GH_SHA256_AMD64=$amd64_sha
+GH_SHA256_ARM64=$arm64_sha"
   assert_equal "$(wc -l < "$curl_log" | tr -d ' ')" 1
   assert_equal "$(grep -c 'api\.github\.com/repos/cli/cli/releases' "$curl_log")" 1
 }
@@ -100,7 +100,22 @@ assert_prints_no_build_args() {
 }
 
 @test "resolve-args: prints no build args when the GitHub releases API rate limit is exceeded" {
-  printf '403\n' > "$response_status"
+  for status in 403 429; do
+    printf '%s\n' "$status" > "$response_status"
+
+    assert_prints_no_build_args
+    assert_stderr_contains "rate limit"
+  done
+}
+
+@test "resolve-args: prints no build args when the GitHub releases API response is empty" {
+  : > "$response_body"
+
+  assert_prints_no_build_args
+}
+
+@test "resolve-args: prints no build args when the GitHub releases API response is not JSON" {
+  printf '<html>Service Unavailable</html>\n' > "$response_body"
 
   assert_prints_no_build_args
 }
@@ -135,4 +150,32 @@ assert_prints_no_build_args() {
   edit_release '(.assets[] | select(.name | endswith("_linux_arm64.tar.gz")) | .digest) = null'
 
   assert_prints_no_build_args
+}
+
+@test "resolve-args: prints no build args when two linux amd64 archives share a name" {
+  for copy_digest in '"sha256:\("2" * 64)"' null; do
+    write_release v2.107.0
+    edit_release "(.assets[] | select(.name | endswith(\"_linux_amd64.tar.gz\"))) as \$archive
+      | .assets += [\$archive | .digest = $copy_digest]"
+
+    assert_prints_no_build_args
+    assert_stderr_contains "2 linux amd64 archives named gh_2.107.0_linux_amd64.tar.gz in gh 2.107.0; expected one"
+  done
+}
+
+@test "resolve-args: prints no build args when the linux amd64 archive has a malformed digest" {
+  for digest in "sha256:${amd64_sha^^}" "sha256:${amd64_sha:0:63}" "sha512:$amd64_sha$amd64_sha"; do
+    write_release v2.107.0
+    edit_release "(.assets[] | select(.name | endswith(\"_linux_amd64.tar.gz\")) | .digest) = \"$digest\""
+
+    assert_prints_no_build_args
+    assert_stderr_contains "no SHA-256 digest for the linux amd64 archive of gh 2.107.0"
+  done
+}
+
+@test "resolve-args: names the missing linux arm64 archive" {
+  edit_release 'del(.assets[] | select(.name | endswith("_linux_arm64.tar.gz")))'
+
+  assert_prints_no_build_args
+  assert_stderr_contains "no linux arm64 archive in gh 2.107.0"
 }
