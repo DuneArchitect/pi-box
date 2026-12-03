@@ -145,28 +145,6 @@ images() {
 }
 
 find_images() {
-  unexpected_version=$(
-    cd "$root"
-    for top in "$images_dir" "$mixins_dir"; do
-      [ -d "$top" ] || continue
-      find "$top" -name VERSION -type f
-    done | sort | while IFS= read -r version_path; do
-      case $version_path in
-        (images/*/*/VERSION | mixins/credentials/*/*/VERSION | mixins/*/*/*/VERSION) layout=bad ;;
-        (images/*/VERSION | mixins/credentials/*/VERSION) layout=ok ;;
-        (mixins/credentials/VERSION) layout=bad ;;
-        (mixins/*/*/VERSION) layout=bad ;;
-        (mixins/*/VERSION) layout=ok ;;
-        (*) layout=bad ;;
-      esac
-      if [ "$layout" != ok ]; then
-        printf '%s\n' "$version_path"
-        break
-      fi
-    done
-  )
-  [ -z "$unexpected_version" ] \
-    || die unexpected-version "$unexpected_version" "Not a known image layout; a VERSION in images/ or mixins/ must be at images/<name>/VERSION, mixins/<name>/VERSION, or mixins/credentials/<name>/VERSION"
   image_dirs=$(
     for version_file in "$root/$images_dir"/*/VERSION; do
       [ -f "$version_file" ] || continue

@@ -47,33 +47,6 @@ case ${1-} in # ${1-}: empty instead of an unset error when no args given
 esac
 # Any other args are assumed to be .bats files, passed through to bats as-is
 
-if [ "$check_tags" -eq 1 ]; then
-  unexpected_version=$(
-    cd "$root"
-    for top in images mixins; do
-      [ -d "$top" ] || continue
-      find "$top" -name VERSION -type f
-    done | sort | while IFS= read -r version_path; do
-      case $version_path in
-        (images/*/*/VERSION | mixins/credentials/*/*/VERSION | mixins/*/*/*/VERSION) layout=bad ;;
-        (images/*/VERSION | mixins/credentials/*/VERSION) layout=ok ;;
-        (mixins/credentials/VERSION) layout=bad ;;
-        (mixins/*/*/VERSION) layout=bad ;;
-        (mixins/*/VERSION) layout=ok ;;
-        (*) layout=bad ;;
-      esac
-      if [ "$layout" != ok ]; then
-        printf '%s\n' "$version_path"
-        break
-      fi
-    done
-  )
-  if [ -n "$unexpected_version" ]; then
-    echo "integration tests refuse to run while $unexpected_version is outside the known layouts: images/<name>/VERSION, mixins/<name>/VERSION, or mixins/credentials/<name>/VERSION" >&2
-    exit 1
-  fi
-fi
-
 if [ "$check_tags" -eq 1 ] && command -v docker >/dev/null 2>&1; then
   leftovers=$(
     docker image ls --format '{{.Repository}}:{{.Tag}}' dunearchitect/pi-box 2>/dev/null || true

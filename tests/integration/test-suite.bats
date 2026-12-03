@@ -80,18 +80,6 @@ EOF
   done
 }
 
-@test "bin/tests --int: refuses while a VERSION is outside the known layouts, before running any test" {
-  make_suite
-  stub_docker
-  mkdir -p "$suite/mixins/tools/something"
-  printf '0.1.0\n' > "$suite/mixins/tools/something/VERSION"
-
-  run -1 --separate-stderr "$suite/bin/tests" --int
-
-  assert_stderr_contains "mixins/tools/something/VERSION"
-  [[ ! -e $bats_ran ]] || fail "expected bin/tests --int to refuse before running bats"
-}
-
 @test "make_head_repo: the fixture repo has no pending Mixin Kit changesets" {
   # A stand-in working tree, so the test never writes changesets into pi-box's own
   local source=$BATS_TEST_TMPDIR/source
