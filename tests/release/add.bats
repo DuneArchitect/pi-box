@@ -98,18 +98,8 @@ assert_valid_slug() {
   assert_no_changesets pibox-test-alpha
 }
 
-@test "add: without an image, uses the image whose top directory it runs from" {
-  cd "$repo/images/pibox-test-beta-tools"
-
-  run -0 release add --patch --description "Refresh CA bundle"
-
-  assert_changeset_path "$output" pibox-test-beta-tools patch
-}
-
-@test "add: without an image, outside an image's top directory is a usage error that lists the images" {
-  mkdir "$repo/images/pibox-test-alpha/scout"
-
-  for dir in "$repo" "$repo/images" "$repo/images/pibox-test-alpha/scout" "$BATS_TEST_TMPDIR"; do
+@test "add: without an image is a usage error that lists the images, even from an image's directory" {
+  for dir in "$repo" "$repo/images/pibox-test-alpha"; do
     cd "$dir"
     run -2 --separate-stderr release add --patch --description "Refresh CA bundle"
     assert_error no-image

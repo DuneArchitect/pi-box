@@ -39,19 +39,6 @@ EOF
   PATH=$stub_dir:$PATH
 }
 
-# Write docker-bake.hcl as the JSON the docker stub prints for it
-# usage: write_bake <bake-json>
-write_bake() {
-  printf '%s\n' "$1" > "$repo/docker-bake.hcl"
-}
-
-# Edit the fixture's docker-bake.hcl JSON with a jq filter
-# usage: edit_bake <jq-filter>
-edit_bake() {
-  jq "$1" "$repo/docker-bake.hcl" > "$repo/docker-bake.hcl.new"
-  mv "$repo/docker-bake.hcl.new" "$repo/docker-bake.hcl"
-}
-
 # Make a material change to an image
 # usage: change_image <image>
 change_image() {

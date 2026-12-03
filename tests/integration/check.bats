@@ -76,7 +76,79 @@ edit_bake() {
 
   run -1 --separate-stderr release check
 
-  for image in $(images_in "$repo"); do
+  assert_mixin_kits_in "$repo"
+  images=$(images_in "$repo")
+  for image in $images; do
     assert_error missing-changeset "$image"
   done
+}
+
+# Append a block to docker-bake.hcl; bake merges a repeated target block into the
+# earlier one, so this changes a target without depending on how it is written
+# usage: append_bake <hcl>
+append_bake() {
+  printf '\n%s\n' "$1" >> "$repo/docker-bake.hcl"
+}
+
+# bats test_tags=mixin-kits
+@test "check: a change to only the github-mixin target in docker-bake.hcl is a material change to github-mixin only" {
+  append_bake 'target "github-mixin" {
+  labels = {
+    "pibox.test.changed" = "1"
+  }
+}'
+  commit_all "Change github-mixin's target"
+
+  run -1 --separate-stderr release check
+
+  assert_error missing-changeset github-mixin
+  images=$(images_in "$repo")
+  for image in $images; do
+    [[ $image == github-mixin ]] || refute_error "$image"
+  done
+}
+
+# bats test_tags=mixin-kits
+@test "check: Mixin Kits are not downstream images of agent-shell" {
+  printf '# change\n' >> "$repo/images/agent-shell/Dockerfile"
+  write_changeset agent-shell change.minor.md "Change agent-shell"
+  commit_all "Change agent-shell"
+
+  run -1 --separate-stderr release check
+
+  for image in agent-shell-docker pi-sbx pi-sbx-docker; do
+    assert_error downstream-changeset "$image"
+  done
+  assert_mixin_kits_in "$repo"
+  refute_error github-mixin
+  refute_error creds-opencode-mixin
+}
+
+# bats test_tags=mixin-kits
+@test "check: needs no network, and runs no resolve-args hook, to resolve the GitHub Mixin Kit" {
+  local hook_log=$BATS_TEST_TMPDIR/hooks.log curl_log=$BATS_TEST_TMPDIR/curl.log hook
+  [[ -f $repo/mixins/github/resolve-args && -x $repo/mixins/github/resolve-args ]] \
+    || fail "expected an executable resolve-args hook at mixins/github/resolve-args"
+  run -0 --separate-stderr docker buildx bake --print github-mixin
+  assert_equal "$(jq -r '.target | has("github-mixin")' <<< "$output")" true
+  : > "$hook_log"
+  : > "$curl_log"
+  # Every hook records that it ran, then fails as it would with api.github.com unreachable
+  while IFS= read -r hook; do
+    printf '#!/bin/sh\necho "${0%%/resolve-args}" >> %s\nexit 1\n' "$hook_log" > "$hook"
+    chmod +x "$hook"
+  done < <(find "$repo/images" "$repo/mixins" -name resolve-args -type f)
+  # On origin/main too, so the stubbed hooks are not a change on this branch
+  commit_and_push_to_main "Stub every resolve-args hook"
+  local stub_dir=$BATS_TEST_TMPDIR/stub-bin
+  mkdir -p "$stub_dir"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> %s\necho "curl: (6) Could not resolve host: api.github.com" >&2\nexit 6\n' "$curl_log" > "$stub_dir/curl"
+  chmod +x "$stub_dir/curl"
+  PATH=$stub_dir:$PATH
+
+  run -0 --separate-stderr release check
+
+  assert_no_stderr
+  assert_equal "$(<"$hook_log")" ""
+  assert_equal "$(<"$curl_log")" ""
 }

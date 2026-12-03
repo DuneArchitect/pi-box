@@ -48,11 +48,15 @@ esac
 # Any other args are assumed to be .bats files, passed through to bats as-is
 
 if [ "$check_tags" -eq 1 ] && command -v docker >/dev/null 2>&1; then
+  images=$("$root/bin/release" images)
   leftovers=$(
     docker image ls --format '{{.Repository}}:{{.Tag}}' dunearchitect/pi-box 2>/dev/null || true
-    for version_file in "$root"/images/*/VERSION; do
-      image=${version_file%/VERSION}
-      docker image ls --format '{{.Repository}}:{{.Tag}}' "${image##*/}" 2>/dev/null || true
+    printf '%s\n' "$images" | while read -r image dir; do
+      [ -n "$image" ] || continue
+      docker image ls --format '{{.Repository}}:{{.Tag}}' "$image" 2>/dev/null || true
+      case $dir in
+        (mixins/*) docker image ls --format '{{.Repository}}:{{.Tag}}' "dunearchitect/$image" 2>/dev/null || true ;;
+      esac
     done
   )
   if [ -n "$leftovers" ]; then
