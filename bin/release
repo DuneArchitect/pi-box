@@ -564,18 +564,18 @@ $pending"
       *) die no-containerd-store "" "Docker is not using the containerd image store, which --release builds need for multi-platform images and attestations; enable 'Use containerd for pulling and storing images' in Docker Desktop settings, or set \"features\": {\"containerd-snapshotter\": true} in daemon.json" ;;
     esac
     # Ensure no hanging tags
-    existing_tags=
-    tagged_repositories=
+    tagged=false
     for published in $(published_repositories); do
       tags=$(docker image ls --format '{{.Repository}}:{{.Tag}}' "$published")
       [ -n "$tags" ] || continue
-      existing_tags="$existing_tags $tags"
-      tagged_repositories="${tagged_repositories:+$tagged_repositories, }$published"
-    done
-    if [ -n "$existing_tags" ]; then
-      die local-tags-exist "$tagged_repositories" "Release builds require zero local tags for these repositories; remove these tags first:
+      tagged=true
+      printf 'bin/release ERROR [%s] %s: %s\n' local-tags-exist "$published" "Release builds require zero local tags for this repository; remove these tags first:
 
-docker image rm $(echo $existing_tags)"
+docker image rm $(echo $tags)
+" >&2
+    done
+    if $tagged; then
+      exit 1
     fi
   fi
 

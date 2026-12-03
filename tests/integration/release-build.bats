@@ -143,11 +143,13 @@ snapshot_date_of() {
 }
 
 # bats test_tags=mixin-kits
-@test "build --release: labels every Mixin Kit with the commit it was built from and its version" {
+@test "build --release: annotates every platform of every Mixin Kit with the commit it was built from and its version" {
   revision=$(head_commit)
   for image in $(mixin_kits_in "$repo"); do
-    assert_equal "$(image_label "$MIXIN_KIT_NAMESPACE/$image" org.opencontainers.image.revision)" "$revision"
-    assert_equal "$(image_label "$MIXIN_KIT_NAMESPACE/$image" org.opencontainers.image.version)" "$(version_in "$repo" "$image")"
+    for platform in linux/amd64 linux/arm64; do
+      assert_equal "$(platform_annotation "$MIXIN_KIT_NAMESPACE/$image" "$platform" org.opencontainers.image.revision)" "$revision"
+      assert_equal "$(platform_annotation "$MIXIN_KIT_NAMESPACE/$image" "$platform" org.opencontainers.image.version)" "$(version_in "$repo" "$image")"
+    done
   done
 }
 

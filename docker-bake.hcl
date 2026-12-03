@@ -310,9 +310,10 @@ target "github-mixin" {
     ghSha256Arm64 = GH_SHA256_ARM64
   }
   tags = mixin_kit_tags("github-mixin", GITHUB_MIXIN_VERSION)
-  labels = {
-    "org.opencontainers.image.version" = GITHUB_MIXIN_VERSION
-  }
+  annotations = [
+    "manifest:org.opencontainers.image.revision=${GIT_SHA}",
+    "manifest:org.opencontainers.image.version=${GITHUB_MIXIN_VERSION}",
+  ]
 }
 
 target "creds-opencode-mixin" {
@@ -323,7 +324,8 @@ target "creds-opencode-mixin" {
     kitVersion = CREDS_OPENCODE_MIXIN_VERSION
   }
   tags = mixin_kit_tags("creds-opencode-mixin", CREDS_OPENCODE_MIXIN_VERSION)
-  labels = {
-    "org.opencontainers.image.version" = CREDS_OPENCODE_MIXIN_VERSION
-  }
+  annotations = [
+    "manifest:org.opencontainers.image.revision=${GIT_SHA}",
+    "manifest:org.opencontainers.image.version=${CREDS_OPENCODE_MIXIN_VERSION}",
+  ]
 }

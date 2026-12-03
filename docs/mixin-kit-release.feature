@@ -453,8 +453,8 @@ Feature: Build and publish Mixin Kits with bin/release
       And the bake of "mixin-kits" used "--load --pull --no-cache"
       And every platform has an attestation
       And every platform has a "vnd.docker.sandbox.kit.descriptor" annotation
-      And its "org.opencontainers.image.revision" label is the commit it was built from
-      And its "org.opencontainers.image.version" label is its VERSION
+      And every platform has an "org.opencontainers.image.revision" annotation, the commit it was built from
+      And every platform has an "org.opencontainers.image.version" annotation, its VERSION
 
       Examples:
         | image                |
