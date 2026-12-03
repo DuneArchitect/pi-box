@@ -157,7 +157,7 @@ $bakes"
   assert_no_changesets_in mixins/credentials/opencode
 }
 
-@test "cut --dry-run: lists the images in images/, then Mixin Kits, each in image-name order" {
+@test "cut --dry-run: lists the images in images/, then Mixin Kits in mixins/, then in mixins/credentials/" {
   write_version pi-sbx 0.2.0
   write_changeset pi-sbx refresh.patch.md "Refresh CA bundle"
   write_kit_changeset mixins/github add-a-tool.minor.md "Add a tool"
@@ -167,8 +167,8 @@ $bakes"
   run -0 --separate-stderr release cut --dry-run
 
   assert_output "pi-sbx=0.2.1
-creds-opencode-mixin=0.1.1
-github-mixin=0.2.0"
+github-mixin=0.2.0
+creds-opencode-mixin=0.1.1"
   assert_equal "$(repo_state)" "$before"
 }
 

@@ -145,32 +145,21 @@ images() {
 }
 
 find_images() {
-  image_dirs=$(
-    for version_file in "$root/$images_dir"/*/VERSION; do
-      [ -f "$version_file" ] || continue
-      dir=${version_file%/VERSION}
-      printf '%s %s\n' "${dir##*/}" "$images_dir/${dir##*/}"
-    done
-    {
-      for version_file in "$root/$mixins_dir"/*/VERSION; do
-        [ -f "$version_file" ] || continue
-        dir=${version_file%/VERSION}
-        printf '%s-mixin %s\n' "${dir##*/}" "$mixins_dir/${dir##*/}"
-      done
-      for version_file in "$root/$mixins_dir"/credentials/*/VERSION; do
-        [ -f "$version_file" ] || continue
-        dir=${version_file%/VERSION}
-        printf 'creds-%s-mixin %s\n' "${dir##*/}" "$mixins_dir/credentials/${dir##*/}"
-      done
-    } | sort
-  )
-  duplicate=$(printf '%s\n' "$image_dirs" | awk '
-    NF && ($1 in dirs) { print $1, dirs[$1], $2; exit }
-    NF { dirs[$1] = $2 }')
-  if [ -n "$duplicate" ]; then
-    set -- $duplicate
-    die duplicate-image "$1" "Both $2 and $3 are this image; rename one"
-  fi
+  image_dirs=
+  for version_file in "$root/$images_dir"/*/VERSION "$root/$mixins_dir"/*/VERSION "$root/$mixins_dir"/credentials/*/VERSION; do
+    [ -f "$version_file" ] || continue
+    dir=${version_file#"$root"/}
+    dir=${dir%/VERSION}
+    name=${dir##*/}
+    case $dir in
+      "$mixins_dir"/credentials/*) name=creds-$name-mixin ;;
+      "$mixins_dir"/*) name=$name-mixin ;;
+    esac
+    other=$(image_dir "$name")
+    [ -z "$other" ] || die duplicate-image "$name" "Both $other and $dir are this image; rename one"
+    image_dirs="$image_dirs$name $dir
+"
+  done
 }
 
 image_dir() {

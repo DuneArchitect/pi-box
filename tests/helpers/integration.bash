@@ -257,8 +257,44 @@ build_showing_steps() {
     # A pipeline's status is its last command's, so save bin/release's to a file
     printf '%s\n' "$status" > "$capture/status"
   } | tee "$capture/stderr" | show_build_steps
-  [[ $(<"$capture/status") -eq 0 ]] || fail "bin/release $* failed; last lines of its output:
-$(tail -n 20 "$capture/stderr")"
+  [[ $(<"$capture/status") -ne 0 ]] || return 0
+  local steps records
+  steps=$(failed_build_steps "$capture/stderr")
+  records=$(build_record_commands "$capture/stderr")
+  fail "bin/release $* failed; last lines of its output:
+$(tail -n 20 "$capture/stderr")${steps:+
+
+Output of the failed build steps:
+$steps}${records:+
+
+Inspect the build:
+$records}"
+}
+
+failed_build_steps() {
+  awk '
+    NR == FNR {
+      if (/^#1 \[/) { split("", failed); start = FNR }
+      if ($1 ~ /^#[0-9]+$/ && $2 == "ERROR:") failed[$1] = 1
+      next
+    }
+    FNR >= start && ($1 in failed)
+  ' "$1" "$1" | tail -n 40
+}
+
+build_record_commands() {
+  local link builder ref
+  awk '
+    /^#1 \[/ { split("", links) }
+    match($0, /docker-desktop:\/\/dashboard\/build\/[^[:space:]]+/) { links[substr($0, RSTART, RLENGTH)] = 1 }
+    END { for (link in links) print link }
+  ' "$1" | sort | while IFS= read -r link; do
+    ref=${link##*/}
+    builder=${link#docker-desktop://dashboard/build/}
+    builder=${builder%%/*}
+    printf 'docker buildx history logs --builder %s %s\n' "$builder" "$ref"
+    printf 'docker buildx history open --builder %s %s\n' "$builder" "$ref"
+  done
 }
 
 write_distinct_mixin_kit_versions() {

@@ -103,3 +103,58 @@ EOF
   assert_no_changesets_in mixins/github
   assert_no_changesets_in mixins/credentials/opencode
 }
+
+write_failed_build_output() {
+  cat > "$1" <<'OUTPUT'
+#1 [internal] load local bake definitions
+#25 [agent-shell stage-0 1/2] RUN true
+#25 0.10 output of a step that passed in an earlier bake
+#25 DONE 0.2s
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/earlierbakeref
+#1 [internal] load local bake definitions
+#24 [agent-shell-docker linux/arm64 stage-0 1/2] RUN apt-get update
+#25 [agent-shell-docker linux/amd64 stage-0 1/2] RUN apt-get update
+#24 1.20 Get:1 https://download.docker.com/linux/debian trixie InRelease
+#25 2.31 E: Failed to fetch https://download.docker.com/linux/debian/dists/trixie/InRelease  404  Not Found
+#24 1.50 Reading package lists...
+#25 ERROR: process "/bin/bash -euo pipefail -c apt-get update" did not complete successfully: exit code: 100
+------
+ > [agent-shell-docker linux/amd64 stage-0 1/2] RUN apt-get update:
+------
+ERROR: target agent-shell-docker: failed to solve: exit code: 100
+View build details: docker-desktop://dashboard/build/desktop-linux/desktop-linux/failedbakeref
+bin/release ERROR [build-failed] Base image pass: Command failed: docker buildx bake --load base-images
+OUTPUT
+}
+
+@test "failed_build_steps: prints only the failed steps of the last bake" {
+  write_failed_build_output "$BATS_TEST_TMPDIR/build-output"
+
+  run -0 failed_build_steps "$BATS_TEST_TMPDIR/build-output"
+
+  assert_output '#25 [agent-shell-docker linux/amd64 stage-0 1/2] RUN apt-get update
+#25 2.31 E: Failed to fetch https://download.docker.com/linux/debian/dists/trixie/InRelease  404  Not Found
+#25 ERROR: process "/bin/bash -euo pipefail -c apt-get update" did not complete successfully: exit code: 100'
+}
+
+@test "build_record_commands: prints how to inspect each build of the last bake" {
+  write_failed_build_output "$BATS_TEST_TMPDIR/build-output"
+
+  run -0 build_record_commands "$BATS_TEST_TMPDIR/build-output"
+
+  assert_output 'docker buildx history logs --builder desktop-linux failedbakeref
+docker buildx history open --builder desktop-linux failedbakeref'
+}
+
+@test "build_showing_steps: a failed build shows the failed steps' output and how to inspect the build" {
+  write_failed_build_output "$BATS_TEST_TMPDIR/build-output"
+  release() { cat "$BATS_TEST_TMPDIR/build-output" >&2; return 1; }
+  mkdir -p "$BATS_TEST_TMPDIR/capture"
+
+  run -1 --separate-stderr build_showing_steps "$BATS_TEST_TMPDIR/capture" build --release 3> /dev/null
+
+  assert_stderr_contains "Output of the failed build steps:
+#25 [agent-shell-docker linux/amd64 stage-0 1/2] RUN apt-get update"
+  assert_stderr_contains "Inspect the build:
+docker buildx history logs --builder desktop-linux failedbakeref"
+}

@@ -113,7 +113,7 @@ Feature: Build and publish Mixin Kits with bin/release
   Rule: cut releases Mixin Kits with every other image
 
     @fast
-    Scenario: A dry run lists the images in images/, then Mixin Kits, each in image-name order
+    Scenario: A dry run lists the images in images/, then Mixin Kits in mixins/, then in mixins/credentials/
       Given "pi-sbx" at 0.2.0 has a pending "patch" changeset
       And "github-mixin" at 0.1.0 has a pending "minor" changeset
       And "creds-opencode-mixin" at 0.1.0 has a pending "patch" changeset
@@ -121,8 +121,8 @@ Feature: Build and publish Mixin Kits with bin/release
       Then it prints:
         """
         pi-sbx=0.2.1
-        creds-opencode-mixin=0.1.1
         github-mixin=0.2.0
+        creds-opencode-mixin=0.1.1
         """
       And nothing changes
 
@@ -507,8 +507,8 @@ Feature: Build and publish Mixin Kits with bin/release
       Then its output ends with:
         """
         docker push -a dunearchitect/pi-box
-        docker push -a dunearchitect/creds-opencode-mixin
         docker push -a dunearchitect/github-mixin
+        docker push -a dunearchitect/creds-opencode-mixin
         """
       And nothing has been pushed
 

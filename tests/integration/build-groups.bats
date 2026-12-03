@@ -463,8 +463,8 @@ docker buildx bake --load github-mixin"
 
   assert_line "docker buildx bake --load --pull --no-cache mixin-kits"
   assert_equal "$(printf '%s\n' "$output" | tail -n 3)" "docker push -a $PIBOX_REPOSITORY
-docker push -a $MIXIN_KIT_NAMESPACE/creds-opencode-mixin
-docker push -a $MIXIN_KIT_NAMESPACE/github-mixin"
+docker push -a $MIXIN_KIT_NAMESPACE/github-mixin
+docker push -a $MIXIN_KIT_NAMESPACE/creds-opencode-mixin"
   refute grep -q '^push' "$PIBOX_STUB_LOG"
 }
 
