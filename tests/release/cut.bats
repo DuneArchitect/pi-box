@@ -75,7 +75,7 @@ pibox-test-beta-tools=2.0.0"
   refute_output --partial pibox-test-beta-tools
 }
 
-@test "cut: writes the new version to image YAML" {
+@test "cut: writes the new version to the Kit descriptor" {
   write_changeset pibox-test-alpha tool.minor.md "Add a tool"
   commit_and_push_to_main "Add a changeset"
 
@@ -295,7 +295,7 @@ Drops expired intermediates."
   done
 }
 
-@test "cut --dry-run: accepts a single-quoted version in image YAML" {
+@test "cut --dry-run: accepts a single-quoted version in a Kit descriptor" {
   printf "version: '1.2.3'\n" > "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml"
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
 
@@ -315,7 +315,7 @@ Drops expired intermediates."
   assert_no_stderr
 }
 
-@test "cut: refuses duplicate top-level versions in image YAML" {
+@test "cut: refuses duplicate top-level versions in a Kit descriptor" {
   printf 'version: "1.2.3"\nversion: "1.2.4"\n' > "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml"
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
 
@@ -338,7 +338,7 @@ Drops expired intermediates."
   done
 
   : > "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml"
-  commit_and_push_to_main "Empty image YAML"
+  commit_and_push_to_main "Empty Kit descriptor"
   run -1 --separate-stderr release cut
   assert_error invalid-version images/pibox-test-alpha/pibox-test-alpha.yaml
 }

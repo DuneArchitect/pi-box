@@ -290,7 +290,7 @@ EOF
   assert_no_stderr
 }
 
-@test "check: a new image needs a changeset, and may add its own version YAML file" {
+@test "check: a new image needs a changeset, and may add its own Kit descriptor" {
   write_version pibox-test-delta 0.0.0
   printf 'FROM scratch\n' > "$repo/images/pibox-test-delta/Dockerfile"
   edit_bake '.target["pibox-test-delta"] = {"context": "images/pibox-test-delta"}'
@@ -332,7 +332,7 @@ EOF
   assert_no_stderr
 }
 
-@test "check: refuses edits to an existing image's version YAML or CHANGELOG.md" {
+@test "check: refuses edits to an existing image's Kit descriptor version or CHANGELOG.md" {
   git -C "$repo" switch -q main
   printf '## 0.1.0\n' > "$repo/images/pibox-test-alpha/CHANGELOG.md"
   commit_and_push "Add a changelog"
