@@ -34,13 +34,15 @@ Runs `bin/release build` and `bin/release build --release` against the real imag
 
 ## How to release
 
-Every image is defined by a directory under `images/` or `mixins/`. Under `images/`, the directory name matches both `<name>.dockerfile` and `<name>.yaml`; for example, `images/agent-shell/agent-shell.dockerfile` and `images/agent-shell/agent-shell.yaml`. Workload Kits follow the same convention (`images/pi/pi.dockerfile` and `images/pi/pi.yaml`). Top-level Mixin Kits use `<directory>-mixin` for both files (for example, `mixins/github/github-mixin.yaml` and `mixins/github/github-mixin.dockerfile`). Credential Mixin Kits use `creds-<directory>` (for example, `mixins/credentials/opencode/creds-opencode.yaml`).
+Every image is defined by a directory under `images/` or `mixins/`. For Workload Kits, the directory name is used for its Dockerfile and Kit descriptor– ex. `images/pi-docker/pi-docker.dockerfile` and `images/pi-docker/pi-docker.yaml`.  Top-level Mixin Kits use `<directory>-mixin` for both files (ex. `mixins/github/github-mixin.yaml` and `mixins/github/github-mixin.dockerfile`). Credential Mixin Kits use `creds-<directory>` (ex. `mixins/credentials/opencode/creds-opencode.yaml`).
 
-Release tooling pulls the version from the top-level `version` in a Kit descriptor. Base images are not Kits, so their image-named YAML file is used only to keep track of the version. `bin/release` writes changesets, cuts releases from them, and builds the images. The image version, `CHANGELOG.md`, and Docker version tags are the record of a release.
+Release tooling pulls the version from the top-level `version` in a Kit descriptor. Base images are not Kits, so their image-named YAML file is used only to keep track of the version, and they have a standard `Dockerfile`.
+
+`bin/release` writes changesets, cuts releases from them, and builds the images.
 
 ### Adding a changeset
 
-When a change has materially altered the images, usually by updating its `.dockerfile`, document the change with `bin/release add` and commit the resulting changeset along with the change.  Changes only to `*.md`, `scout/`, or `examples/` don't alter the image and need no changeset.
+When a change has materially altered the images, _(usually by updating its Dockerfile or Kit descriptor)_, document the change with `bin/release add` and commit the resulting changeset along with the change.  Changes that don't alter the image and need no changeset.
 
 Choose what version to bump by what changes for consumers of the image:
 
