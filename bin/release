@@ -61,6 +61,8 @@ build last, on no Base image.
               no pending changesets, no local tags in any published repository,
               and the Docker containerd store.
 
+Builds need jq and Mike Farah yq v4.
+
   -h, --help  Show this help.
 EOF
 }
@@ -91,9 +93,10 @@ usage: bin/release cut [--dry-run]
 
 Cut a release of every image with pending changesets: set the version in each image's canonical YAML from the
 largest size, prepend CHANGELOG.md, remove the changesets, and make one commit.
-Run by maintainers before publishing. Refuses unless on a release/* branch that
-matches origin/main, with no working changes. Commits the new versions to that
-branch; push it and open a pull request into main.
+Run by maintainers before publishing. Requires Mike Farah yq v4 to read
+canonical YAML versions. Refuses unless on a release/* branch that matches
+origin/main, with no working changes. Commits the new versions to that branch;
+push it and open a pull request into main.
 
   --dry-run   Print the image=version pairs a cut would release, and change
               nothing. Skips the branch / origin / clean-tree checks.
@@ -276,28 +279,30 @@ set_yaml_version() {
 }
 
 # Get an image's version from its canonical YAML
-# 1. finds the top-level `version:` line
-# 2. rejects a missing or duplicated version, or one that is not X.Y.Z
+# 1. uses yq to read exactly one top-level `version` value
+# 2. validates the value as X.Y.Z
 # usage: version_of <image>
-# prints: X.Y.Z; exits if the version is invalid
+# prints: X.Y.Z; exits if yq is missing or the version is invalid
 version_of() {
   yaml_file=$(image_yaml "$1")
-  awk '
-    /^version:[[:space:]]/ { lines++; value = $0 }
-    END {
-      if (lines != 1) exit 1
-      sub(/^version:[[:space:]]*/, "", value)
-      sub(/[[:space:]]*#.*$/, "", value)
-      sub(/[[:space:]]+$/, "", value)
-      quote = substr(value, 1, 1)
-      if ((quote == "\"" || quote == sprintf("%c", 39)) &&
-          substr(value, length(value), 1) == quote) {
-        value = substr(value, 2, length(value) - 2)
-      }
-      if (value !~ /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/) exit 1
-      print value
-    }
-  ' "$root/$yaml_file" || die invalid-version "$yaml_file" "Must have a single top-level version: X.Y.Z"
+  command -v yq >/dev/null 2>&1 \
+    || die missing-dependency yq "Needed by bin/release build and cut to read canonical YAML versions; install Mike Farah yq v4"
+  version=$(yq -r '
+    if ([keys[] | select(. == "version")] | length) != 1 then
+      error("expected exactly one top-level version")
+    else
+      .version
+    end
+  ' "$root/$yaml_file" 2>/dev/null) \
+    || die invalid-version "$yaml_file" "Must have a single top-level version: X.Y.Z"
+  case $version in
+    *'
+'*) die invalid-version "$yaml_file" "Must have a single top-level version: X.Y.Z" ;;
+  esac
+  printf '%s\n' "$version" \
+    | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' \
+    || die invalid-version "$yaml_file" "Must have a single top-level version: X.Y.Z"
+  printf '%s\n' "$version"
 }
 
 # Format image name into docker-bake var

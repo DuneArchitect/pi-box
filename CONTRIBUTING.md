@@ -13,13 +13,13 @@ bin/tests tests/release/cut.bats       # specific files
 
 ### Fast tier (`tests/release/`)
 
-Covers `add`, `cut`, `check`, `build` argument checks, and the command dispatcher. It needs `jq`, but no Docker daemon: the helpers point `DOCKER_HOST` at a socket that doesn't exist, so any Docker call fails. Each test runs `bin/release` against a throwaway git repo with synthetic images (`pibox-test-alpha`, `pibox-test-beta-tools`) and ignores your global git config. Run it before every pull request.
+Covers `add`, `cut`, `check`, `build` argument checks, and the command dispatcher. It needs `jq` and Mike Farah `yq` v4, but no Docker daemon: the helpers point `DOCKER_HOST` at a socket that doesn't exist, so any Docker call fails. Each test runs `bin/release` against a throwaway git repo with synthetic images (`pibox-test-alpha`, `pibox-test-beta-tools`) and ignores your global git config. Run it before every pull request.
 
 ### Integration tier (`tests/integration/`)
 
 Runs `bin/release build` and `bin/release build --release` against the real images (this is extremely slow). It needs:
 
-- `jq` and `curl`
+- `jq`, Mike Farah `yq` v4, and `curl`
 - A running Docker daemon with the containerd image store
 - No local tags for the publish targets. The suite refuses to start otherwise and prints the `docker image rm` command to clear them. Tagged images created by the test are removed upon completion.
 - `tests/integration/build-groups.bats` is the exception: it checks how `bin/release build` reads the `base-images` and `workload-kits` groups from `docker-bake.hcl`, using the real `docker buildx bake --print` and a stub for every other Docker call.

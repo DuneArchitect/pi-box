@@ -16,14 +16,15 @@ usage() {
 usage: bin/tests [--all | --int | <file.bats>...]
 
 Runs the fast tier: bin/release requirements that need no Docker daemon.
+The fast tier needs jq and Mike Farah yq v4.
 
   --all       Also run the integration tier.
   --int       Run only the integration tier.
   -h, --help  Show this help.
 
 The integration tier does real Docker builds of the real images. It needs
-Docker with the containerd image store, jq, curl, and no local tags for
-any image's in the repo.
+Docker with the containerd image store, jq, Mike Farah yq v4, curl, and no
+local tags for any image in the repo.
 EOF
 }
 

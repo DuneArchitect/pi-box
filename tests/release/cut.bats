@@ -305,6 +305,25 @@ Drops expired intermediates."
   assert_no_stderr
 }
 
+@test "cut --dry-run: reads an unquoted YAML version with a comment" {
+  printf 'version: 1.2.3 # current release\n' > "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml"
+  write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
+
+  run -0 --separate-stderr release cut --dry-run
+
+  assert_output "pibox-test-alpha=1.2.4"
+  assert_no_stderr
+}
+
+@test "cut: refuses a canonical YAML with duplicate top-level versions" {
+  printf 'version: "1.2.3"\nversion: "1.2.4"\n' > "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml"
+  write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
+
+  run -1 --separate-stderr release cut --dry-run
+
+  assert_error invalid-version images/pibox-test-alpha/pibox-test-alpha.yaml
+}
+
 @test "cut: refuses to release an image whose canonical YAML version is not a single X.Y.Z line" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
   for version in "1.2" "01.2.3" "1.2.3
