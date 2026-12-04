@@ -134,7 +134,7 @@ capture_github_mixin_args() {
 }
 
 # usage: assert_mixin_kit_descriptor <image>
-# fails: if the kit image has no descriptor annotation, or it is not a Mixin Kit at the image's VERSION
+# fails: if the kit image has no descriptor annotation, or it is not a Mixin Kit at the image's version
 assert_mixin_kit_descriptor() {
   run -0 image_annotation_keys "$1"
   assert_line vnd.docker.sandbox.kit.descriptor
@@ -145,7 +145,7 @@ assert_mixin_kit_descriptor() {
 }
 
 # bats test_tags=mixin-kits
-@test "build github-mixin: the kit image is a Mixin Kit at github-mixin's VERSION" {
+@test "build github-mixin: the kit image is a Mixin Kit at github-mixin's version" {
   build_showing_steps "$BATS_TEST_TMPDIR" build github-mixin
 
   assert_image_exists github-mixin
@@ -153,7 +153,7 @@ assert_mixin_kit_descriptor() {
 }
 
 # bats test_tags=mixin-kits
-@test "build creds-opencode-mixin: the kit image is a Mixin Kit at creds-opencode-mixin's VERSION" {
+@test "build creds-opencode-mixin: the kit image is a Mixin Kit at creds-opencode-mixin's version" {
   build_showing_steps "$BATS_TEST_TMPDIR" build creds-opencode-mixin
 
   assert_image_exists creds-opencode-mixin
@@ -226,22 +226,21 @@ printed: $(<"$github_resolved")"
 }
 
 # bats test_tags=mixin-kits
-@test "github.yaml: has no fallback for kitVersion, ghVersion, ghSha256Amd64, or ghSha256Arm64" {
+@test "github-mixin.yaml: has no fallback for ghVersion, ghSha256Amd64, or ghSha256Arm64" {
   capture_github_mixin_args
   local args=(
-    "kitVersion=$(version_in "$repo" github-mixin)"
     "ghVersion=$(resolved_arg "$github_resolved" GH_VERSION)"
     "ghSha256Amd64=$(resolved_arg "$github_resolved" GH_SHA256_AMD64)"
     "ghSha256Arm64=$(resolved_arg "$github_resolved" GH_SHA256_ARM64)"
   )
-  local build=(docker buildx build --progress=plain --load -t github-mixin -f "$repo/mixins/github/github.yaml")
+  local build=(docker buildx build --progress=plain --load -t github-mixin -f "$repo/mixins/github/github-mixin.yaml")
 
   # With every arg, the descriptor builds, so each failure below is the missing arg
   run -0 --separate-stderr "${build[@]}" "${args[@]/#/--build-arg=}" "$repo/mixins/github"
   remove_tags github-mixin
 
   local missing arg build_args
-  for missing in kitVersion ghVersion ghSha256Amd64 ghSha256Arm64; do
+  for missing in ghVersion ghSha256Amd64 ghSha256Arm64; do
     build_args=()
     for arg in "${args[@]}"; do
       [[ ${arg%%=*} == "$missing" ]] || build_args+=("--build-arg=$arg")

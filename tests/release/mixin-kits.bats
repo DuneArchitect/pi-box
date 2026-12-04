@@ -3,14 +3,12 @@ load ../helpers/fast
 
 setup() {
   make_synthetic_repo
-  write_kit_version mixins/github 0.1.0
-  write_kit_version mixins/credentials/opencode 0.1.0
-  printf 'kind: mixin\n' > "$repo/mixins/github/github.yaml"
+  write_kit_yaml mixins/github github-mixin 0.1.0
+  write_kit_yaml mixins/credentials/opencode creds-opencode-mixin 0.1.0
   printf 'FROM scratch\n' > "$repo/mixins/github/github.dockerfile"
-  printf 'kind: mixin\n' > "$repo/mixins/credentials/opencode/opencode.yaml"
   write_bake '{"target": {
-    "github-mixin": {"context": "mixins/github", "dockerfile": "github.yaml"},
-    "creds-opencode-mixin": {"context": "mixins/credentials/opencode", "dockerfile": "opencode.yaml"}
+    "github-mixin": {"context": "mixins/github", "dockerfile": "github-mixin.yaml"},
+    "creds-opencode-mixin": {"context": "mixins/credentials/opencode", "dockerfile": "creds-opencode-mixin.yaml"}
   }}'
   commit_and_push "Mixin Kits"
   stub_docker
@@ -37,9 +35,9 @@ EOF
   PATH=$stub_dir:$PATH
 }
 
-write_kit_version() {
+write_kit_yaml() {
   mkdir -p "$repo/$1"
-  printf '%s\n' "$2" > "$repo/$1/VERSION"
+  printf 'kind: mixin\nversion: "%s"\n' "$3" > "$repo/$1/$2.yaml"
 }
 
 write_kit_changeset() {
@@ -94,7 +92,7 @@ $bakes"
   assert_error unknown-image nope-mixin
 }
 
-@test "build: a directory in mixins/ without a VERSION is not an image" {
+@test "build: a directory in mixins/ without a canonical YAML is not an image" {
   for row in "mixins/draft draft-mixin" "mixins/credentials/draft creds-draft-mixin"; do
     directory=${row% *}
     image=${row#* }
@@ -110,7 +108,7 @@ $bakes"
   for row in "images/github-mixin github-mixin mixins/github" \
     "mixins/creds-opencode creds-opencode-mixin mixins/credentials/opencode"; do
     read -r other_directory image directory <<< "$row"
-    write_kit_version "$other_directory" 0.1.0
+    write_kit_yaml "$other_directory" "$image" 0.1.0
 
     run -1 --separate-stderr release cut --dry-run
     assert_error duplicate-image "$image"
@@ -121,12 +119,12 @@ $bakes"
   done
 }
 
-@test "build: an invalid Mixin Kit VERSION is refused before anything builds" {
-  write_kit_version mixins/github bogus
+@test "build: an invalid Mixin Kit version is refused before anything builds" {
+  write_kit_yaml mixins/github github-mixin bogus
 
   run -1 --separate-stderr release build
 
-  assert_error invalid-version mixins/github/VERSION
+  assert_error invalid-version mixins/github/github-mixin.yaml
   assert_nothing_built
 }
 
@@ -196,13 +194,13 @@ creds-opencode-mixin=0.1.1"
 
   run -0 --separate-stderr release cut
 
-  assert_equal "$(<"$repo/mixins/github/VERSION")" "0.2.0"
+  assert_equal "$(version_in "$repo" github-mixin)" "0.2.0"
   assert_equal "$(<"$repo/mixins/github/CHANGELOG.md")" "## 0.2.0 — $today
 - Add a tool"
   assert_no_changesets_in mixins/github
   run -0 git -C "$repo" ls-files mixins/github/.changeset
   refute_output
-  assert_equal "$(<"$repo/mixins/credentials/opencode/VERSION")" "0.1.0"
+  assert_equal "$(version_in "$repo" creds-opencode-mixin)" "0.1.0"
   [[ ! -e $repo/mixins/credentials/opencode/CHANGELOG.md ]]
   run -0 git -C "$repo" show --name-only --format= HEAD
   refute_output --partial mixins/credentials
@@ -213,22 +211,22 @@ creds-opencode-mixin=0.1.1"
 
 @test "cut: a Mixin Kit's first release starts from 0.0.0" {
   git -C "$repo" switch -q -c release/test
-  write_kit_version mixins/credentials/opencode 0.0.0
+  write_kit_yaml mixins/credentials/opencode creds-opencode-mixin 0.0.0
   write_kit_changeset mixins/credentials/opencode first-release.minor.md "First release"
   commit_and_push_to_main "Add a changeset"
 
   run -0 --separate-stderr release cut
 
-  assert_equal "$(<"$repo/mixins/credentials/opencode/VERSION")" "0.1.0"
+  assert_equal "$(version_in "$repo" creds-opencode-mixin)" "0.1.0"
 }
 
 @test "check: a material change to a Mixin Kit's directory needs a changeset" {
   for row in \
-    "mixins/github/github.yaml github-mixin" \
+    "mixins/github/github-mixin.yaml github-mixin" \
     "mixins/github/github.dockerfile github-mixin" \
     "mixins/github/resolve-args github-mixin" \
     "mixins/github/.dockerignore github-mixin" \
-    "mixins/credentials/opencode/opencode.yaml creds-opencode-mixin" \
+    "mixins/credentials/opencode/creds-opencode-mixin.yaml creds-opencode-mixin" \
     "mixins/credentials/opencode/.dockerignore creds-opencode-mixin"; do
     path=${row% *}
     image=${row#* }
@@ -259,7 +257,7 @@ creds-opencode-mixin=0.1.1"
 
 @test "check: a changeset satisfies the check for a Mixin Kit" {
   start_feature_branch
-  printf 'changed\n' >> "$repo/mixins/github/github.yaml"
+  printf 'changed\n' >> "$repo/mixins/github/github-mixin.yaml"
   commit_all "Change github-mixin"
 
   run -1 --separate-stderr release check
@@ -284,19 +282,19 @@ creds-opencode-mixin=0.1.1"
   assert_no_stderr
 }
 
-@test "check: refuses edits to a Mixin Kit's VERSION or CHANGELOG.md" {
+@test "check: refuses edits to a Mixin Kit's canonical YAML version or CHANGELOG.md" {
   printf '## 0.1.0\n' > "$repo/mixins/github/CHANGELOG.md"
   printf '## 0.1.0\n' > "$repo/mixins/credentials/opencode/CHANGELOG.md"
   commit_and_push "Add changelogs"
 
   for file in \
-    mixins/github/VERSION \
+    mixins/github/github-mixin.yaml \
     mixins/github/CHANGELOG.md \
-    mixins/credentials/opencode/VERSION \
+    mixins/credentials/opencode/creds-opencode-mixin.yaml \
     mixins/credentials/opencode/CHANGELOG.md; do
     start_feature_branch
     case $file in
-      */VERSION) printf '0.2.0\n' > "$repo/$file" ;;
+      *.yaml) set_kit_yaml_version "$repo/$file" 0.2.0 ;;
       *) printf '## 0.2.0\n' >> "$repo/$file" ;;
     esac
     commit_all "Edit $file"
@@ -321,12 +319,12 @@ creds-opencode-mixin=0.1.1"
 }
 
 @test "check: bringing an existing Mixin Kit into the release flow" {
-  rm "$repo/mixins/credentials/opencode/VERSION"
+  rm "$repo/mixins/credentials/opencode/creds-opencode-mixin.yaml"
   edit_bake 'del(.target["creds-opencode-mixin"])'
   commit_and_push "creds-opencode-mixin before the release flow"
   start_feature_branch
-  write_kit_version mixins/credentials/opencode 0.0.0
-  edit_bake '.target["creds-opencode-mixin"] = {"context": "mixins/credentials/opencode", "dockerfile": "opencode.yaml"}'
+  write_kit_yaml mixins/credentials/opencode creds-opencode-mixin 0.0.0
+  edit_bake '.target["creds-opencode-mixin"] = {"context": "mixins/credentials/opencode", "dockerfile": "creds-opencode-mixin.yaml"}'
   commit_all "Bring creds-opencode-mixin into the release flow"
 
   run -1 --separate-stderr release check

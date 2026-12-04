@@ -13,7 +13,7 @@ variable "GIT_SHA" {
   default = ""
 }
 
-# VERSION from each image
+# Canonical YAML version from each image
 variable "AGENT_SHELL_VERSION" {
   default = ""
 
@@ -270,9 +270,8 @@ target "agent-shell-docker" {
 target "pi-sbx" {
   inherits   = ["_common"]
   context    = "images/pi-sbx"
-  dockerfile = "pi.yaml"
+  dockerfile = "pi-sbx.yaml"
   args = {
-    kitVersion = PI_SBX_VERSION
     piVersion  = PI_VERSION
     # The Kit frontend does not support contexts, so the Base image is passed as an arg
     baseImage  = base_image_tag("agent-shell", AGENT_SHELL_DIGEST)
@@ -286,9 +285,8 @@ target "pi-sbx" {
 target "pi-sbx-docker" {
   inherits   = ["_common"]
   context    = "images/pi-sbx-docker"
-  dockerfile = "pi.yaml"
+  dockerfile = "pi-sbx-docker.yaml"
   args = {
-    kitVersion = PI_SBX_DOCKER_VERSION
     piVersion  = PI_VERSION
     # The Kit frontend does not support contexts, so the Base image is passed as an arg
     baseImage  = base_image_tag("agent-shell-docker", AGENT_SHELL_DOCKER_DIGEST)
@@ -302,9 +300,8 @@ target "pi-sbx-docker" {
 target "github-mixin" {
   inherits   = ["_common"]
   context    = "mixins/github"
-  dockerfile = "github.yaml"
+  dockerfile = "github-mixin.yaml"
   args = {
-    kitVersion    = GITHUB_MIXIN_VERSION
     ghVersion     = GH_VERSION
     ghSha256Amd64 = GH_SHA256_AMD64
     ghSha256Arm64 = GH_SHA256_ARM64
@@ -319,10 +316,7 @@ target "github-mixin" {
 target "creds-opencode-mixin" {
   inherits   = ["_common"]
   context    = "mixins/credentials/opencode"
-  dockerfile = "opencode.yaml"
-  args = {
-    kitVersion = CREDS_OPENCODE_MIXIN_VERSION
-  }
+  dockerfile = "creds-opencode-mixin.yaml"
   tags = mixin_kit_tags("creds-opencode-mixin", CREDS_OPENCODE_MIXIN_VERSION)
   annotations = [
     "manifest:org.opencontainers.image.revision=${GIT_SHA}",

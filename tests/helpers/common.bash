@@ -86,11 +86,11 @@ make_head_repo() {
 }
 
 # ..:: Fixture Files ::..
-# Write an image's VERSION file, creating its images/<image> directory if needed
+# Write an image's canonical YAML file, creating its images/<image> directory if needed
 # usage: write_version <image> <X.Y.Z>
 write_version() {
   mkdir -p "$repo/images/$1"
-  printf '%s\n' "$2" > "$repo/images/$1/VERSION"
+  printf 'version: "%s"\n' "$2" > "$repo/images/$1/$1.yaml"
 }
 
 # Write a changeset file for an image
@@ -98,6 +98,16 @@ write_version() {
 write_changeset() {
   mkdir -p "$repo/images/$1/.changeset"
   printf '%s\n' "$3" > "$repo/images/$1/.changeset/$2"
+}
+
+# Set the top-level version in a canonical YAML file, preserving the rest
+# usage: set_kit_yaml_version <file> <X.Y.Z>
+set_kit_yaml_version() {
+  awk -v version="$2" '
+    /^version:[[:space:]]/ && !replaced { printf "version: \"%s\"\n", version; replaced = 1; next }
+    { print }
+  ' "$1" > "$1.new"
+  mv "$1.new" "$1"
 }
 
 # Write docker-bake.hcl as the JSON the docker stub prints for it
@@ -190,13 +200,13 @@ assert_mixin_kits_in() {
 }
 
 # usage: version_in <repo-dir> <image>
-# prints: the image's VERSION
+# prints: the image's version from its canonical YAML
 version_in() {
   local listing dir
   listing=$("$1/bin/release" images) || return
   dir=$(awk -v image="$2" '$1 == image { print $2 }' <<< "$listing")
   [[ -n $dir ]] || { fail "expected $2 to be an image in $1"; return; }
-  printf '%s\n' "$(<"$1/$dir/VERSION")"
+  awk -F'"' '/^version:/ { print $2; exit }' "$1/$dir/$2.yaml"
 }
 
 # ..:: Assertions ::..

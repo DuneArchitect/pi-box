@@ -104,7 +104,7 @@ EOF
 
 @test "check: changes to a directory outside images/ named like an image are not material changes" {
   mkdir -p "$repo/pibox-test-gamma"
-  printf '0.1.0\n' > "$repo/pibox-test-gamma/VERSION"
+  printf 'version: "0.1.0"\n' > "$repo/pibox-test-gamma/pibox-test-gamma.yaml"
   printf 'FROM scratch\n' > "$repo/pibox-test-gamma/Dockerfile"
   commit_all "Add a root-level gamma directory"
 
@@ -290,7 +290,7 @@ EOF
   assert_no_stderr
 }
 
-@test "check: a new image needs a changeset, and may add its own VERSION" {
+@test "check: a new image needs a changeset, and may add its own canonical YAML" {
   write_version pibox-test-delta 0.0.0
   printf 'FROM scratch\n' > "$repo/images/pibox-test-delta/Dockerfile"
   edit_bake '.target["pibox-test-delta"] = {"context": "images/pibox-test-delta"}'
@@ -299,7 +299,7 @@ EOF
   run -1 --separate-stderr release check
 
   assert_error missing-changeset pibox-test-delta
-  refute_error images/pibox-test-delta/VERSION
+  refute_error images/pibox-test-delta/pibox-test-delta.yaml
 
   write_changeset pibox-test-delta add-delta.minor.md "Add delta"
   commit_all "Add delta changeset"
@@ -309,7 +309,16 @@ EOF
   assert_no_stderr
 }
 
-@test "check: refuses edits to an existing VERSION or CHANGELOG.md" {
+@test "check: a Base image's release-metadata YAML change is not material" {
+  printf 'description: Not a build input\n' >> "$repo/images/pibox-test-gamma/pibox-test-gamma.yaml"
+  commit_all "Add release metadata"
+
+  run -0 --separate-stderr release check
+
+  assert_no_stderr
+}
+
+@test "check: refuses edits to an existing canonical YAML version or CHANGELOG.md" {
   git -C "$repo" switch -q main
   printf '## 0.1.0\n' > "$repo/images/pibox-test-alpha/CHANGELOG.md"
   commit_and_push "Add a changelog"
@@ -320,7 +329,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_error edited-release-file images/pibox-test-gamma/VERSION
+  assert_error edited-release-file images/pibox-test-gamma/pibox-test-gamma.yaml
   assert_error edited-release-file images/pibox-test-alpha/CHANGELOG.md
 }
 

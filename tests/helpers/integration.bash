@@ -300,6 +300,6 @@ build_record_commands() {
 }
 
 write_distinct_mixin_kit_versions() {
-  printf '0.3.0\n' > "$repo/mixins/github/VERSION"
-  printf '0.2.0\n' > "$repo/mixins/credentials/opencode/VERSION"
+  set_kit_yaml_version "$repo/mixins/github/github-mixin.yaml" 0.3.0
+  set_kit_yaml_version "$repo/mixins/credentials/opencode/creds-opencode-mixin.yaml" 0.2.0
 }

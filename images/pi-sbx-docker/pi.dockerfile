@@ -3,7 +3,7 @@
 # Image for the `pi-sbx-docker` docker sandbox Workload Kit:
 # Runs the Pi coding agent on the `agent-shell-docker` Base image.
 #
-# Built through the Kit descriptor (pi.yaml), which supplies PI_VERSION and BASE_IMAGE.
+# Built through the Kit descriptor (pi-sbx-docker.yaml), which supplies PI_VERSION and BASE_IMAGE.
 # Build from the repo root, on the agent-shell-docker built in the same run, with:
 #   bin/release build pi-sbx-docker
 
@@ -53,7 +53,7 @@ ENV PI_TELEMETRY=0 \
 USER agent
 
 # Installs Pi as the agent user, then verifies the installed version matches
-# the "provides" described in pi.yaml, passed in as PI_VERSION.
+# the "provides" described in pi-sbx-docker.yaml, passed in as PI_VERSION.
 # (In practice this is set by ./resolve_args during bin/release)
 ARG PI_VERSION
 RUN --mount=type=bind,from=pi-installer,source=/install.sh,target=/tmp/pi-install.sh \

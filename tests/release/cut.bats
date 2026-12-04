@@ -69,19 +69,19 @@ pibox-test-beta-tools=2.0.0"
 
   run -0 release cut
 
-  assert_equal "$(<"$repo/images/pibox-test-beta-tools/VERSION")" "1.2.3"
+  assert_equal "$(version_in "$repo" pibox-test-beta-tools)" "1.2.3"
   [[ ! -e $repo/images/pibox-test-beta-tools/CHANGELOG.md ]]
   run -0 git -C "$repo" show --name-only --format= HEAD
   refute_output --partial pibox-test-beta-tools
 }
 
-@test "cut: writes the new version to VERSION" {
+@test "cut: writes the new version to the canonical YAML" {
   write_changeset pibox-test-alpha tool.minor.md "Add a tool"
   commit_and_push_to_main "Add a changeset"
 
   run -0 release cut
 
-  assert_equal "$(<"$repo/images/pibox-test-alpha/VERSION")" "0.2.0"
+  assert_equal "$(version_in "$repo" pibox-test-alpha)" "0.2.0"
 }
 
 @test "cut: creates CHANGELOG.md with a dated section for the release" {
@@ -261,7 +261,7 @@ Drops expired intermediates."
   run -1 --separate-stderr release cut
   assert_error dirty-tree
 
-  assert_equal "$(<"$repo/images/pibox-test-alpha/VERSION")" "0.1.0"
+  assert_equal "$(version_in "$repo" pibox-test-alpha)" "0.1.0"
 }
 
 @test "cut: a changeset name without a valid size changes nothing in any image" {
@@ -295,23 +295,23 @@ Drops expired intermediates."
   done
 }
 
-@test "cut: refuses to release an image whose VERSION is not a single X.Y.Z line" {
+@test "cut: refuses to release an image whose canonical YAML version is not a single X.Y.Z line" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
   for version in "1.2" "01.2.3" "1.2.3
 1.2.4" "v1.2.3"; do
     write_version pibox-test-alpha "$version"
-    commit_and_push_to_main "Set VERSION"
+    commit_and_push_to_main "Set version"
     before=$(repo_state)
 
     run -1 --separate-stderr release cut
-    assert_error invalid-version images/pibox-test-alpha/VERSION
+    assert_error invalid-version images/pibox-test-alpha/pibox-test-alpha.yaml
     assert_equal "$(repo_state)" "$before"
   done
 
-  : > "$repo/images/pibox-test-alpha/VERSION"
-  commit_and_push_to_main "Empty VERSION"
+  : > "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml"
+  commit_and_push_to_main "Empty canonical YAML"
   run -1 --separate-stderr release cut
-  assert_error invalid-version images/pibox-test-alpha/VERSION
+  assert_error invalid-version images/pibox-test-alpha/pibox-test-alpha.yaml
 }
 
 @test "cut: an unknown option or any image argument is a usage error" {

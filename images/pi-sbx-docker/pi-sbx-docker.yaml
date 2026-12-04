@@ -2,24 +2,18 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/docker/sandbox-kit-spec/main/schema/kit.schema.json
 schemaVersion: "3"
 kind: workload
-displayName: Pi
+displayName: Pi (Docker)
 author: DuneArchitect
 description: >-
   The Pi coding agent (https://github.com/earendil-works/pi) on the pi-box
-  agent-shell Base image, installed with Pi's official installer.
+  agent-shell-docker Base image, with a Docker Engine inside the sandbox,
+  installed with Pi's official installer.
 sourceUrl: https://github.com/DuneArchitect/pi-box
 licenses: [GPL-3.0-or-later, MIT]
-version: "${{ kit.args.kitVersion }}"
+version: "0.2.0"
 dockerfile: ./pi.dockerfile
 
-# kitVersion is used only to set the version of this kit,
-# the PI_SBX_VERSION buildArg is unused, but fails if missing
 args:
-  kitVersion:
-    required: true
-    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
-    description: pi-sbx Release version, from pi-sbx/VERSION
-    buildArg: PI_SBX_VERSION
   piVersion:
     required: true
     pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
@@ -27,7 +21,7 @@ args:
     buildArg: PI_VERSION
   baseImage:
     required: false
-    description: agent-shell Base image the Kit image builds on, pinned by bin/release as name:tag@sha256:<digest>
+    description: agent-shell-docker Base image the Kit image builds on, pinned by bin/release as name:tag@sha256:<digest>
     buildArg: BASE_IMAGE
 
 provides: ["pi@${{ kit.args.piVersion }}"]
@@ -35,11 +29,20 @@ provides: ["pi@${{ kit.args.piVersion }}"]
 capabilities:
   - type: com.docker.sandbox/sbx@1
 
+  - type: com.docker.sandbox/dockerd@1
+    optional: true
+    description: Runs the in-sandbox Docker Engine
+
+  - type: com.docker.sandbox/privileged@1
+    description: Runs the in-sandbox Docker Engine on runtimes without dockerd@1
+
   - type: com.docker.sandbox/network-policy@2
     config:
       runtime:
         allow:
           - hosts: [pi.dev:443, registry.npmjs.org:443]
+            methods: [GET, HEAD]
+          - hosts: [registry-1.docker.io:443, auth.docker.io:443, production.cloudfront.docker.com:443, dhi.io:443]
             methods: [GET, HEAD]
 
   - type: com.docker.sandbox/volume@1
@@ -79,3 +82,5 @@ capabilities:
         Pi is running inside a docker sandbox microVM.
         Network access is restricted to an allowlist; if a necessary request fails
         with HTTP 403 ask the user to allow the domain.
+        A Docker Engine runs inside the sandbox; `docker` works without sudo.
+        Image pulls from Docker Hub and dhi.io are allowed; pushes are blocked.

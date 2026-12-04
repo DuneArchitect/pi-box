@@ -46,7 +46,7 @@ edit_bake() {
 }
 
 @test "check: a change to one target in docker-bake.hcl is a material change to that image only" {
-  edit_bake 'kitVersion = PI_SBX_DOCKER_VERSION' 'kitVersion = PI_SBX_DOCKER_VERSION
+  edit_bake 'baseImage  = base_image_tag("agent-shell-docker", AGENT_SHELL_DOCKER_DIGEST)' 'baseImage  = base_image_tag("agent-shell-docker", AGENT_SHELL_DOCKER_DIGEST)
     extra      = "1"'
   commit_all "Change pi-sbx-docker's target"
 

@@ -79,7 +79,7 @@ $MIXIN_KIT_NAMESPACE/$image:latest"
   done
 }
 
-@test "docker-bake.hcl: a release gives each Mixin Kit its own version as its kitVersion arg and version annotation" {
+@test "docker-bake.hcl: a release gives each Mixin Kit its own version annotation and no kitVersion arg" {
   run -0 --separate-stderr docker buildx bake --print mixin-kits
   bake=$output
 
@@ -87,7 +87,7 @@ $MIXIN_KIT_NAMESPACE/$image:latest"
   kits=$(mixin_kits_in "$repo")
   for image in $kits; do
     version=$(exported_version "$image")
-    assert_equal "$(jq -r --arg target "$image" '.target[$target].args.kitVersion' <<< "$bake")" "$version"
+    assert_equal "$(jq -r --arg target "$image" '.target[$target].args // {} | has("kitVersion")' <<< "$bake")" false
     run -0 jq -r --arg target "$image" '.target[$target].annotations[]' <<< "$bake"
     assert_line "manifest:org.opencontainers.image.version=$version"
   done

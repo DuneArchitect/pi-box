@@ -58,6 +58,10 @@ _Avoid_: Change file, release note
 A new version of one image, cut by a maintainer from the pending changesets on `main`. An image's version changes only through a release, and only when a change materially alters that image.
 _Avoid_: Deploy
 
+**canonical YAML**:
+The one YAML file that holds an image's release version as a top-level `version`. A Workload Kit or Mixin Kit's canonical YAML is its Kit descriptor; a Base image's is `images/<image>/<image>.yaml`, used as release metadata.
+_Avoid_: VERSION file, version file
+
 **maintainer**:
 A GitHub user with push and merge permissions to `main`. Responsible for cutting and publishing releases.
 _Avoid_: Releaser, owner, admin
