@@ -1,14 +1,14 @@
 # syntax=docker/dockerfile:1
 
-# Image for the `pi-sbx` docker sandbox Workload Kit:
-# Runs the Pi coding agent on the `agent-shell` Base image.
+# Image for the `pi-docker` docker sandbox Workload Kit:
+# Runs the Pi coding agent on the `agent-shell-docker` Base image.
 #
-# Built through the Kit descriptor (pi-sbx.yaml), which supplies PI_VERSION and BASE_IMAGE.
-# Build from the repo root, on the agent-shell built in the same run, with:
-#   bin/release build pi-sbx
+# Built through the Kit descriptor (pi-docker.yaml), which supplies PI_VERSION and BASE_IMAGE.
+# Build from the repo root, on the agent-shell-docker built in the same run, with:
+#   bin/release build pi-docker
 
-# agent-shell Base image, replaced by bin/release as name:tag@sha256:<digest>
-ARG BASE_IMAGE=dunearchitect/pi-box:agent-shell
+# agent-shell-docker Base image, replaced by bin/release as name:tag@sha256:<digest>
+ARG BASE_IMAGE=dunearchitect/pi-box:agent-shell-docker
 
 # Node source stage: the node binary and npm are copied out of it
 FROM dhi.io/node:24-debian13-dev AS node
@@ -21,7 +21,7 @@ FROM ${BASE_IMAGE}
 
 USER root
 
-# Debian Packages needed by Pi on top of agent-shell
+# Debian Packages needed by Pi on top of agent-shell-docker
 # (apt requires "locked" build cache, it cannot handle concurrent builds)
 # (fd-find ships as `fdfind` on Debian; symlinked to `fd` for Pi's tooling)
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
@@ -53,7 +53,7 @@ ENV PI_TELEMETRY=0 \
 USER agent
 
 # Installs Pi as the agent user, then verifies the installed version matches
-# the "provides" described in pi-sbx.yaml, passed in as PI_VERSION.
+# the "provides" described in pi-docker.yaml, passed in as PI_VERSION.
 # (In practice this is set by ./resolve_args during bin/release)
 ARG PI_VERSION
 RUN --mount=type=bind,from=pi-installer,source=/install.sh,target=/tmp/pi-install.sh \
@@ -67,9 +67,10 @@ RUN --mount=type=bind,from=pi-installer,source=/install.sh,target=/tmp/pi-instal
     && [[ "$(pi --version)" == *"$PI_VERSION"* ]] \
     && mkdir -p "$PI_CODING_AGENT_SESSION_DIR"
 
-LABEL org.opencontainers.image.title="pi-sbx" \
-      org.opencontainers.image.description="sbx Workload Kit running the Pi coding agent on agent-shell" \
-      org.opencontainers.image.base.name="dunearchitect/pi-box:agent-shell" \
-      com.docker.sandboxes.flavor="pi"
+LABEL org.opencontainers.image.title="pi-docker" \
+      org.opencontainers.image.description="sbx Workload Kit running the Pi coding agent on agent-shell-docker" \
+      org.opencontainers.image.base.name="dunearchitect/pi-box:agent-shell-docker" \
+      com.docker.sandboxes.flavor="pi-docker" \
+      com.docker.sandboxes.start-docker="true"
 
 ENTRYPOINT ["pi"]

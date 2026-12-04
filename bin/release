@@ -135,7 +135,7 @@ usage: bin/release images
 Prints one line per image: <image_name><space><image_directory>.
 Images are discovered from the Kit descriptor in their directory.
 images/<name>/ is <name>, mixins/<name>/ is <name>-mixin, and
-mixins/credentials/<name>/ is creds-<name>-mixin.
+mixins/credentials/<name>/ is creds-<name>.
 
   -h, --help  Show this help.
 EOF
@@ -171,7 +171,7 @@ images() {
 # sets: image_dirs ("<image> <directory>" lines, directory relative to $root),
 # - images/<name> is <name>
 # - mixins/<name> is <name>-mixin
-# - mixins/credentials/<name> is creds-<name>-mixin
+# - mixins/credentials/<name> is creds-<name>
 find_images() {
   image_dirs=
   for dir in "$root/$images_dir"/*/ "$root/$mixins_dir"/*/ "$root/$mixins_dir"/credentials/*/; do
@@ -181,7 +181,7 @@ find_images() {
     name=${rel##*/} # grab the last directory name
     # credentials/ is matched first, so its kits don't fall through to the mixins/ case
     case $rel in
-      "$mixins_dir"/credentials/*) name=creds-$name-mixin ;;
+      "$mixins_dir"/credentials/*) name=creds-$name ;;
       "$mixins_dir"/*) name=$name-mixin ;;
     esac
     [ -f "$dir/$name.yaml" ] || continue # require the Kit descriptor
@@ -206,7 +206,7 @@ image_dir() {
 # sets: image, image_file
 # returns: 0 if the path is in an image's directory, 1 otherwise
 image_at() {
-  # the trailing / keeps images/pi-sbx from matching images/pi-sbx-docker/...
+  # the trailing / keeps images/pi from matching images/pi-docker/...
   found=$(printf '%s\n' "$image_dirs" | awk -v path="$1" 'NF && index(path, $2 "/") == 1 { print; exit }')
   [ -n "$found" ] || return 1
   image=${found%% *} # grab image from "<image> <directory>"
@@ -304,7 +304,11 @@ version_of() {
 # usage: bake_version_variable <image>
 # prints: bake variable name, e.g. AGENT_SHELL_VERSION
 bake_version_variable() {
-  printf '%s\n' "$1" | awk '{ gsub(/-/, "_"); print toupper($0) "_VERSION" }'
+  # PI_VERSION is reserved for the installed Pi harness; use PI_KIT_VERSION for the `pi` kit.
+  case $1 in
+    pi) printf 'PI_KIT_VERSION\n' ;;
+    *) printf '%s\n' "$1" | awk '{ gsub(/-/, "_"); print toupper($0) "_VERSION" }' ;;
+  esac
 }
 
 # Format image name into docker-bake var
@@ -352,7 +356,7 @@ export_base_image_digests() {
 # exits: if any Workload Kit's baseImage is unset or not in pinned_refs
 require_pinned_workload_kits() {
   # Read each Workload Kit's baseImage arg as bake resolves it, then list as unpinned
-  # any kit whose baseImage is unset or not in pinned_refs, ie. "pi-sbx (baseImage: <value>)"
+  # any kit whose baseImage is unset or not in pinned_refs, ie. "pi (baseImage: <value>)"
   printed=$(docker buildx bake --print $second_pass) \
     || die bake-read-failed docker-bake.hcl "Cannot read the Workload Kit targets:$second_pass"
   # 1. jq reads bake's JSON and prints one line per unpinned Workload Kit
@@ -1002,7 +1006,7 @@ EOF
   CUT_RELEASE=true
   # Placeholders for the build args resolve-args hooks set, which CUT_RELEASE requires;
   # check runs no hook, so it needs no network
-  PI_VERSION=3.1.4 # normally set by images/pi-sbx/resolve-args
+  PI_VERSION=3.1.4 # normally set by images/pi/resolve-args
   GH_VERSION=0.0.0 # normally set by mixins/github/resolve-args, as are both digests
   GH_SHA256_AMD64=${placeholder_digest#sha256:} # bake requires 64 hex digits, without sha256:
   GH_SHA256_ARM64=${placeholder_digest#sha256:}
@@ -1076,7 +1080,7 @@ EOF
   #    requirement to the image's requirement or largest changeset, whichever is larger,
   #    and remembers which image raised it in because[]
   # 6. repeats step 5 once per image, so a requirement reaches the end of any chain,
-  #    ie. agent-shell -> agent-shell-docker -> pi-sbx-docker
+  #    ie. agent-shell -> agent-shell-docker -> pi-docker
   # 7. prints each image whose largest changeset (0 when it has none) is below its requirement
   # prints: "<image> <required> <largest> <image it builds on, or ->" lines
   shortfalls=$({

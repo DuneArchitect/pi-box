@@ -4,11 +4,11 @@ load ../helpers/fast
 setup() {
   make_synthetic_repo
   write_kit_yaml mixins/github github-mixin 0.1.0
-  write_kit_yaml mixins/credentials/opencode creds-opencode-mixin 0.1.0
-  printf 'FROM scratch\n' > "$repo/mixins/github/github.dockerfile"
+  write_kit_yaml mixins/credentials/opencode creds-opencode 0.1.0
+  printf 'FROM scratch\n' > "$repo/mixins/github/github-mixin.dockerfile"
   write_bake '{"target": {
     "github-mixin": {"context": "mixins/github", "dockerfile": "github-mixin.yaml"},
-    "creds-opencode-mixin": {"context": "mixins/credentials/opencode", "dockerfile": "creds-opencode-mixin.yaml"}
+    "creds-opencode": {"context": "mixins/credentials/opencode", "dockerfile": "creds-opencode.yaml"}
   }}'
   commit_and_push "Mixin Kits"
   stub_docker
@@ -26,7 +26,7 @@ printf '%s\n' "\$*" >> '$docker_log'
 case \$* in
   'buildx bake -f - --progress=quiet --print') exec cat ;;
   'buildx bake --print base-images') printf '{"target":{"pibox-test-alpha":{},"pibox-test-beta-tools":{}}}\n' ;;
-  'buildx bake --print mixin-kits') printf '{"target":{"github-mixin":{},"creds-opencode-mixin":{}}}\n' ;;
+  'buildx bake --print mixin-kits') printf '{"target":{"github-mixin":{},"creds-opencode":{}}}\n' ;;
   'buildx bake --print '*) printf '{"target":{}}\n' ;;
   *) printf 'docker %s\n' "\$*" ;;
 esac
@@ -77,7 +77,7 @@ $bakes"
 }
 
 @test "build: a Mixin Kit is named by its image name, not its directory or path" {
-  for argument in github mixins/github ../mixins/github credentials opencode opencode-mixin \
+  for argument in github mixins/github ../mixins/github credentials opencode opencode-mixin creds-opencode-mixin \
     credentials/opencode mixins/credentials/opencode ../mixins/credentials/opencode; do
     run -2 --separate-stderr release build "$argument"
     assert_error unknown-image "$argument"
@@ -93,7 +93,7 @@ $bakes"
 }
 
 @test "build: a directory in mixins/ without its Kit descriptor is not an image" {
-  for row in "mixins/draft draft-mixin" "mixins/credentials/draft creds-draft-mixin"; do
+  for row in "mixins/draft draft-mixin" "mixins/credentials/draft creds-draft"; do
     directory=${row% *}
     image=${row#* }
     mkdir -p "$repo/$directory"
@@ -106,7 +106,7 @@ $bakes"
 
 @test "cut --dry-run: two directories cannot share an image name" {
   for row in "images/github-mixin github-mixin mixins/github" \
-    "mixins/creds-opencode creds-opencode-mixin mixins/credentials/opencode"; do
+    "images/creds-opencode creds-opencode mixins/credentials/opencode"; do
     read -r other_directory image directory <<< "$row"
     write_kit_yaml "$other_directory" "$image" 0.1.0
 
@@ -129,7 +129,7 @@ $bakes"
 }
 
 @test "add: writes a Mixin Kit's changeset in its own directory, by image name" {
-  for row in "github-mixin mixins/github" "creds-opencode-mixin mixins/credentials/opencode"; do
+  for row in "github-mixin mixins/github" "creds-opencode mixins/credentials/opencode"; do
     image=${row% *}
     directory=${row#* }
 
@@ -148,7 +148,7 @@ $bakes"
     run -2 --separate-stderr release add --patch --description 'Fix a rule'
     assert_error no-image
     assert_stderr_contains "github-mixin"
-    assert_stderr_contains "creds-opencode-mixin"
+    assert_stderr_contains "creds-opencode"
   done
 
   assert_no_changesets_in mixins/github
@@ -161,7 +161,7 @@ $bakes"
   assert_output "pibox-test-alpha images/pibox-test-alpha
 pibox-test-beta-tools images/pibox-test-beta-tools
 github-mixin mixins/github
-creds-opencode-mixin mixins/credentials/opencode"
+creds-opencode mixins/credentials/opencode"
   assert_no_stderr
 }
 
@@ -172,17 +172,17 @@ creds-opencode-mixin mixins/credentials/opencode"
 }
 
 @test "cut --dry-run: lists the images in images/, then Mixin Kits in mixins/, then in mixins/credentials/" {
-  write_version pi-sbx 0.2.0
-  write_changeset pi-sbx refresh.patch.md "Refresh CA bundle"
+  write_version pi 0.2.0
+  write_changeset pi refresh.patch.md "Refresh CA bundle"
   write_kit_changeset mixins/github add-a-tool.minor.md "Add a tool"
   write_kit_changeset mixins/credentials/opencode fix-a-rule.patch.md "Fix a rule"
   before=$(repo_state)
 
   run -0 --separate-stderr release cut --dry-run
 
-  assert_output "pi-sbx=0.2.1
+  assert_output "pi=0.2.1
 github-mixin=0.2.0
-creds-opencode-mixin=0.1.1"
+creds-opencode=0.1.1"
   assert_equal "$(repo_state)" "$before"
 }
 
@@ -200,7 +200,7 @@ creds-opencode-mixin=0.1.1"
   assert_no_changesets_in mixins/github
   run -0 git -C "$repo" ls-files mixins/github/.changeset
   refute_output
-  assert_equal "$(version_in "$repo" creds-opencode-mixin)" "0.1.0"
+  assert_equal "$(version_in "$repo" creds-opencode)" "0.1.0"
   [[ ! -e $repo/mixins/credentials/opencode/CHANGELOG.md ]]
   run -0 git -C "$repo" show --name-only --format= HEAD
   refute_output --partial mixins/credentials
@@ -211,13 +211,13 @@ creds-opencode-mixin=0.1.1"
 
 @test "cut: a Mixin Kit's first release starts from 0.0.0" {
   git -C "$repo" switch -q -c release/test
-  write_kit_yaml mixins/credentials/opencode creds-opencode-mixin 0.0.0
+  write_kit_yaml mixins/credentials/opencode creds-opencode 0.0.0
   write_kit_changeset mixins/credentials/opencode first-release.minor.md "First release"
   commit_and_push_to_main "Add a changeset"
 
   run -0 --separate-stderr release cut
 
-  assert_equal "$(version_in "$repo" creds-opencode-mixin)" "0.1.0"
+  assert_equal "$(version_in "$repo" creds-opencode)" "0.1.0"
 }
 
 @test "check: removing kind from a Mixin Kit descriptor is material" {
@@ -234,11 +234,11 @@ creds-opencode-mixin=0.1.1"
 @test "check: a material change to a Mixin Kit's directory needs a changeset" {
   for row in \
     "mixins/github/github-mixin.yaml github-mixin" \
-    "mixins/github/github.dockerfile github-mixin" \
+    "mixins/github/github-mixin.dockerfile github-mixin" \
     "mixins/github/resolve-args github-mixin" \
     "mixins/github/.dockerignore github-mixin" \
-    "mixins/credentials/opencode/creds-opencode-mixin.yaml creds-opencode-mixin" \
-    "mixins/credentials/opencode/.dockerignore creds-opencode-mixin"; do
+    "mixins/credentials/opencode/creds-opencode.yaml creds-opencode" \
+    "mixins/credentials/opencode/.dockerignore creds-opencode"; do
     path=${row% *}
     image=${row#* }
     start_feature_branch
@@ -301,7 +301,7 @@ creds-opencode-mixin=0.1.1"
   for file in \
     mixins/github/github-mixin.yaml \
     mixins/github/CHANGELOG.md \
-    mixins/credentials/opencode/creds-opencode-mixin.yaml \
+    mixins/credentials/opencode/creds-opencode.yaml \
     mixins/credentials/opencode/CHANGELOG.md; do
     start_feature_branch
     case $file in
@@ -330,17 +330,17 @@ creds-opencode-mixin=0.1.1"
 }
 
 @test "check: bringing an existing Mixin Kit into the release flow" {
-  rm "$repo/mixins/credentials/opencode/creds-opencode-mixin.yaml"
-  edit_bake 'del(.target["creds-opencode-mixin"])'
-  commit_and_push "creds-opencode-mixin before the release flow"
+  rm "$repo/mixins/credentials/opencode/creds-opencode.yaml"
+  edit_bake 'del(.target["creds-opencode"])'
+  commit_and_push "creds-opencode before the release flow"
   start_feature_branch
-  write_kit_yaml mixins/credentials/opencode creds-opencode-mixin 0.0.0
-  edit_bake '.target["creds-opencode-mixin"] = {"context": "mixins/credentials/opencode", "dockerfile": "creds-opencode-mixin.yaml"}'
-  commit_all "Bring creds-opencode-mixin into the release flow"
+  write_kit_yaml mixins/credentials/opencode creds-opencode 0.0.0
+  edit_bake '.target["creds-opencode"] = {"context": "mixins/credentials/opencode", "dockerfile": "creds-opencode.yaml"}'
+  commit_all "Bring creds-opencode into the release flow"
 
   run -1 --separate-stderr release check
 
-  assert_error missing-changeset creds-opencode-mixin
+  assert_error missing-changeset creds-opencode
   refute_error_code edited-release-file
 
   write_kit_changeset mixins/credentials/opencode first-release.minor.md "First release"
@@ -361,7 +361,7 @@ creds-opencode-mixin=0.1.1"
 }
 
 @test "build --release: pending Mixin Kit changesets block a release build" {
-  for row in "github-mixin mixins/github" "creds-opencode-mixin mixins/credentials/opencode"; do
+  for row in "github-mixin mixins/github" "creds-opencode mixins/credentials/opencode"; do
     image=${row% *}
     directory=${row#* }
     write_kit_changeset "$directory" "pending-$image.patch.md" "A pending change"

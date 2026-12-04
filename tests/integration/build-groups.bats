@@ -273,28 +273,28 @@ EOF
   refute_output --partial "docker push"
 }
 
-@test "build pi-sbx: the real docker-bake.hcl groups build Base images first, then pi-sbx with baseImage pinned to the local agent-shell" {
+@test "build pi: the real docker-bake.hcl groups build Base images first, then pi with baseImage pinned to the local agent-shell" {
   make_head_repo "$BATS_TEST_TMPDIR"
   # The hook fetches PI_VERSION from pi.dev, not needed for a test that does not build
-  rm "$repo/images/pi-sbx/resolve-args"
+  rm "$repo/images/pi/resolve-args"
 
-  run -0 --separate-stderr release build pi-sbx
+  run -0 --separate-stderr release build pi
 
   assert_line --index 0 "docker buildx bake --load base-images"
-  assert_line --index 1 "docker buildx bake --load pi-sbx"
+  assert_line --index 1 "docker buildx bake --load pi"
   assert_line "AGENT_SHELL_DIGEST=sha256:$(printf '%064d' 0)"
   assert_line "baseImage=agent-shell@sha256:$(printf '%064d' 0)"
 }
 
-@test "build pi-sbx-docker: the real docker-bake.hcl groups build Base images first, then pi-sbx-docker with baseImage pinned to the local agent-shell-docker" {
+@test "build pi-docker: the real docker-bake.hcl groups build Base images first, then pi-docker with baseImage pinned to the local agent-shell-docker" {
   make_head_repo "$BATS_TEST_TMPDIR"
   # The hook fetches PI_VERSION from pi.dev, not needed for a test that does not build
-  rm "$repo/images/pi-sbx-docker/resolve-args"
+  rm "$repo/images/pi-docker/resolve-args"
 
-  run -0 --separate-stderr release build pi-sbx-docker
+  run -0 --separate-stderr release build pi-docker
 
   assert_line --index 0 "docker buildx bake --load base-images"
-  assert_line --index 1 "docker buildx bake --load pi-sbx-docker"
+  assert_line --index 1 "docker buildx bake --load pi-docker"
   assert_line "AGENT_SHELL_DOCKER_DIGEST=sha256:$(printf '%064d' 0)"
   assert_line "baseImage=agent-shell-docker@sha256:$(printf '%064d' 0)"
 }
@@ -387,23 +387,23 @@ docker buildx bake --load mixin-kits"
 }
 
 # bats test_tags=mixin-kits
-@test "build creds-opencode-mixin: bakes only creds-opencode-mixin, and runs no resolve-args hook" {
+@test "build creds-opencode: bakes only creds-opencode, and runs no resolve-args hook" {
   make_head_repo_with_stub_hooks
 
-  run -0 --separate-stderr release build creds-opencode-mixin
+  run -0 --separate-stderr release build creds-opencode
 
-  assert_output "docker buildx bake --load creds-opencode-mixin"
+  assert_output "docker buildx bake --load creds-opencode"
   assert_equal "$(<"$hook_log")" ""
 }
 
 # bats test_tags=mixin-kits
-@test "build github-mixin pi-sbx: bakes base-images, then pi-sbx pinned to the agent-shell just built, then github-mixin" {
+@test "build github-mixin pi: bakes base-images, then pi pinned to the agent-shell just built, then github-mixin" {
   make_head_repo_with_stub_hooks
 
-  run -0 --separate-stderr release build github-mixin pi-sbx
+  run -0 --separate-stderr release build github-mixin pi
 
   assert_equal "$(bakes)" "docker buildx bake --load base-images
-docker buildx bake --load pi-sbx
+docker buildx bake --load pi
 docker buildx bake --load github-mixin"
   assert_line "baseImage=agent-shell@sha256:$(printf '%064d' 0)"
 }
@@ -464,7 +464,7 @@ docker buildx bake --load github-mixin"
   assert_line "docker buildx bake --load --pull --no-cache mixin-kits"
   assert_equal "$(printf '%s\n' "$output" | tail -n 3)" "docker push -a $PIBOX_REPOSITORY
 docker push -a $MIXIN_KIT_NAMESPACE/github-mixin
-docker push -a $MIXIN_KIT_NAMESPACE/creds-opencode-mixin"
+docker push -a $MIXIN_KIT_NAMESPACE/creds-opencode"
   refute grep -q '^push' "$PIBOX_STUB_LOG"
 }
 
@@ -490,7 +490,7 @@ stderr: $stderr"
   for row in \
     "$PIBOX_REPOSITORY $PIBOX_REPOSITORY:agent-shell" \
     "$MIXIN_KIT_NAMESPACE/github-mixin $MIXIN_KIT_NAMESPACE/github-mixin:0.1.0" \
-    "$MIXIN_KIT_NAMESPACE/creds-opencode-mixin $MIXIN_KIT_NAMESPACE/creds-opencode-mixin:0.1.0"; do
+    "$MIXIN_KIT_NAMESPACE/creds-opencode $MIXIN_KIT_NAMESPACE/creds-opencode:0.1.0"; do
     read -r repository tag <<< "$row"
     export PIBOX_STUB_LOCAL_TAG=$tag
 

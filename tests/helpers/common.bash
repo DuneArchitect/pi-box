@@ -175,7 +175,7 @@ pibox_images_in() {
   images_under "$1" images/
 }
 
-# List the Mixin Kits: mixins/<name> is <name>-mixin, mixins/credentials/<name> is creds-<name>-mixin
+# List the Mixin Kits: mixins/<name> is <name>-mixin, mixins/credentials/<name> is creds-<name>
 # usage: mixin_kits_in <repo-dir>
 # prints: Mixin Kit image names in image-name order, one per line
 mixin_kits_in() {
@@ -189,11 +189,11 @@ images_under() (
 
 # Guard tests that loop over images or refute errors, so they cannot pass with no Mixin Kits
 # usage: assert_mixin_kits_in <repo-dir>
-# fails: unless creds-opencode-mixin and github-mixin are both Mixin Kits in the repo
+# fails: unless creds-opencode and github-mixin are both Mixin Kits in the repo
 assert_mixin_kits_in() {
   local kits image
   kits=$(mixin_kits_in "$1")
-  for image in creds-opencode-mixin github-mixin; do
+  for image in creds-opencode github-mixin; do
     [[ $'\n'$kits$'\n' == *$'\n'$image$'\n'* ]] \
       || fail "expected $image among the Mixin Kits in $1; found: ${kits:-none}"
   done

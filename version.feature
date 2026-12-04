@@ -15,11 +15,11 @@ Feature: Kit descriptors are the source of truth for Kit image release versions
     And unrelated YAML files are not treated as image version sources
 
   Scenario: Release tooling pulls a Kit image version from its Kit descriptor
-    Given the Workload Kit descriptor for "pi-sbx" has the top-level version "1.2.3"
-    When I build the "pi-sbx" Kit image
+    Given the Workload Kit descriptor for "pi" has the top-level version "1.2.3"
+    When I build the "pi" Kit image
     Then its embedded Kit descriptor has version "1.2.3"
     And the descriptor does not require a "kitVersion" argument
-    And the "pi-sbx" target does not pass a "kitVersion" build argument
+    And the "pi" target does not pass a "kitVersion" build argument
 
   Scenario: A Mixin Kit descriptor declares its own version
     Given the Mixin Kit descriptor for "github-mixin" has the top-level version "0.3.0"
@@ -29,14 +29,14 @@ Feature: Kit descriptors are the source of truth for Kit image release versions
     And the "github-mixin" target does not pass a "kitVersion" build argument
 
   Scenario: The Kit release version is distinct from its software version
-    Given the Workload Kit descriptor for "pi-sbx" has version "1.2.3"
+    Given the Workload Kit descriptor for "pi" has version "1.2.3"
     And its "piVersion" argument resolves to "3.1.4"
-    When I build the "pi-sbx" Kit image
+    When I build the "pi" Kit image
     Then the embedded Kit descriptor has version "1.2.3"
     And the Kit continues to provide Pi version "3.1.4"
 
   Scenario: Release tags and OCI metadata use the version from the Kit descriptor
-    Given the Kit descriptor for "pi-sbx" has version "1.2.3"
+    Given the Kit descriptor for "pi" has version "1.2.3"
     When I run `bin/release build --release`
     Then the image's versioned release tags use "1.2.3"
     And its OCI version metadata uses "1.2.3"

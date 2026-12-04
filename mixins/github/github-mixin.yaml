@@ -10,7 +10,7 @@ description: >-
 sourceUrl: https://github.com/DuneArchitect/pi-box
 licenses: [GPL-3.0-or-later, MIT]
 version: "0.1.0"
-dockerfile: ./github.dockerfile
+dockerfile: ./github-mixin.dockerfile
 
 args:
   repo:

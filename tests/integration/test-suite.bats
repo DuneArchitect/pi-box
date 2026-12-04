@@ -24,7 +24,7 @@ make_suite() {
   done
   mkdir -p "$suite/mixins/github" "$suite/mixins/credentials/opencode"
   printf 'kind: mixin\nversion: "0.1.0"\n' > "$suite/mixins/github/github-mixin.yaml"
-  printf 'kind: mixin\nversion: "0.1.0"\n' > "$suite/mixins/credentials/opencode/creds-opencode-mixin.yaml"
+  printf 'kind: mixin\nversion: "0.1.0"\n' > "$suite/mixins/credentials/opencode/creds-opencode.yaml"
   printf '#!/bin/sh\ntouch %s\n' "$bats_ran" > "$suite/tests/libs/bats-core/bin/bats"
   chmod +x "$suite/tests/libs/bats-core/bin/bats"
 }
@@ -89,7 +89,7 @@ EOF
     "$source/mixins/credentials/opencode/.changeset"
   printf 'version: "0.1.0"\n' > "$source/images/agent-shell/agent-shell.yaml"
   printf 'kind: mixin\nversion: "0.1.0"\n' > "$source/mixins/github/github-mixin.yaml"
-  printf 'kind: mixin\nversion: "0.1.0"\n' > "$source/mixins/credentials/opencode/creds-opencode-mixin.yaml"
+  printf 'kind: mixin\nversion: "0.1.0"\n' > "$source/mixins/credentials/opencode/creds-opencode.yaml"
   printf 'A pending change\n' > "$source/images/agent-shell/.changeset/pending.patch.md"
   printf 'A pending change\n' > "$source/mixins/github/.changeset/pending.patch.md"
   printf 'A pending change\n' > "$source/mixins/credentials/opencode/.changeset/pending.minor.md"

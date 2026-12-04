@@ -20,7 +20,7 @@ release=$(curl -fsSL -H 'Accept: application/vnd.github+json' https://api.github
 # 2. sha256($arch) finds the one gh_<version>_linux_<arch>.tar.gz asset,
 #    failing when there is none, or more than one
 # 3. requires that asset's digest to be sha256:<64 lowercase hex>, then strips sha256:,
-#    as the ADD --checksum in github.dockerfile adds it back
+#    as the ADD --checksum in github-mixin.dockerfile adds it back
 # 4. prints one KEY=VALUE line per build arg
 # Any error() exits jq nonzero, so set -e exits before anything is printed
 resolved=$(printf '%s\n' "$release" | jq -r '

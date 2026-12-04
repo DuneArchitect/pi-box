@@ -42,31 +42,31 @@ variable "AGENT_SHELL_DOCKER_VERSION" {
   }
 }
 
-variable "PI_SBX_VERSION" {
+variable "PI_KIT_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || PI_SBX_VERSION != ""
-    error_message = "PI_SBX_VERSION is required when CUT_RELEASE is set."
+    condition = !CUT_RELEASE || PI_KIT_VERSION != ""
+    error_message = "PI_KIT_VERSION is required when CUT_RELEASE is set."
   }
 
   validation {
-    condition = can(regex(SEMVER_REGEX, PI_SBX_VERSION))
-    error_message = "PI_SBX_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
+    condition = can(regex(SEMVER_REGEX, PI_KIT_VERSION))
+    error_message = "PI_KIT_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
   }
 }
 
-variable "PI_SBX_DOCKER_VERSION" {
+variable "PI_DOCKER_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || PI_SBX_DOCKER_VERSION != ""
-    error_message = "PI_SBX_DOCKER_VERSION is required when CUT_RELEASE is set."
+    condition = !CUT_RELEASE || PI_DOCKER_VERSION != ""
+    error_message = "PI_DOCKER_VERSION is required when CUT_RELEASE is set."
   }
 
   validation {
-    condition = can(regex(SEMVER_REGEX, PI_SBX_DOCKER_VERSION))
-    error_message = "PI_SBX_DOCKER_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
+    condition = can(regex(SEMVER_REGEX, PI_DOCKER_VERSION))
+    error_message = "PI_DOCKER_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
   }
 }
 
@@ -84,17 +84,17 @@ variable "GITHUB_MIXIN_VERSION" {
   }
 }
 
-variable "CREDS_OPENCODE_MIXIN_VERSION" {
+variable "CREDS_OPENCODE_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || CREDS_OPENCODE_MIXIN_VERSION != ""
-    error_message = "CREDS_OPENCODE_MIXIN_VERSION is required when CUT_RELEASE is set."
+    condition = !CUT_RELEASE || CREDS_OPENCODE_VERSION != ""
+    error_message = "CREDS_OPENCODE_VERSION is required when CUT_RELEASE is set."
   }
 
   validation {
-    condition = can(regex(SEMVER_REGEX, CREDS_OPENCODE_MIXIN_VERSION))
-    error_message = "CREDS_OPENCODE_MIXIN_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
+    condition = can(regex(SEMVER_REGEX, CREDS_OPENCODE_VERSION))
+    error_message = "CREDS_OPENCODE_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
   }
 }
 
@@ -228,11 +228,11 @@ group "base-images" {
 
 # Built by bin/release after base-images, in a second bake
 group "workload-kits" {
-  targets = ["pi-sbx", "pi-sbx-docker"]
+  targets = ["pi", "pi-docker"]
 }
 
 group "mixin-kits" {
-  targets = ["creds-opencode-mixin", "github-mixin"]
+  targets = ["creds-opencode", "github-mixin"]
 }
 
 # Multi-platform build and attestation only when using CUT_RELEASE
@@ -267,33 +267,33 @@ target "agent-shell-docker" {
   }
 }
 
-target "pi-sbx" {
+target "pi" {
   inherits   = ["_common"]
-  context    = "images/pi-sbx"
-  dockerfile = "pi-sbx.yaml"
+  context    = "images/pi"
+  dockerfile = "pi.yaml"
   args = {
     piVersion  = PI_VERSION
     # The Kit frontend does not support contexts, so the Base image is passed as an arg
     baseImage  = base_image_tag("agent-shell", AGENT_SHELL_DIGEST)
   }
-  tags = tags("pi-sbx", PI_SBX_VERSION)
+  tags = tags("pi", PI_KIT_VERSION)
   labels = {
-    "org.opencontainers.image.version" = PI_SBX_VERSION
+    "org.opencontainers.image.version" = PI_KIT_VERSION
   }
 }
 
-target "pi-sbx-docker" {
+target "pi-docker" {
   inherits   = ["_common"]
-  context    = "images/pi-sbx-docker"
-  dockerfile = "pi-sbx-docker.yaml"
+  context    = "images/pi-docker"
+  dockerfile = "pi-docker.yaml"
   args = {
     piVersion  = PI_VERSION
     # The Kit frontend does not support contexts, so the Base image is passed as an arg
     baseImage  = base_image_tag("agent-shell-docker", AGENT_SHELL_DOCKER_DIGEST)
   }
-  tags = tags("pi-sbx-docker", PI_SBX_DOCKER_VERSION)
+  tags = tags("pi-docker", PI_DOCKER_VERSION)
   labels = {
-    "org.opencontainers.image.version" = PI_SBX_DOCKER_VERSION
+    "org.opencontainers.image.version" = PI_DOCKER_VERSION
   }
 }
 
@@ -313,13 +313,13 @@ target "github-mixin" {
   ]
 }
 
-target "creds-opencode-mixin" {
+target "creds-opencode" {
   inherits   = ["_common"]
   context    = "mixins/credentials/opencode"
-  dockerfile = "creds-opencode-mixin.yaml"
-  tags = mixin_kit_tags("creds-opencode-mixin", CREDS_OPENCODE_MIXIN_VERSION)
+  dockerfile = "creds-opencode.yaml"
+  tags = mixin_kit_tags("creds-opencode", CREDS_OPENCODE_VERSION)
   annotations = [
     "manifest:org.opencontainers.image.revision=${GIT_SHA}",
-    "manifest:org.opencontainers.image.version=${CREDS_OPENCODE_MIXIN_VERSION}",
+    "manifest:org.opencontainers.image.version=${CREDS_OPENCODE_VERSION}",
   ]
 }
