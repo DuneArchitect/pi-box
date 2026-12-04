@@ -112,7 +112,7 @@ requests into main. Fails when:
   - an image has a material change but no changeset added or edited
   - a downstream image has no changeset at least as large as the largest
     changeset of a changed image it builds on
-  - a Kit descriptor's version, or CHANGELOG.md, was edited
+  - a Kit's version, or CHANGELOG.md, was edited
   - a changeset has an invalid name or an empty body
 
 Material changes are changes to an image's target in docker-bake.hcl,
@@ -896,7 +896,7 @@ only_yaml_version_changed() {
 }
 
 # usage: is_kit_descriptor <base> <path>
-# returns: 0 if the YAML at $base is a Docker Sandbox Kit descriptor, ie. it has a kind
+# returns: 0 if the YAML at $base is a Kit descriptor
 is_kit_descriptor() {
   git -C "$root" show "$1:$2" 2>/dev/null | grep -q '^kind:'
 }
@@ -969,7 +969,7 @@ cmd_check() {
     # (docker-bake.hcl is handled later)
     image_at "$path" || continue
     case $image_file in
-      "$image.yaml") # The image-named YAML file, including Kit descriptors.
+      "$image.yaml") # The Kit or Base image descriptor yaml
         # Check isn't new file (handled by docker-bake.hcl check)
         if git cat-file -e "$base:$path" 2>/dev/null; then
           if only_yaml_version_changed "$base" "$path"; then
