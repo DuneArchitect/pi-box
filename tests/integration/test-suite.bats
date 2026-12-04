@@ -5,7 +5,7 @@ load ../helpers/integration
 unset DOCKER_CONTEXT
 export DOCKER_HOST="unix://$BATS_RUN_TMPDIR/no-docker.sock"
 
-# Copy bin/tests into a scratch tree with the real images' Kit descriptors and Base image release metadata, and
+# Copy bin/tests into a scratch tree with the real images' version YAML files and
 # both Mixin Kits, with a bats stub that only records it ran, so bin/tests --int never
 # starts the real integration tier
 # usage: make_suite

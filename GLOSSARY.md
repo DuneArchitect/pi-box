@@ -27,7 +27,7 @@ A saved configuration that combines one Workload Kit with selected Mixin Kits.
 _Avoid_: Bundle, profile
 
 **Kit descriptor**:
-The YAML file that declares a Docker Sandbox Kit's kind (workload, mixin, or set), capabilities, and requirements. It is published in the kit image's manifest, and is usually paired with a Dockerfile that builds the kit's content.
+The YAML file that declares a Docker Sandbox Kit's kind (workload, mixin, or set), capabilities, and requirements. It is published in the kit image's manifest, and is usually paired with a Dockerfile that builds the kit's content. Base images are not Kits; their image-named YAML file is used only to keep track of the image version.
 _Avoid_: Kit spec, spec.yaml, manifest, kit config
 
 ### Images

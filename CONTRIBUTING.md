@@ -34,7 +34,7 @@ Runs `bin/release build` and `bin/release build --release` against the real imag
 
 ## How to release
 
-Every image is defined by a directory under `images/` (or `mixins/`). For a Kit image, release tooling pulls the version from the top-level `version` in its Kit descriptor. For a Base image, it pulls the version from `images/<image>/<image>.yaml` release metadata (eg. `images/agent-shell/agent-shell.yaml`). `bin/release` writes changesets, cuts releases from them, and builds the images. The version in the Kit descriptor or Base image's release metadata, `CHANGELOG.md`, and Docker version tags are the record of a release.
+Every image is defined by a directory under `images/` (or `mixins/`). Release tooling pulls the version from the top-level `version` in its Kit descriptor. Base images are not Kits, so they have no Kit descriptor; their `images/<image>/<image>.yaml` file is used only to keep track of the version (eg. `images/agent-shell/agent-shell.yaml`). `bin/release` writes changesets, cuts releases from them, and builds the images. The image version, `CHANGELOG.md`, and Docker version tags are the record of a release.
 
 ### Adding a changeset
 
@@ -62,7 +62,7 @@ Note that in the future these images are rebuilt on a schedule. Therefore, indiv
    * Changesets can also be written by hand: the body is one changelog line without a leading `-`. Indent any further lines under its bullet.
 2. Run `bin/tests` (and `bin/tests --int` if the build changed).
 3. Open a pull request into `main`. Ensure your branch is properly rebased off `main`, and you've added changesets for every material change to an image.
-   * Only `bin/release cut` may update a Kit descriptor's version or a Base image's release-metadata version, and `CHANGELOG.md`; don't edit those directly in a pull request.
+   * Only `bin/release cut` may update an image's version or `CHANGELOG.md`; don't edit those directly in a pull request.
    * A material change is any change that alters the final baked image.
    * Every downstream image of a change needs its own changeset, at least as large as the changed image's largest.
 4. Changes will be squashed on merge, and releases are cut on a `release/*` branch and published by maintainers.
@@ -79,7 +79,7 @@ bin/release cut
 git push -u origin release/<date>
 ```
 
-`bin/release cut` refuses unless it is on a `release/*` branch, the working tree is clean, and the branch matches `origin/main` after fetching it, so the release commit is the only commit in the pull request. For each image with pending changesets it takes the largest bump-size, writes the version to the Kit descriptor (or Base image's release metadata), prepends to `CHANGELOG.md`, removes the changesets and then commits: `Release agent-shell 0.4.1, agent-shell-docker 0.2.1`.
+`bin/release cut` refuses unless it is on a `release/*` branch, the working tree is clean, and the branch matches `origin/main` after fetching it, so the release commit is the only commit in the pull request. For each image with pending changesets it takes the largest bump-size, writes the new version, prepends to `CHANGELOG.md`, removes the changesets and then commits: `Release agent-shell 0.4.1, agent-shell-docker 0.2.1`.
 
 `bin/release cut --dry-run` prints the `image=version` pairs it would release and changes nothing.
 

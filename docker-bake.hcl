@@ -13,7 +13,7 @@ variable "GIT_SHA" {
   default = ""
 }
 
-# Version from each Kit descriptor (Base image release metadata for Base images)
+# Version from each Kit descriptor
 variable "AGENT_SHELL_VERSION" {
   default = ""
 

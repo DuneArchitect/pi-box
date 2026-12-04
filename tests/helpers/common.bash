@@ -100,7 +100,7 @@ write_changeset() {
   printf '%s\n' "$3" > "$repo/images/$1/.changeset/$2"
 }
 
-# Set the top-level version in a Kit descriptor or image release-metadata YAML, preserving the rest
+# Set the top-level version in an image's YAML file, preserving the rest
 # usage: set_kit_yaml_version <file> <X.Y.Z>
 set_kit_yaml_version() {
   awk -v version="$2" '
@@ -200,7 +200,7 @@ assert_mixin_kits_in() {
 }
 
 # usage: version_in <repo-dir> <image>
-# prints: the image's version from its Kit descriptor or release-metadata YAML
+# prints: the image's version from its YAML file
 version_in() {
   local listing dir
   listing=$("$1/bin/release" images) || return

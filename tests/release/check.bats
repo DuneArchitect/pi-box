@@ -323,16 +323,16 @@ EOF
   assert_error missing-changeset pibox-test-alpha
 }
 
-@test "check: a Base image's release-metadata YAML change is not material" {
+@test "check: a non-build YAML change is not material" {
   printf 'description: Not a build input\n' >> "$repo/images/pibox-test-gamma/pibox-test-gamma.yaml"
-  commit_all "Add release metadata"
+  commit_all "Add non-build YAML field"
 
   run -0 --separate-stderr release check
 
   assert_no_stderr
 }
 
-@test "check: refuses edits to an existing Base image release-metadata version or CHANGELOG.md" {
+@test "check: refuses edits to an existing image's version YAML or CHANGELOG.md" {
   git -C "$repo" switch -q main
   printf '## 0.1.0\n' > "$repo/images/pibox-test-alpha/CHANGELOG.md"
   commit_and_push "Add a changelog"

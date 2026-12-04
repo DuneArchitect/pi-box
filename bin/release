@@ -89,7 +89,7 @@ help_cut() {
   cat <<'EOF'
 usage: bin/release cut [--dry-run]
 
-Cut releases for images with pending changesets. Pull each Kit image's version from its Kit descriptor (Base image versions come from release metadata), bump by the largest changeset size, prepend CHANGELOG.md, remove the changesets, and make one commit.
+Cut releases for images with pending changesets. Pull each image's version from its Kit descriptor, bump by the largest changeset size, prepend CHANGELOG.md, remove the changesets, and make one commit.
 Run by maintainers before publishing. Refuses unless on a release/* branch that
 matches origin/main, with no working changes. Commits the new versions to that
 branch; push it and open a pull request into main.
@@ -112,7 +112,7 @@ requests into main. Fails when:
   - an image has a material change but no changeset added or edited
   - a downstream image has no changeset at least as large as the largest
     changeset of a changed image it builds on
-  - a Kit descriptor or Base image release-metadata version, or CHANGELOG.md, was edited
+  - a Kit descriptor's version, or CHANGELOG.md, was edited
   - a changeset has an invalid name or an empty body
 
 Material changes are changes to an image's target in docker-bake.hcl,
@@ -133,8 +133,7 @@ help_images() {
 usage: bin/release images
 
 Prints one line per image: <image_name><space><image_directory>.
-Images are discovered from the image-named YAML in their directory: for Kit
-images this is the Kit descriptor; for Base images it is release metadata.
+Images are discovered from the image-named YAML in their directory.
 images/<name>/ is <name>, mixins/<name>/ is <name>-mixin, and
 mixins/credentials/<name>/ is creds-<name>-mixin.
 
@@ -167,7 +166,7 @@ images() {
   printf '%s\n' "$image_dirs" | awk 'NF { print $1 }'
 }
 
-# Find every image: directories with an image-named YAML (Kit descriptor for Kits; release metadata for Base images)
+# Find every image: directories with an image-named YAML file
 # usage: find_images
 # sets: image_dirs ("<image> <directory>" lines, directory relative to $root),
 # - images/<name> is <name>
@@ -185,7 +184,7 @@ find_images() {
       "$mixins_dir"/credentials/*) name=creds-$name-mixin ;;
       "$mixins_dir"/*) name=$name-mixin ;;
     esac
-    [ -f "$dir/$name.yaml" ] || continue # the Kit descriptor or release metadata is <image>.yaml
+    [ -f "$dir/$name.yaml" ] || continue # require the image-named YAML file
     other=$(image_dir "$name")
     [ -z "$other" ] || die duplicate-image "$name" "Both $other and $rel are this image; rename one"
     image_dirs="$image_dirs$name $rel
@@ -253,14 +252,14 @@ is_image() {
   [ -n "$(image_dir "$1")" ]
 }
 
-# Get the image's version source: Kit descriptor for Kits, release metadata YAML for Base images
+# Get the image's version source YAML
 # usage: image_yaml <image>
 # prints: the image's YAML file, relative to $root
 image_yaml() {
   printf '%s/%s.yaml\n' "$(image_dir "$1")" "$1"
 }
 
-# Set an image's top-level version in its Kit descriptor or Base image release metadata
+# Set an image's top-level version in its YAML file
 # usage: set_yaml_version <image> <X.Y.Z>
 set_yaml_version() {
   yaml_file=$(image_yaml "$1")
@@ -275,7 +274,7 @@ set_yaml_version() {
     && mv "$root/$yaml_file.new" "$root/$yaml_file"
 }
 
-# Get an image's version from its Kit descriptor or Base image release metadata
+# Get an image's version from its YAML file
 # 1. uses yq to read exactly one top-level `version` value
 # 2. validates the value as X.Y.Z
 # usage: version_of <image>
@@ -283,7 +282,7 @@ set_yaml_version() {
 version_of() {
   yaml_file=$(image_yaml "$1")
   command -v yq >/dev/null 2>&1 \
-    || die missing-dependency yq "Required to read versions from Kit descriptors and Base image release metadata; https://github.com/mikefarah/yq"
+    || die missing-dependency yq "Required to read image versions from YAML files; https://github.com/mikefarah/yq"
   version=$(yq -r '
     if ([keys[] | select(. == "version")] | length) != 1 then
       error("expected exactly one top-level version")
@@ -652,7 +651,7 @@ docker image rm $(echo $tags)
       esac
     done
     [ -z "$ungrouped" ] \
-      || die ungrouped-images "" "Every image with a Kit descriptor or release-metadata YAML must be in the \"base-images\", \"workload-kits\", or \"mixin-kits\" group in docker-bake.hcl; add Base images to base-images, Workload Kits to workload-kits, and Mixin Kits to mixin-kits: $ungrouped"
+      || die ungrouped-images "" "Every image with an image-named YAML file must be in the \"base-images\", \"workload-kits\", or \"mixin-kits\" group in docker-bake.hcl; add Base images to base-images, Workload Kits to workload-kits, and Mixin Kits to mixin-kits: $ungrouped"
   fi
 
   # Base images build in the first pass, Workload Kits in the second, Mixin Kits in the third.
@@ -874,7 +873,7 @@ cmd_cut() {
       fi
     } > "$changelog.new"
     mv "$changelog.new" "$changelog"
-    # Update the version in the Kit descriptor or Base image release metadata
+    # Update the image version in its YAML file
     set_yaml_version "$image" "$version"
     # Remove consumed changesets
     git rm -q -- "$dir"/.changeset/*.md
@@ -970,7 +969,7 @@ cmd_check() {
     # (docker-bake.hcl is handled later)
     image_at "$path" || continue
     case $image_file in
-      "$image.yaml") # The Kit descriptor or Base image release-metadata YAML.
+      "$image.yaml") # The image-named YAML file, including Kit descriptors.
         # Check isn't new file (handled by docker-bake.hcl check)
         if git cat-file -e "$base:$path" 2>/dev/null; then
           if only_yaml_version_changed "$base" "$path"; then
