@@ -36,9 +36,11 @@ edit_bake() {
   run -0 --separate-stderr docker buildx bake --print
   local bake row image context bake_file descriptor_file source_dockerfile
   bake=$output
+  # Base images keep the default Dockerfile name; Kit images are built from their
+  # Kit descriptor, which references a <image>.dockerfile source.
   for row in \
-    "agent-shell images/agent-shell agent-shell.dockerfile agent-shell.yaml -" \
-    "agent-shell-docker images/agent-shell-docker agent-shell-docker.dockerfile agent-shell-docker.yaml -" \
+    "agent-shell images/agent-shell Dockerfile agent-shell.yaml -" \
+    "agent-shell-docker images/agent-shell-docker Dockerfile agent-shell-docker.yaml -" \
     "pi images/pi pi.yaml pi.yaml pi.dockerfile" \
     "pi-docker images/pi-docker pi-docker.yaml pi-docker.yaml pi-docker.dockerfile" \
     "github-mixin mixins/github github-mixin.yaml github-mixin.yaml github-mixin.dockerfile" \
@@ -56,7 +58,7 @@ edit_bake() {
 }
 
 @test "check: every downstream image of agent-shell needs a changeset" {
-  printf '# change\n' >> "$repo/images/agent-shell/agent-shell.dockerfile"
+  printf '# change\n' >> "$repo/images/agent-shell/Dockerfile"
   write_changeset agent-shell change.minor.md "Change agent-shell"
   commit_all "Change agent-shell"
 
@@ -133,7 +135,7 @@ append_bake() {
 
 # bats test_tags=mixin-kits
 @test "check: Mixin Kits are not downstream images of agent-shell" {
-  printf '# change\n' >> "$repo/images/agent-shell/agent-shell.dockerfile"
+  printf '# change\n' >> "$repo/images/agent-shell/Dockerfile"
   write_changeset agent-shell change.minor.md "Change agent-shell"
   commit_all "Change agent-shell"
 
