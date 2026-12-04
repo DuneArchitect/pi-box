@@ -13,7 +13,7 @@ variable "GIT_SHA" {
   default = ""
 }
 
-# Canonical YAML version from each image
+# Version from each Kit descriptor (Base image release metadata for Base images)
 variable "AGENT_SHELL_VERSION" {
   default = ""
 

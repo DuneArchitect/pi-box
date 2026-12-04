@@ -26,6 +26,10 @@ _Avoid_: Add-on, extension
 A saved configuration that combines one Workload Kit with selected Mixin Kits.
 _Avoid_: Bundle, profile
 
+**Kit descriptor**:
+The YAML file that declares a Docker Sandbox Kit's kind (workload, mixin, or set), capabilities, and requirements. It is published in the kit image's manifest, and is usually paired with a Dockerfile that builds the kit's content.
+_Avoid_: Kit spec, spec.yaml, manifest, kit config
+
 ### Images
 
 **upstream image**:
@@ -57,10 +61,6 @@ _Avoid_: Change file, release note
 **release**:
 A new version of one image, cut by a maintainer from the pending changesets on `main`. An image's version changes only through a release, and only when a change materially alters that image.
 _Avoid_: Deploy
-
-**canonical YAML**:
-The one YAML file that holds an image's release version as a top-level `version`. A Workload Kit or Mixin Kit's canonical YAML is its Kit descriptor; a Base image's is `images/<image>/<image>.yaml`, used as release metadata.
-_Avoid_: VERSION file, version file
 
 **maintainer**:
 A GitHub user with push and merge permissions to `main`. Responsible for cutting and publishing releases.

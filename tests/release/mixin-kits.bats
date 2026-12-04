@@ -92,7 +92,7 @@ $bakes"
   assert_error unknown-image nope-mixin
 }
 
-@test "build: a directory in mixins/ without a canonical YAML is not an image" {
+@test "build: a directory in mixins/ without its Kit descriptor is not an image" {
   for row in "mixins/draft draft-mixin" "mixins/credentials/draft creds-draft-mixin"; do
     directory=${row% *}
     image=${row#* }
@@ -293,7 +293,7 @@ creds-opencode-mixin=0.1.1"
   assert_no_stderr
 }
 
-@test "check: refuses edits to a Mixin Kit's canonical YAML version or CHANGELOG.md" {
+@test "check: refuses edits to a Mixin Kit descriptor's version or CHANGELOG.md" {
   printf '## 0.1.0\n' > "$repo/mixins/github/CHANGELOG.md"
   printf '## 0.1.0\n' > "$repo/mixins/credentials/opencode/CHANGELOG.md"
   commit_and_push "Add changelogs"

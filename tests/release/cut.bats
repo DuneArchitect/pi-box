@@ -75,7 +75,7 @@ pibox-test-beta-tools=2.0.0"
   refute_output --partial pibox-test-beta-tools
 }
 
-@test "cut: writes the new version to the canonical YAML" {
+@test "cut: writes the new version to image release metadata" {
   write_changeset pibox-test-alpha tool.minor.md "Add a tool"
   commit_and_push_to_main "Add a changeset"
 
@@ -295,7 +295,7 @@ Drops expired intermediates."
   done
 }
 
-@test "cut --dry-run: accepts a single-quoted canonical YAML version" {
+@test "cut --dry-run: accepts a single-quoted release-metadata version" {
   printf "version: '1.2.3'\n" > "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml"
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
 
@@ -315,7 +315,7 @@ Drops expired intermediates."
   assert_no_stderr
 }
 
-@test "cut: refuses a canonical YAML with duplicate top-level versions" {
+@test "cut: refuses release metadata with duplicate top-level versions" {
   printf 'version: "1.2.3"\nversion: "1.2.4"\n' > "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml"
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
 
@@ -324,7 +324,7 @@ Drops expired intermediates."
   assert_error invalid-version images/pibox-test-alpha/pibox-test-alpha.yaml
 }
 
-@test "cut: refuses to release an image whose canonical YAML version is not a single X.Y.Z line" {
+@test "cut: refuses to release an image whose release-metadata version is not a single X.Y.Z line" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
   for version in "1.2" "01.2.3" "1.2.3
 1.2.4" "v1.2.3"; do
@@ -338,7 +338,7 @@ Drops expired intermediates."
   done
 
   : > "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml"
-  commit_and_push_to_main "Empty canonical YAML"
+  commit_and_push_to_main "Empty release metadata"
   run -1 --separate-stderr release cut
   assert_error invalid-version images/pibox-test-alpha/pibox-test-alpha.yaml
 }

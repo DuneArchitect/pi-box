@@ -86,7 +86,7 @@ make_head_repo() {
 }
 
 # ..:: Fixture Files ::..
-# Write an image's canonical YAML file, creating its images/<image> directory if needed
+# Write an image's version YAML file, creating its images/<image> directory if needed
 # usage: write_version <image> <X.Y.Z>
 write_version() {
   mkdir -p "$repo/images/$1"
@@ -100,7 +100,7 @@ write_changeset() {
   printf '%s\n' "$3" > "$repo/images/$1/.changeset/$2"
 }
 
-# Set the top-level version in a canonical YAML file, preserving the rest
+# Set the top-level version in a Kit descriptor or image release-metadata YAML, preserving the rest
 # usage: set_kit_yaml_version <file> <X.Y.Z>
 set_kit_yaml_version() {
   awk -v version="$2" '
@@ -200,7 +200,7 @@ assert_mixin_kits_in() {
 }
 
 # usage: version_in <repo-dir> <image>
-# prints: the image's version from its canonical YAML
+# prints: the image's version from its Kit descriptor or release-metadata YAML
 version_in() {
   local listing dir
   listing=$("$1/bin/release" images) || return
