@@ -288,7 +288,12 @@ version_of() {
       if (lines != 1) exit 1
       sub(/^version:[[:space:]]*/, "", value)
       sub(/[[:space:]]*#.*$/, "", value)
-      if (value ~ /^".*"$/) value = substr(value, 2, length(value) - 2)
+      sub(/[[:space:]]+$/, "", value)
+      quote = substr(value, 1, 1)
+      if ((quote == "\"" || quote == sprintf("%c", 39)) &&
+          substr(value, length(value), 1) == quote) {
+        value = substr(value, 2, length(value) - 2)
+      }
       if (value !~ /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/) exit 1
       print value
     }
@@ -889,10 +894,10 @@ yaml_only_version_changed() {
     = "$(grep -v '^version:' "$root/$2")" ]
 }
 
-# usage: is_kit_descriptor <path>
-# returns: 0 if the canonical YAML is a Docker Sandbox Kit descriptor, ie. it has a kind
+# usage: is_kit_descriptor <base> <path>
+# returns: 0 if the canonical YAML at $base is a Docker Sandbox Kit descriptor, ie. it has a kind
 is_kit_descriptor() {
-  grep -q '^kind:' "$root/$1"
+  git -C "$root" show "$1:$2" 2>/dev/null | grep -q '^kind:'
 }
 
 # Report a failed check
@@ -968,7 +973,7 @@ cmd_check() {
         if git cat-file -e "$base:$path" 2>/dev/null; then
           if yaml_only_version_changed "$base" "$path"; then
             check_failure "$path" edited-release-file "$path" "Do not edit directly; use 'bin/release cut' to change release versions"
-          elif is_kit_descriptor "$path"; then
+          elif is_kit_descriptor "$base" "$path"; then
             material="${material}material $image $path
 "
           fi

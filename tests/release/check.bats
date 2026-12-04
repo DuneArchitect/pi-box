@@ -309,6 +309,20 @@ EOF
   assert_no_stderr
 }
 
+@test "check: removing kind from a Workload Kit descriptor is material" {
+  git -C "$repo" switch -q main
+  printf 'kind: workload\n' >> "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml"
+  commit_and_push "Add a Workload Kit descriptor"
+  git -C "$repo" switch -q -C feature
+  awk '$0 !~ /^kind:/' "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml" > "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml.new"
+  mv "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml.new" "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml"
+  commit_all "Remove Workload Kit kind"
+
+  run -1 --separate-stderr release check
+
+  assert_error missing-changeset pibox-test-alpha
+}
+
 @test "check: a Base image's release-metadata YAML change is not material" {
   printf 'description: Not a build input\n' >> "$repo/images/pibox-test-gamma/pibox-test-gamma.yaml"
   commit_all "Add release metadata"

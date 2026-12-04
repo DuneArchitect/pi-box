@@ -295,6 +295,16 @@ Drops expired intermediates."
   done
 }
 
+@test "cut --dry-run: accepts a single-quoted canonical YAML version" {
+  printf "version: '1.2.3'\n" > "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml"
+  write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
+
+  run -0 --separate-stderr release cut --dry-run
+
+  assert_output "pibox-test-alpha=1.2.4"
+  assert_no_stderr
+}
+
 @test "cut: refuses to release an image whose canonical YAML version is not a single X.Y.Z line" {
   write_changeset pibox-test-alpha refresh.patch.md "Refresh CA bundle"
   for version in "1.2" "01.2.3" "1.2.3

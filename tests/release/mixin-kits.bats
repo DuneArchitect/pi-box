@@ -220,6 +220,17 @@ creds-opencode-mixin=0.1.1"
   assert_equal "$(version_in "$repo" creds-opencode-mixin)" "0.1.0"
 }
 
+@test "check: removing kind from a Mixin Kit descriptor is material" {
+  start_feature_branch
+  awk '$0 !~ /^kind:/' "$repo/mixins/github/github-mixin.yaml" > "$repo/mixins/github/github-mixin.yaml.new"
+  mv "$repo/mixins/github/github-mixin.yaml.new" "$repo/mixins/github/github-mixin.yaml"
+  commit_all "Remove Mixin Kit kind"
+
+  run -1 --separate-stderr release check
+
+  assert_error missing-changeset github-mixin
+}
+
 @test "check: a material change to a Mixin Kit's directory needs a changeset" {
   for row in \
     "mixins/github/github-mixin.yaml github-mixin" \
