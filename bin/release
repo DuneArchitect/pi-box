@@ -876,7 +876,7 @@ cmd_cut() {
       fi
     } > "$changelog.new"
     mv "$changelog.new" "$changelog"
-    # Update the image version in its YAML file
+    # Update the image version in its Kit descriptor
     set_yaml_version "$image" "$version"
     # Remove consumed changesets
     git rm -q -- "$dir"/.changeset/*.md
