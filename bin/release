@@ -133,7 +133,7 @@ help_images() {
 usage: bin/release images
 
 Prints one line per image: <image_name><space><image_directory>.
-Images are discovered from the image-named YAML in their directory.
+Images are discovered from the Kit descriptor in their directory.
 images/<name>/ is <name>, mixins/<name>/ is <name>-mixin, and
 mixins/credentials/<name>/ is creds-<name>-mixin.
 
@@ -166,7 +166,7 @@ images() {
   printf '%s\n' "$image_dirs" | awk 'NF { print $1 }'
 }
 
-# Find every image: directories with an image-named YAML file
+# Find every image: directories with a Kit descriptor YAML file
 # usage: find_images
 # sets: image_dirs ("<image> <directory>" lines, directory relative to $root),
 # - images/<name> is <name>
@@ -184,7 +184,7 @@ find_images() {
       "$mixins_dir"/credentials/*) name=creds-$name-mixin ;;
       "$mixins_dir"/*) name=$name-mixin ;;
     esac
-    [ -f "$dir/$name.yaml" ] || continue # require the image-named YAML file
+    [ -f "$dir/$name.yaml" ] || continue # require the Kit descriptor
     other=$(image_dir "$name")
     [ -z "$other" ] || die duplicate-image "$name" "Both $other and $rel are this image; rename one"
     image_dirs="$image_dirs$name $rel
@@ -651,7 +651,7 @@ docker image rm $(echo $tags)
       esac
     done
     [ -z "$ungrouped" ] \
-      || die ungrouped-images "" "Every image with an image-named YAML file must be in the \"base-images\", \"workload-kits\", or \"mixin-kits\" group in docker-bake.hcl; add Base images to base-images, Workload Kits to workload-kits, and Mixin Kits to mixin-kits: $ungrouped"
+      || die ungrouped-images "" "Every image with a Kit descriptor must be in the \"base-images\", \"workload-kits\", or \"mixin-kits\" group in docker-bake.hcl; add Base images to base-images, Workload Kits to workload-kits, and Mixin Kits to mixin-kits: $ungrouped"
   fi
 
   # Base images build in the first pass, Workload Kits in the second, Mixin Kits in the third.
