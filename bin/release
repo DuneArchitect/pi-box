@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # -e: exit immediately on errors
 # -u: fail on unset $variables
 set -eu
@@ -61,8 +61,6 @@ build last, on no Base image.
               no pending changesets, no local tags in any published repository,
               and the Docker containerd store.
 
-Builds need jq and Mike Farah yq v4.
-
   -h, --help  Show this help.
 EOF
 }
@@ -93,10 +91,9 @@ usage: bin/release cut [--dry-run]
 
 Cut a release of every image with pending changesets: set the version in each image's canonical YAML from the
 largest size, prepend CHANGELOG.md, remove the changesets, and make one commit.
-Run by maintainers before publishing. Requires Mike Farah yq v4 to read
-canonical YAML versions. Refuses unless on a release/* branch that matches
-origin/main, with no working changes. Commits the new versions to that branch;
-push it and open a pull request into main.
+Run by maintainers before publishing. Refuses unless on a release/* branch that
+matches origin/main, with no working changes. Commits the new versions to that
+branch; push it and open a pull request into main.
 
   --dry-run   Print the image=version pairs a cut would release, and change
               nothing. Skips the branch / origin / clean-tree checks.
@@ -286,7 +283,7 @@ set_yaml_version() {
 version_of() {
   yaml_file=$(image_yaml "$1")
   command -v yq >/dev/null 2>&1 \
-    || die missing-dependency yq "Needed by bin/release build and cut to read canonical YAML versions; install Mike Farah yq v4"
+    || die missing-dependency yq "Required to read canonical YAML versions; https://github.com/mikefarah/yq"
   version=$(yq -r '
     if ([keys[] | select(. == "version")] | length) != 1 then
       error("expected exactly one top-level version")
@@ -892,9 +889,9 @@ cmd_cut() {
 }
 
 # ..:: Check Changesets CMD ::..
-# usage: yaml_only_version_changed <base> <path>
+# usage: only_yaml_version_changed <base> <path>
 # returns: 0 if the file at $base and in the working tree differ only in top-level version lines
-yaml_only_version_changed() {
+only_yaml_version_changed() {
   [ "$(git -C "$root" show "$1:$2" 2>/dev/null | grep -v '^version:')" \
     = "$(grep -v '^version:' "$root/$2")" ]
 }
@@ -958,7 +955,6 @@ cmd_check() {
   material=
 
   # List every path changed since $base, one per line:
-  # (core.quotePath=false prints non-ASCII names as-is, ie. café.sh not "caf\303\251.sh")
   # (--no-renames lists a rename as a deletion plus an addition, so both paths are checked)
   changed=$(git -c core.quotePath=false diff --name-only --no-renames "$base") \
     || die diff-failed "$base" "Cannot list the files changed since this commit"
@@ -970,25 +966,23 @@ cmd_check() {
         continue
         ;;
     esac
-    image_at "$path" || continue # files outside every image's directory; docker-bake.hcl is handled later
+    # skip files outside any image's directory
+    # (docker-bake.hcl is handled later)
+    image_at "$path" || continue
     case $image_file in
-      "$image.yaml")
-        # The image's canonical YAML. A new image's own YAML is allowed, since it
-        # did not exist at $base; an existing image's version is written only by cut.
+      "$image.yaml") # The image's canonical YAML.
+        # Check isn't new file (handled by docker-bake.hcl check)
         if git cat-file -e "$base:$path" 2>/dev/null; then
-          if yaml_only_version_changed "$base" "$path"; then
+          if only_yaml_version_changed "$base" "$path"; then
             check_failure "$path" edited-release-file "$path" "Do not edit directly; use 'bin/release cut' to change release versions"
           elif is_kit_descriptor "$base" "$path"; then
-            material="${material}material $image $path
-"
+            material="${material}material $image $path"$'\n'
           fi
-          # a Base image's release metadata is not material image content
         fi
         ;;
       CHANGELOG.md)
-        # Only `cut` writes this
         if git cat-file -e "$base:$path" 2>/dev/null; then
-          check_failure "$path" edited-release-file "$path" "Do not edit directly; use 'bin/release cut' to write changelogs"
+          check_failure "$path" edited-release-file "$path" "Do not edit directly; use 'bin/release add $image' to add changesets instead"
         fi
         ;;
       *.md | scout/* | .changeset/*) ;; # skip non-material changes not affecting images
