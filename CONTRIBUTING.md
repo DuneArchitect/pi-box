@@ -34,11 +34,13 @@ Runs `bin/release build` and `bin/release build --release` against the real imag
 
 ## How to release
 
-Every image is defined by a directory under `images/` (or `mixins/`). Release tooling pulls the version from the top-level `version` in its Kit descriptor. Base images are not Kits, so they have no Kit descriptor; their `images/<image>/<image>.yaml` file is used only to keep track of the version (eg. `images/agent-shell/agent-shell.yaml`). `bin/release` writes changesets, cuts releases from them, and builds the images. The image version, `CHANGELOG.md`, and Docker version tags are the record of a release.
+Every image is defined by a directory under `images/` or `mixins/`. Under `images/`, the directory name matches both `<name>.dockerfile` and `<name>.yaml`; for example, `images/agent-shell/agent-shell.dockerfile` and `images/agent-shell/agent-shell.yaml`. Workload Kits follow the same convention (`images/pi/pi.dockerfile` and `images/pi/pi.yaml`). Top-level Mixin Kits use `<directory>-mixin` for both files (for example, `mixins/github/github-mixin.yaml` and `mixins/github/github-mixin.dockerfile`). Credential Mixin Kits use `creds-<directory>` (for example, `mixins/credentials/opencode/creds-opencode.yaml`).
+
+Release tooling pulls the version from the top-level `version` in a Kit descriptor. Base images are not Kits, so their image-named YAML file is used only to keep track of the version. `bin/release` writes changesets, cuts releases from them, and builds the images. The image version, `CHANGELOG.md`, and Docker version tags are the record of a release.
 
 ### Adding a changeset
 
-When a change has materially altered the images, usually by updating its `Dockerfile`, document the change with `bin/release add` and commit the resulting changeset along with the change.  Changes only to `*.md`, `scout/`, or `examples/` don't alter the image and need no changeset.
+When a change has materially altered the images, usually by updating its `.dockerfile`, document the change with `bin/release add` and commit the resulting changeset along with the change.  Changes only to `*.md`, `scout/`, or `examples/` don't alter the image and need no changeset.
 
 Choose what version to bump by what changes for consumers of the image:
 
@@ -50,9 +52,9 @@ Choose what version to bump by what changes for consumers of the image:
 
 #### Versioning
 
-Images in this repository depend on each other. For example `pi-sbx-docker` builds on `agent-shell-docker`, which builds on `agent-shell`. An update to `agent-shell` should also bump the matching version for all its downstream images, ie. a `minor` update bumps the `minor` version of all the rest.
+Images in this repository depend on each other. For example `pi-docker` builds on `agent-shell-docker`, which builds on `agent-shell`. An update to `agent-shell` should also bump the matching version for all its downstream images, ie. a `minor` update bumps the `minor` version of all the rest.
 
-Note that in the future these images are rebuilt on a schedule. Therefore, individual packages can be updated between builds, while keeping the same version. To utilize a pinned version of an image, use the snapshot tag: `pi-sbx_0.2.3_20261130`, which is immutable.
+Note that in the future these images are rebuilt on a schedule. Therefore, individual packages can be updated between builds, while keeping the same version. To utilize a pinned version of an image, use the snapshot tag: `pi_0.2.3_20261130`, which is immutable.
 
 ### Workflow
 
@@ -123,4 +125,4 @@ This rebuilds every image from fresh upstream content (`--pull --no-cache`) for 
 
 _Release builds need Docker's containerd image store, because the classic store can't hold multi-platform images or attestations._
 
-For a local build, `bin/release build [image…]` builds for the host platform and loads only the `<image>` tag. Naming `agent-shell-docker` builds `agent-shell` first locally and uses it directly. Naming a Workload Kit such as `pi-sbx` builds every Base image first, then builds the Workload Kit on the local Base images. Build using `bin/release build` rather than `docker buildx bake` directly; Workload Kits need the args `bin/release` resolves.
+For a local build, `bin/release build [image…]` builds for the host platform and loads only the `<image>` tag. Naming `agent-shell-docker` builds `agent-shell` first locally and uses it directly. Naming a Workload Kit such as `pi` builds every Base image first, then builds the Workload Kit on the local Base images. Build using `bin/release build` rather than `docker buildx bake` directly; Workload Kits need the args `bin/release` resolves.
