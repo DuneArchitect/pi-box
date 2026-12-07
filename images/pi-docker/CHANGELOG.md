@@ -1,3 +1,6 @@
+## 1.0.0 — 2026-12-07
+- Rename the Workload Kit image to pi-docker
+
 ## 0.2.0 — 2026-11-30
 - Move the OpenCode credential and opencode.ai network access to the OpenCode credential Mixin Kit.
   License pi-box under GPL-3.0+.

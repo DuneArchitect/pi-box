@@ -1,3 +1,6 @@
+## 1.0.0 — 2026-12-07
+- Rename the Workload Kit image to pi
+
 ## 0.2.0 — 2026-11-30
 - Minor build improvements.
 
