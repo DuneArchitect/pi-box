@@ -2,15 +2,6 @@
 
 # Base image for a minimal `agent-shell` docker sandbox kit:
 # Includes the the non-root `agent` user and some basic tools.
-#
-# Build (multi-arch, with SBOM + provenance) and push:
-#   docker buildx build \
-#     --platform linux/amd64,linux/arm64 \
-#     --sbom=true --provenance=mode=max \
-#     -t dunearchitect/pi-box:agent-shell \
-#     -t dunearchitect/pi-box:agent-shell_<version> .
-#
-#   docker push -a dunearchitect/pi-box
 
 ARG BASE_IMAGE=dhi.io/debian-base:trixie-dev
 
@@ -42,6 +33,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         curl \
         git \
         jq \
+        less \
         openssh-client \
         passwd \
         procps \
