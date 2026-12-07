@@ -76,7 +76,7 @@ if [ -f /usr/lib/git-core/git-sh-prompt ]; then . /usr/lib/git-core/git-sh-promp
 type __git_ps1 >/dev/null 2>&1 || __git_ps1() { :; }
 __sbx_status() { if [ $? -eq 0 ]; then __sbx_c=32; else __sbx_c=31; fi; __sbx_g=$(__git_ps1 "%s"); }
 PROMPT_COMMAND=__sbx_status
-PS1='\[\e[2m\]\A\[\e[0m\].\[\e[32m\]\u\[\e[0m\]:\[\e[34m\]\w${__sbx_g:+(}\[\e[33m\]${__sbx_g}\[\e[34m\]${__sbx_g:+)}\[\e[0m\] \[\e[${__sbx_c}m\]\$\[\e[0m\] '
+PS1='\[\e[2m\]\A\[\e[0m\]:\[\e[34m\]\w${__sbx_g:+(}\[\e[33m\]${__sbx_g}\[\e[34m\]${__sbx_g:+)}\[\e[0m\] \[\e[${__sbx_c}m\]\$\[\e[0m\] '
 EOF
 
 # Environment Variables
