@@ -2,15 +2,6 @@
 
 # Base image for a minimal `agent-shell` docker sandbox kit:
 # Includes the the non-root `agent` user and some basic tools.
-#
-# Build (multi-arch, with SBOM + provenance) and push:
-#   docker buildx build \
-#     --platform linux/amd64,linux/arm64 \
-#     --sbom=true --provenance=mode=max \
-#     -t dunearchitect/pi-box:agent-shell \
-#     -t dunearchitect/pi-box:agent-shell_<version> .
-#
-#   docker push -a dunearchitect/pi-box
 
 ARG BASE_IMAGE=dhi.io/debian-base:trixie-dev
 
@@ -38,10 +29,12 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update --error-on=any \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         bash \
+        bash-completion \
         ca-certificates \
         curl \
         git \
         jq \
+        less \
         openssh-client \
         passwd \
         procps \
@@ -56,7 +49,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && rm -rf /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
 
 
-# Adds agent account with passwordless sudo, writable dirs, and a custom shell prompt
+# Adds agent account w. passwordless sudo, writable dirs, bash completions, and a custom shell prompt
 RUN groupadd --gid 1000 agent \
     && useradd --uid 1000 --gid 1000 --no-log-init --create-home \
         --home-dir /home/agent --shell /bin/bash agent \
@@ -76,15 +69,18 @@ RUN groupadd --gid 1000 agent \
     && chown agent:agent /etc/sandbox-persistent.sh \
     && chmod 0644 /etc/sandbox-persistent.sh \
     && printf '%s\n' 'if [ -f /etc/sandbox-persistent.sh ]; then . /etc/sandbox-persistent.sh; fi' >> /home/agent/.bashrc \
-    && printf '%s\n' "alias ls='ls --color=auto'" >> /home/agent/.bashrc \
+    && printf '%s\n' "alias ls='ls --color=auto'" 'alias vim=vi' >> /home/agent/.bashrc \
     && chown -R agent:agent /home/agent \
     && chmod 0750 /home/agent \
     && cat >> /home/agent/.bashrc <<'EOF'
+if [ -r /usr/share/bash-completion/bash_completion ]; then
+    . /usr/share/bash-completion/bash_completion
+fi
 if [ -f /usr/lib/git-core/git-sh-prompt ]; then . /usr/lib/git-core/git-sh-prompt; fi
 type __git_ps1 >/dev/null 2>&1 || __git_ps1() { :; }
 __sbx_status() { if [ $? -eq 0 ]; then __sbx_c=32; else __sbx_c=31; fi; __sbx_g=$(__git_ps1 "%s"); }
 PROMPT_COMMAND=__sbx_status
-PS1='\[\e[2m\]\A\[\e[0m\].\[\e[32m\]\u\[\e[0m\]:\[\e[34m\]\w${__sbx_g:+(}\[\e[33m\]${__sbx_g}\[\e[34m\]${__sbx_g:+)}\[\e[0m\] \[\e[${__sbx_c}m\]\$\[\e[0m\] '
+PS1='\[\e[2m\]\A\[\e[0m\] \[\e[34m\]\w${__sbx_g:+(}\[\e[33m\]${__sbx_g}\[\e[34m\]${__sbx_g:+)}\[\e[0m\] \[\e[${__sbx_c}m\]\$\[\e[0m\] '
 EOF
 
 # Environment Variables

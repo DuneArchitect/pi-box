@@ -2,15 +2,6 @@
 
 # Base image for a `agent-shell-docker` docker sandbox kit:
 # Builds on agent-shell and adds Docker Engine, the CLI, and the buildx and compose plugins.
-#
-# Build (multi-arch, with SBOM + provenance) and push:
-#   docker buildx build \
-#     --platform linux/amd64,linux/arm64 \
-#     --sbom=true --provenance=mode=max \
-#     -t dunearchitect/pi-box:agent-shell-docker \
-#     -t dunearchitect/pi-box:agent-shell-docker_<version> .
-#
-#   docker push -a dunearchitect/pi-box
 
 FROM dunearchitect/pi-box:agent-shell
 
