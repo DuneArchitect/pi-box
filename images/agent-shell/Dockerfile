@@ -49,7 +49,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && rm -rf /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
 
 
-# Adds agent account with passwordless sudo, writable dirs, and a custom shell prompt
+# Adds agent account w. passwordless sudo, writable dirs, bash completions, and a custom shell prompt
 RUN groupadd --gid 1000 agent \
     && useradd --uid 1000 --gid 1000 --no-log-init --create-home \
         --home-dir /home/agent --shell /bin/bash agent \
