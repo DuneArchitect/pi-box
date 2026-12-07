@@ -10,7 +10,7 @@ description: >-
   installed with Pi's official installer.
 sourceUrl: https://github.com/DuneArchitect/pi-box
 licenses: [GPL-3.0-or-later, MIT]
-version: "1.0.0"
+version: "1.0.1"
 dockerfile: ./pi-docker.dockerfile
 
 args:
