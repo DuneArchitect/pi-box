@@ -1,3 +1,6 @@
+## 1.0.1 — 2026-12-07
+- agent-shell base image updated.
+
 ## 1.0.0 — 2026-12-07
 - Rename the Workload Kit image to pi
 
