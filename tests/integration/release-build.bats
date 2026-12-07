@@ -32,7 +32,7 @@ released_images() {
 @test "build --release: tags every image with its name, its version, and a snapshot tag" {
   images=$(released_images)
   for image in $images; do
-    version=$(<"$repo/images/$image/VERSION")
+    version=$(version_in "$repo" "$image")
     assert_image_exists "$PIBOX_REPOSITORY:$image"
     assert_image_exists "$PIBOX_REPOSITORY:${image}_$version"
     image_exists "$PIBOX_REPOSITORY:${image}_${version}_$BUILD_DATE_BEFORE" \
@@ -60,15 +60,15 @@ released_images() {
   done
 }
 
-@test "build --release: pi-sbx builds on the agent-shell from the same build, on every platform" {
+@test "build --release: pi builds on the agent-shell from the same build, on every platform" {
   for platform in linux/amd64 linux/arm64; do
-    assert_builds_on "$PIBOX_REPOSITORY:pi-sbx" "$PIBOX_REPOSITORY:agent-shell" "$platform"
+    assert_builds_on "$PIBOX_REPOSITORY:pi" "$PIBOX_REPOSITORY:agent-shell" "$platform"
   done
 }
 
-@test "build --release: pi-sbx-docker builds on the agent-shell-docker from the same build, on every platform" {
+@test "build --release: pi-docker builds on the agent-shell-docker from the same build, on every platform" {
   for platform in linux/amd64 linux/arm64; do
-    assert_builds_on "$PIBOX_REPOSITORY:pi-sbx-docker" "$PIBOX_REPOSITORY:agent-shell-docker" "$platform"
+    assert_builds_on "$PIBOX_REPOSITORY:pi-docker" "$PIBOX_REPOSITORY:agent-shell-docker" "$platform"
   done
 }
 
@@ -77,7 +77,7 @@ released_images() {
   images=$(released_images)
   for image in $images; do
     assert_equal "$(image_label "$PIBOX_REPOSITORY:$image" org.opencontainers.image.revision)" "$revision"
-    assert_equal "$(image_label "$PIBOX_REPOSITORY:$image" org.opencontainers.image.version)" "$(<"$repo/images/$image/VERSION")"
+    assert_equal "$(image_label "$PIBOX_REPOSITORY:$image" org.opencontainers.image.version)" "$(version_in "$repo" "$image")"
   done
 }
 
@@ -85,7 +85,7 @@ released_images() {
 @test "build --release: ends by printing a push command for every published repository" {
   assert_equal "$(tail -n 3 "$BATS_FILE_TMPDIR/stdout")" "docker push -a $PIBOX_REPOSITORY
 docker push -a $MIXIN_KIT_NAMESPACE/github-mixin
-docker push -a $MIXIN_KIT_NAMESPACE/creds-opencode-mixin"
+docker push -a $MIXIN_KIT_NAMESPACE/creds-opencode"
 }
 
 @test "build --release: refuses while dunearchitect/pi-box tags exist locally" {

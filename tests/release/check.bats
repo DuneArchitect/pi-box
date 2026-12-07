@@ -8,7 +8,7 @@ setup() {
   make_synthetic_repo
   write_version pibox-test-gamma 0.1.0
   for image in pibox-test-alpha pibox-test-beta-tools pibox-test-gamma; do
-    printf 'FROM scratch\n' > "$repo/images/$image/Dockerfile"
+    printf 'FROM scratch\n' > "$repo/images/$image/$image.dockerfile"
   done
   write_bake '{"target": {
     "pibox-test-alpha": {"context": "images/pibox-test-alpha"},
@@ -42,7 +42,7 @@ EOF
 # Make a material change to an image
 # usage: change_image <image>
 change_image() {
-  printf 'RUN true\n' >> "$repo/images/$1/Dockerfile"
+  printf 'RUN true\n' >> "$repo/images/$1/$1.dockerfile"
 }
 
 fail_git_diff() {
@@ -104,8 +104,8 @@ EOF
 
 @test "check: changes to a directory outside images/ named like an image are not material changes" {
   mkdir -p "$repo/pibox-test-gamma"
-  printf '0.1.0\n' > "$repo/pibox-test-gamma/VERSION"
-  printf 'FROM scratch\n' > "$repo/pibox-test-gamma/Dockerfile"
+  printf 'version: "0.1.0"\n' > "$repo/pibox-test-gamma/pibox-test-gamma.yaml"
+  printf 'FROM scratch\n' > "$repo/pibox-test-gamma/pibox-test-gamma.dockerfile"
   commit_all "Add a root-level gamma directory"
 
   run -0 --separate-stderr release check
@@ -135,7 +135,7 @@ EOF
 }
 
 @test "check: a deleted file in an image's directory is a material change" {
-  rm "$repo/images/pibox-test-gamma/Dockerfile"
+  rm "$repo/images/pibox-test-gamma/pibox-test-gamma.dockerfile"
   commit_all "Remove gamma's Dockerfile"
 
   run -1 --separate-stderr release check
@@ -255,7 +255,7 @@ EOF
 @test "check: an image with two upstreams needs the larger of their requirements" {
   git -C "$repo" switch -q main
   write_version pibox-test-delta 0.1.0
-  printf 'FROM scratch\n' > "$repo/images/pibox-test-delta/Dockerfile"
+  printf 'FROM scratch\n' > "$repo/images/pibox-test-delta/pibox-test-delta.dockerfile"
   edit_bake '.target["pibox-test-delta"] = {"context": "images/pibox-test-delta", "contexts": {"dunearchitect/pi-box:pibox-test-alpha": "target:pibox-test-alpha"}, "args": {"baseImage": "dunearchitect/pi-box:pibox-test-gamma"}}'
   commit_and_push "Add delta"
   git -C "$repo" switch -q -C feature
@@ -290,16 +290,16 @@ EOF
   assert_no_stderr
 }
 
-@test "check: a new image needs a changeset, and may add its own VERSION" {
+@test "check: a new image needs a changeset, and may add its own Kit descriptor" {
   write_version pibox-test-delta 0.0.0
-  printf 'FROM scratch\n' > "$repo/images/pibox-test-delta/Dockerfile"
+  printf 'FROM scratch\n' > "$repo/images/pibox-test-delta/pibox-test-delta.dockerfile"
   edit_bake '.target["pibox-test-delta"] = {"context": "images/pibox-test-delta"}'
   commit_all "Add delta"
 
   run -1 --separate-stderr release check
 
   assert_error missing-changeset pibox-test-delta
-  refute_error images/pibox-test-delta/VERSION
+  refute_error images/pibox-test-delta/pibox-test-delta.yaml
 
   write_changeset pibox-test-delta add-delta.minor.md "Add delta"
   commit_all "Add delta changeset"
@@ -309,7 +309,30 @@ EOF
   assert_no_stderr
 }
 
-@test "check: refuses edits to an existing VERSION or CHANGELOG.md" {
+@test "check: removing kind from a Workload Kit descriptor is material" {
+  git -C "$repo" switch -q main
+  printf 'kind: workload\n' >> "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml"
+  commit_and_push "Add a Workload Kit descriptor"
+  git -C "$repo" switch -q -C feature
+  awk '$0 !~ /^kind:/' "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml" > "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml.new"
+  mv "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml.new" "$repo/images/pibox-test-alpha/pibox-test-alpha.yaml"
+  commit_all "Remove Workload Kit kind"
+
+  run -1 --separate-stderr release check
+
+  assert_error missing-changeset pibox-test-alpha
+}
+
+@test "check: a non-build YAML change is not material" {
+  printf 'description: Not a build input\n' >> "$repo/images/pibox-test-gamma/pibox-test-gamma.yaml"
+  commit_all "Add non-build YAML field"
+
+  run -0 --separate-stderr release check
+
+  assert_no_stderr
+}
+
+@test "check: refuses edits to an existing image's Kit descriptor version or CHANGELOG.md" {
   git -C "$repo" switch -q main
   printf '## 0.1.0\n' > "$repo/images/pibox-test-alpha/CHANGELOG.md"
   commit_and_push "Add a changelog"
@@ -320,7 +343,7 @@ EOF
 
   run -1 --separate-stderr release check
 
-  assert_error edited-release-file images/pibox-test-gamma/VERSION
+  assert_error edited-release-file images/pibox-test-gamma/pibox-test-gamma.yaml
   assert_error edited-release-file images/pibox-test-alpha/CHANGELOG.md
 }
 
@@ -386,7 +409,7 @@ EOF
 
   GITHUB_ACTIONS=true GITHUB_STEP_SUMMARY=$summary run -1 --separate-stderr release check
 
-  assert_line --partial "::error file=images/pibox-test-alpha/Dockerfile::[missing-changeset] pibox-test-alpha:"
+  assert_line --partial "::error file=images/pibox-test-alpha/pibox-test-alpha.dockerfile::[missing-changeset] pibox-test-alpha:"
   assert_line --partial "::error::[downstream-changeset] pibox-test-beta-tools:"
   run grep -E '^\| pibox-test-gamma \|.*bin/release add pibox-test-gamma --patch' "$summary"
   assert_success

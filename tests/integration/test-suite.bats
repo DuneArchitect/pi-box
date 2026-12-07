@@ -5,8 +5,8 @@ load ../helpers/integration
 unset DOCKER_CONTEXT
 export DOCKER_HOST="unix://$BATS_RUN_TMPDIR/no-docker.sock"
 
-# Copy bin/tests into a scratch tree with the real images' VERSION files and both
-# Mixin Kits, with a bats stub that only records it ran, so bin/tests --int never
+# Copy bin/tests into a scratch tree with the real images' Kit descriptor YAML files and
+# both Mixin Kits, with a bats stub that only records it ran, so bin/tests --int never
 # starts the real integration tier
 # usage: make_suite
 # sets: suite, bats_ran (the file the bats stub creates)
@@ -16,15 +16,15 @@ make_suite() {
   mkdir -p "$suite/bin" "$suite/tests/integration" "$suite/tests/libs/bats-core/bin"
   cp "$PROJECT_ROOT/bin/tests" "$suite/bin/tests"
   cp "$PROJECT_ROOT/bin/release" "$suite/bin/release"
-  local version_file relative
-  for version_file in "$PROJECT_ROOT"/images/*/VERSION; do
-    relative=${version_file#"$PROJECT_ROOT"/}
-    mkdir -p "$suite/${relative%/VERSION}"
-    cp "$version_file" "$suite/$relative"
+  local yaml_file relative
+  for yaml_file in "$PROJECT_ROOT"/images/*/*.yaml; do
+    relative=${yaml_file#"$PROJECT_ROOT"/}
+    mkdir -p "$suite/${relative%/*}"
+    cp "$yaml_file" "$suite/$relative"
   done
   mkdir -p "$suite/mixins/github" "$suite/mixins/credentials/opencode"
-  printf '0.1.0\n' > "$suite/mixins/github/VERSION"
-  printf '0.1.0\n' > "$suite/mixins/credentials/opencode/VERSION"
+  printf 'kind: mixin\nversion: "0.1.0"\n' > "$suite/mixins/github/github-mixin.yaml"
+  printf 'kind: mixin\nversion: "0.1.0"\n' > "$suite/mixins/credentials/opencode/creds-opencode.yaml"
   printf '#!/bin/sh\ntouch %s\n' "$bats_ran" > "$suite/tests/libs/bats-core/bin/bats"
   chmod +x "$suite/tests/libs/bats-core/bin/bats"
 }
@@ -87,10 +87,9 @@ EOF
   mkdir -p "$source/images/agent-shell/.changeset" \
     "$source/mixins/github/.changeset" \
     "$source/mixins/credentials/opencode/.changeset"
-  printf '0.1.0\n' > "$source/images/agent-shell/VERSION"
-  printf '0.1.0\n' > "$source/mixins/github/VERSION"
-  printf 'kind: mixin\n' > "$source/mixins/github/github.yaml"
-  printf '0.1.0\n' > "$source/mixins/credentials/opencode/VERSION"
+  printf 'version: "0.1.0"\n' > "$source/images/agent-shell/agent-shell.yaml"
+  printf 'kind: mixin\nversion: "0.1.0"\n' > "$source/mixins/github/github-mixin.yaml"
+  printf 'kind: mixin\nversion: "0.1.0"\n' > "$source/mixins/credentials/opencode/creds-opencode.yaml"
   printf 'A pending change\n' > "$source/images/agent-shell/.changeset/pending.patch.md"
   printf 'A pending change\n' > "$source/mixins/github/.changeset/pending.patch.md"
   printf 'A pending change\n' > "$source/mixins/credentials/opencode/.changeset/pending.minor.md"
@@ -99,7 +98,7 @@ EOF
 
   PROJECT_ROOT=$source make_head_repo "$BATS_TEST_TMPDIR/fixture"
 
-  [[ -f $repo/mixins/github/github.yaml ]] || fail "expected the fixture repo to have the working tree's files"
+  [[ -f $repo/mixins/github/github-mixin.yaml ]] || fail "expected the fixture repo to have the working tree's files"
   assert_no_changesets_in images/agent-shell
   assert_no_changesets_in mixins/github
   assert_no_changesets_in mixins/credentials/opencode
@@ -178,7 +177,7 @@ docker buildx history logs --builder desktop-linux failedbakeref"
   make_synthetic_repo
   write_version github-mixin 0.1.0
   mkdir -p "$repo/mixins/github"
-  printf '0.1.0\n' > "$repo/mixins/github/VERSION"
+  printf 'kind: mixin\nversion: "0.1.0"\n' > "$repo/mixins/github/github-mixin.yaml"
 
   for lister in images_in pibox_images_in mixin_kits_in; do
     run --separate-stderr "$lister" "$repo"

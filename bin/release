@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # -e: exit immediately on errors
 # -u: fail on unset $variables
 set -eu
@@ -89,8 +89,7 @@ help_cut() {
   cat <<'EOF'
 usage: bin/release cut [--dry-run]
 
-Cut a release of every image with pending changesets: set VERSION from the
-largest size, prepend CHANGELOG.md, remove the changesets, and make one commit.
+Cut releases for images with pending changesets. Pull each image's version from its Kit descriptor, bump by the largest changeset size, prepend CHANGELOG.md, remove the changesets, and make one commit.
 Run by maintainers before publishing. Refuses unless on a release/* branch that
 matches origin/main, with no working changes. Commits the new versions to that
 branch; push it and open a pull request into main.
@@ -113,7 +112,7 @@ requests into main. Fails when:
   - an image has a material change but no changeset added or edited
   - a downstream image has no changeset at least as large as the largest
     changeset of a changed image it builds on
-  - an image's VERSION or CHANGELOG.md was edited
+  - a Kit's version, or CHANGELOG.md, was edited
   - a changeset has an invalid name or an empty body
 
 Material changes are changes to an image's target in docker-bake.hcl,
@@ -134,9 +133,9 @@ help_images() {
 usage: bin/release images
 
 Prints one line per image: <image_name><space><image_directory>.
-Images are found by their VERSION file: images/<name>/ is <name>,
-mixins/<name>/ is <name>-mixin, and mixins/credentials/<name>/ is
-creds-<name>-mixin.
+Images are discovered from the Kit descriptor in their directory.
+images/<name>/ is <name>, mixins/<name>/ is <name>-mixin, and
+mixins/credentials/<name>/ is creds-<name>.
 
   -h, --help  Show this help.
 EOF
@@ -167,27 +166,28 @@ images() {
   printf '%s\n' "$image_dirs" | awk 'NF { print $1 }'
 }
 
-# Find every image: each directory with a VERSION in images/, mixins/, or mixins/credentials/
+# Find every image: directories with a Kit descriptor YAML file
 # usage: find_images
 # sets: image_dirs ("<image> <directory>" lines, directory relative to $root),
 # - images/<name> is <name>
 # - mixins/<name> is <name>-mixin
-# - mixins/credentials/<name> is creds-<name>-mixin
+# - mixins/credentials/<name> is creds-<name>
 find_images() {
   image_dirs=
-  for version_file in "$root/$images_dir"/*/VERSION "$root/$mixins_dir"/*/VERSION "$root/$mixins_dir"/credentials/*/VERSION; do
-    [ -f "$version_file" ] || continue # skip unmatched globs
-    dir=${version_file#"$root"/} # strip $root/, leaving <directory>/VERSION
-    dir=${dir%/VERSION} # strip /VERSION, leaving <directory>
-    name=${dir##*/} # grab the last directory name
+  for dir in "$root/$images_dir"/*/ "$root/$mixins_dir"/*/ "$root/$mixins_dir"/credentials/*/; do
+    [ -d "$dir" ] || continue # skip unmatched globs
+    dir=${dir%/} # strip the trailing slash
+    rel=${dir#"$root"/} # directory relative to $root
+    name=${rel##*/} # grab the last directory name
     # credentials/ is matched first, so its kits don't fall through to the mixins/ case
-    case $dir in
-      "$mixins_dir"/credentials/*) name=creds-$name-mixin ;;
+    case $rel in
+      "$mixins_dir"/credentials/*) name=creds-$name ;;
       "$mixins_dir"/*) name=$name-mixin ;;
     esac
+    [ -f "$dir/$name.yaml" ] || continue # require the Kit descriptor
     other=$(image_dir "$name")
-    [ -z "$other" ] || die duplicate-image "$name" "Both $other and $dir are this image; rename one"
-    image_dirs="$image_dirs$name $dir
+    [ -z "$other" ] || die duplicate-image "$name" "Both $other and $rel are this image; rename one"
+    image_dirs="$image_dirs$name $rel
 "
   done
 }
@@ -206,7 +206,7 @@ image_dir() {
 # sets: image, image_file
 # returns: 0 if the path is in an image's directory, 1 otherwise
 image_at() {
-  # the trailing / keeps images/pi-sbx from matching images/pi-sbx-docker/...
+  # the trailing / keeps images/pi from matching images/pi-docker/...
   found=$(printf '%s\n' "$image_dirs" | awk -v path="$1" 'NF && index(path, $2 "/") == 1 { print; exit }')
   [ -n "$found" ] || return 1
   image=${found%% *} # grab image from "<image> <directory>"
@@ -252,29 +252,63 @@ is_image() {
   [ -n "$(image_dir "$1")" ]
 }
 
-# Get image VERSION
-# 1. saves the first line of file
-# 2. After file is read:
-#    a. Rejects empty files or with more than 1 line
-#    b. Checks for semver version format
-# usage: version_of <image>
-# prints: X.Y.Z; exits if VERSION is invalid
-version_of() {
-  version_file=$(image_dir "$1")/VERSION
-  awk '
-    NR == 1 { version = $0 }
-    END {
-      if (NR != 1 || version !~ /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/) exit 1
-      print version
+# usage: image_yaml <image>
+# prints: the image's Kit descriptor YAML file, relative to $root
+image_yaml() {
+  printf '%s/%s.yaml\n' "$(image_dir "$1")" "$1"
+}
+
+# Set an image's top-level version in its Kit descriptor
+# usage: set_yaml_version <image> <X.Y.Z>
+set_yaml_version() {
+  yaml_file=$(image_yaml "$1")
+  awk -v version="$2" '
+    /^version:[[:space:]]/ && !replaced {
+      printf "version: \"%s\"\n", version
+      replaced = 1
+      next
     }
-  ' "$root/$version_file" || die invalid-version "$version_file" "Must be a single line X.Y.Z"
+    { print }
+  ' "$root/$yaml_file" > "$root/$yaml_file.new" \
+    && mv "$root/$yaml_file.new" "$root/$yaml_file"
+}
+
+# Get an image's version from its Kit descriptor
+# 1. uses yq to read exactly one top-level `version` value
+# 2. validates the value as X.Y.Z
+# usage: version_of <image>
+# prints: X.Y.Z; exits if yq is missing or the version is invalid
+version_of() {
+  yaml_file=$(image_yaml "$1")
+  command -v yq >/dev/null 2>&1 \
+    || die missing-dependency yq "Required to read image versions from YAML files; https://github.com/mikefarah/yq"
+  version=$(yq -r '
+    if ([keys[] | select(. == "version")] | length) != 1 then
+      error("expected exactly one top-level version")
+    else
+      .version
+    end
+  ' "$root/$yaml_file" 2>/dev/null) \
+    || die invalid-version "$yaml_file" "Must have a single top-level version: X.Y.Z"
+  case $version in
+    *'
+'*) die invalid-version "$yaml_file" "Must have a single top-level version: X.Y.Z" ;;
+  esac
+  printf '%s\n' "$version" \
+    | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' \
+    || die invalid-version "$yaml_file" "Must have a single top-level version: X.Y.Z"
+  printf '%s\n' "$version"
 }
 
 # Format image name into docker-bake var
 # usage: bake_version_variable <image>
 # prints: bake variable name, e.g. AGENT_SHELL_VERSION
 bake_version_variable() {
-  printf '%s\n' "$1" | awk '{ gsub(/-/, "_"); print toupper($0) "_VERSION" }'
+  # PI_VERSION is reserved for the installed Pi harness; use PI_KIT_VERSION for the `pi` kit.
+  case $1 in
+    pi) printf 'PI_KIT_VERSION\n' ;;
+    *) printf '%s\n' "$1" | awk '{ gsub(/-/, "_"); print toupper($0) "_VERSION" }' ;;
+  esac
 }
 
 # Format image name into docker-bake var
@@ -322,7 +356,7 @@ export_base_image_digests() {
 # exits: if any Workload Kit's baseImage is unset or not in pinned_refs
 require_pinned_workload_kits() {
   # Read each Workload Kit's baseImage arg as bake resolves it, then list as unpinned
-  # any kit whose baseImage is unset or not in pinned_refs, ie. "pi-sbx (baseImage: <value>)"
+  # any kit whose baseImage is unset or not in pinned_refs, ie. "pi (baseImage: <value>)"
   printed=$(docker buildx bake --print $second_pass) \
     || die bake-read-failed docker-bake.hcl "Cannot read the Workload Kit targets:$second_pass"
   # 1. jq reads bake's JSON and prints one line per unpinned Workload Kit
@@ -620,7 +654,7 @@ docker image rm $(echo $tags)
       esac
     done
     [ -z "$ungrouped" ] \
-      || die ungrouped-images "" "Every image with a VERSION must be in the \"base-images\", \"workload-kits\", or \"mixin-kits\" group in docker-bake.hcl; add Base images to base-images, Workload Kits to workload-kits, and Mixin Kits to mixin-kits: $ungrouped"
+      || die ungrouped-images "" "Every image with a Kit descriptor must be in the \"base-images\", \"workload-kits\", or \"mixin-kits\" group in docker-bake.hcl; add Base images to base-images, Workload Kits to workload-kits, and Mixin Kits to mixin-kits: $ungrouped"
   fi
 
   # Base images build in the first pass, Workload Kits in the second, Mixin Kits in the third.
@@ -823,6 +857,7 @@ cmd_cut() {
     version=${entry#*=} # grab version from image=version
     dir=$(image_dir "$image")
     changelog="$dir/CHANGELOG.md"
+    yaml_file=$(image_yaml "$image")
     {
       # Craft changelog entry:
       ## 0.2.4 — 2026-11-03
@@ -841,11 +876,11 @@ cmd_cut() {
       fi
     } > "$changelog.new"
     mv "$changelog.new" "$changelog"
-    # Update <image_directory>/VERSION
-    printf '%s\n' "$version" > "$dir/VERSION"
+    # Update the image version in its Kit descriptor
+    set_yaml_version "$image" "$version"
     # Remove consumed changesets
     git rm -q -- "$dir"/.changeset/*.md
-    git add -- "$dir/VERSION" "$changelog"
+    git add -- "$yaml_file" "$changelog"
     message="${message:+$message, }$image $version"
   done
 
@@ -856,6 +891,19 @@ cmd_cut() {
 }
 
 # ..:: Check Changesets CMD ::..
+# usage: only_yaml_version_changed <base> <path>
+# returns: 0 if the file at $base and in the working tree differ only in top-level version lines
+only_yaml_version_changed() {
+  [ "$(git -C "$root" show "$1:$2" 2>/dev/null | grep -v '^version:')" \
+    = "$(grep -v '^version:' "$root/$2")" ]
+}
+
+# usage: is_kit_descriptor <base> <path>
+# returns: 0 if the YAML at $base is a Kit descriptor
+is_kit_descriptor() {
+  git -C "$root" show "$1:$2" 2>/dev/null | grep -q '^kind:'
+}
+
 # Report a failed check
 # usage: check_failure <file, or empty> <code> <subject> <message>
 # prints: "[<code>] <subject>: <message>" to stderr, so tests can match the code and subject, not the wording
@@ -909,7 +957,6 @@ cmd_check() {
   material=
 
   # List every path changed since $base, one per line:
-  # (core.quotePath=false prints non-ASCII names as-is, ie. café.sh not "caf\303\251.sh")
   # (--no-renames lists a rename as a deletion plus an addition, so both paths are checked)
   changed=$(git -c core.quotePath=false diff --name-only --no-renames "$base") \
     || die diff-failed "$base" "Cannot list the files changed since this commit"
@@ -921,9 +968,21 @@ cmd_check() {
         continue
         ;;
     esac
-    image_at "$path" || continue # files outside every image's directory; docker-bake.hcl is handled later
-    case $image_file in VERSION | CHANGELOG.md)
-        # Only `cut` writes these; a new image's own VERSION is allowed, since it did not exist at $base
+    # skip files outside any image's directory
+    # (docker-bake.hcl is handled later)
+    image_at "$path" || continue
+    case $image_file in
+      "$image.yaml") # The Kit or Base image descriptor yaml
+        # Check isn't new file (handled by docker-bake.hcl check)
+        if git cat-file -e "$base:$path" 2>/dev/null; then
+          if only_yaml_version_changed "$base" "$path"; then
+            check_failure "$path" edited-release-file "$path" "Do not edit directly; use 'bin/release cut' to change release versions"
+          elif is_kit_descriptor "$base" "$path"; then
+            material="${material}material $image $path"$'\n'
+          fi
+        fi
+        ;;
+      CHANGELOG.md)
         if git cat-file -e "$base:$path" 2>/dev/null; then
           check_failure "$path" edited-release-file "$path" "Do not edit directly; use 'bin/release add $image' to add changesets instead"
         fi
@@ -947,7 +1006,7 @@ EOF
   CUT_RELEASE=true
   # Placeholders for the build args resolve-args hooks set, which CUT_RELEASE requires;
   # check runs no hook, so it needs no network
-  PI_VERSION=3.1.4 # normally set by images/pi-sbx/resolve-args
+  PI_VERSION=3.1.4 # normally set by images/pi/resolve-args
   GH_VERSION=0.0.0 # normally set by mixins/github/resolve-args, as are both digests
   GH_SHA256_AMD64=${placeholder_digest#sha256:} # bake requires 64 hex digits, without sha256:
   GH_SHA256_ARM64=${placeholder_digest#sha256:}
@@ -1021,7 +1080,7 @@ EOF
   #    requirement to the image's requirement or largest changeset, whichever is larger,
   #    and remembers which image raised it in because[]
   # 6. repeats step 5 once per image, so a requirement reaches the end of any chain,
-  #    ie. agent-shell -> agent-shell-docker -> pi-sbx-docker
+  #    ie. agent-shell -> agent-shell-docker -> pi-docker
   # 7. prints each image whose largest changeset (0 when it has none) is below its requirement
   # prints: "<image> <required> <largest> <image it builds on, or ->" lines
   shortfalls=$({

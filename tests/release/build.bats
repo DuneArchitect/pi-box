@@ -110,12 +110,12 @@ write_resolve_args() {
   assert_error docker-unreachable
 }
 
-@test "build: refuses an invalid VERSION before building anything" {
+@test "build: refuses an invalid version before building anything" {
   write_version agent-shell bogus
 
   run -1 --separate-stderr release build
 
-  assert_error invalid-version images/agent-shell/VERSION
+  assert_error invalid-version images/agent-shell/agent-shell.yaml
 }
 
 @test "build: exports the KEY=VALUE lines an image's resolve-args prints, before running bake" {

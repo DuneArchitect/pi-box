@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
 
-# Image for the `pi-sbx-docker` docker sandbox Workload Kit:
+# Image for the `pi-docker` docker sandbox Workload Kit:
 # Runs the Pi coding agent on the `agent-shell-docker` Base image.
 #
-# Built through the Kit descriptor (pi.yaml), which supplies PI_VERSION and BASE_IMAGE.
+# Built through the Kit descriptor (pi-docker.yaml), which supplies PI_VERSION and BASE_IMAGE.
 # Build from the repo root, on the agent-shell-docker built in the same run, with:
-#   bin/release build pi-sbx-docker
+#   bin/release build pi-docker
 
 # agent-shell-docker Base image, replaced by bin/release as name:tag@sha256:<digest>
 ARG BASE_IMAGE=dunearchitect/pi-box:agent-shell-docker
@@ -53,7 +53,7 @@ ENV PI_TELEMETRY=0 \
 USER agent
 
 # Installs Pi as the agent user, then verifies the installed version matches
-# the "provides" described in pi.yaml, passed in as PI_VERSION.
+# the "provides" described in pi-docker.yaml, passed in as PI_VERSION.
 # (In practice this is set by ./resolve_args during bin/release)
 ARG PI_VERSION
 RUN --mount=type=bind,from=pi-installer,source=/install.sh,target=/tmp/pi-install.sh \
@@ -67,7 +67,7 @@ RUN --mount=type=bind,from=pi-installer,source=/install.sh,target=/tmp/pi-instal
     && [[ "$(pi --version)" == *"$PI_VERSION"* ]] \
     && mkdir -p "$PI_CODING_AGENT_SESSION_DIR"
 
-LABEL org.opencontainers.image.title="pi-sbx-docker" \
+LABEL org.opencontainers.image.title="pi-docker" \
       org.opencontainers.image.description="sbx Workload Kit running the Pi coding agent on agent-shell-docker" \
       org.opencontainers.image.base.name="dunearchitect/pi-box:agent-shell-docker" \
       com.docker.sandboxes.flavor="pi-docker" \

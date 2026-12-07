@@ -32,6 +32,31 @@ edit_bake() {
   assert_no_stderr
 }
 
+@test "docker-bake.hcl: image build files use the standardized names" {
+  run -0 --separate-stderr docker buildx bake --print
+  local bake row image context bake_file descriptor_file source_dockerfile
+  bake=$output
+  # Base images keep the default Dockerfile name; Kit images are built from their
+  # Kit descriptor, which references a <image>.dockerfile source.
+  for row in \
+    "agent-shell images/agent-shell Dockerfile agent-shell.yaml -" \
+    "agent-shell-docker images/agent-shell-docker Dockerfile agent-shell-docker.yaml -" \
+    "pi images/pi pi.yaml pi.yaml pi.dockerfile" \
+    "pi-docker images/pi-docker pi-docker.yaml pi-docker.yaml pi-docker.dockerfile" \
+    "github-mixin mixins/github github-mixin.yaml github-mixin.yaml github-mixin.dockerfile" \
+    "creds-opencode mixins/credentials/opencode creds-opencode.yaml creds-opencode.yaml -"; do
+    read -r image context bake_file descriptor_file source_dockerfile <<< "$row"
+    assert_equal "$(jq -r --arg image "$image" '.target[$image].context' <<< "$bake")" "$context"
+    assert_equal "$(jq -r --arg image "$image" '.target[$image].dockerfile' <<< "$bake")" "$bake_file"
+    [[ -f $repo/$context/$descriptor_file ]] || fail "expected $context/$descriptor_file"
+    if [[ $source_dockerfile != - ]]; then
+      [[ -f $repo/$context/$source_dockerfile ]] || fail "expected $context/$source_dockerfile"
+      grep -Fqx "dockerfile: ./$source_dockerfile" "$repo/$context/$descriptor_file" \
+        || fail "expected $context/$descriptor_file to reference ./$source_dockerfile"
+    fi
+  done
+}
+
 @test "check: every downstream image of agent-shell needs a changeset" {
   printf '# change\n' >> "$repo/images/agent-shell/Dockerfile"
   write_changeset agent-shell change.minor.md "Change agent-shell"
@@ -39,21 +64,21 @@ edit_bake() {
 
   run -1 --separate-stderr release check
 
-  for image in agent-shell-docker pi-sbx pi-sbx-docker; do
+  for image in agent-shell-docker pi pi-docker; do
     assert_error downstream-changeset "$image"
     assert_stderr_contains "bin/release add $image --minor"
   done
 }
 
 @test "check: a change to one target in docker-bake.hcl is a material change to that image only" {
-  edit_bake 'kitVersion = PI_SBX_DOCKER_VERSION' 'kitVersion = PI_SBX_DOCKER_VERSION
+  edit_bake 'baseImage  = base_image_tag("agent-shell-docker", AGENT_SHELL_DOCKER_DIGEST)' 'baseImage  = base_image_tag("agent-shell-docker", AGENT_SHELL_DOCKER_DIGEST)
     extra      = "1"'
-  commit_all "Change pi-sbx-docker's target"
+  commit_all "Change pi-docker's target"
 
   run -1 --separate-stderr release check
 
-  assert_error missing-changeset pi-sbx-docker
-  for image in agent-shell agent-shell-docker pi-sbx; do
+  assert_error missing-changeset pi-docker
+  for image in agent-shell agent-shell-docker pi; do
     refute_error "$image"
   done
 }
@@ -64,8 +89,8 @@ edit_bake() {
 
   run -1 --separate-stderr release check
 
-  assert_error missing-changeset pi-sbx
-  assert_error missing-changeset pi-sbx-docker
+  assert_error missing-changeset pi
+  assert_error missing-changeset pi-docker
   refute_error agent-shell
   refute_error agent-shell-docker
 }
@@ -116,12 +141,12 @@ append_bake() {
 
   run -1 --separate-stderr release check
 
-  for image in agent-shell-docker pi-sbx pi-sbx-docker; do
+  for image in agent-shell-docker pi pi-docker; do
     assert_error downstream-changeset "$image"
   done
   assert_mixin_kits_in "$repo"
   refute_error github-mixin
-  refute_error creds-opencode-mixin
+  refute_error creds-opencode
 }
 
 # bats test_tags=mixin-kits

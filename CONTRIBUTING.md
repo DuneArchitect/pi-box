@@ -13,13 +13,13 @@ bin/tests tests/release/cut.bats       # specific files
 
 ### Fast tier (`tests/release/`)
 
-Covers `add`, `cut`, `check`, `build` argument checks, and the command dispatcher. It needs `jq`, but no Docker daemon: the helpers point `DOCKER_HOST` at a socket that doesn't exist, so any Docker call fails. Each test runs `bin/release` against a throwaway git repo with synthetic images (`pibox-test-alpha`, `pibox-test-beta-tools`) and ignores your global git config. Run it before every pull request.
+Covers `add`, `cut`, `check`, `build` argument checks, and the command dispatcher. It needs `jq` and `mikefarah/yq`, but no Docker daemon: the helpers point `DOCKER_HOST` at a socket that doesn't exist, so any Docker call fails. Each test runs `bin/release` against a throwaway git repo with synthetic images (`pibox-test-alpha`, `pibox-test-beta-tools`) and ignores your global git config. Run it before every pull request.
 
 ### Integration tier (`tests/integration/`)
 
 Runs `bin/release build` and `bin/release build --release` against the real images (this is extremely slow). It needs:
 
-- `jq` and `curl`
+- `jq`, `mikefarah/yq`, and `curl`
 - A running Docker daemon with the containerd image store
 - No local tags for the publish targets. The suite refuses to start otherwise and prints the `docker image rm` command to clear them. Tagged images created by the test are removed upon completion.
 - `tests/integration/build-groups.bats` is the exception: it checks how `bin/release build` reads the `base-images` and `workload-kits` groups from `docker-bake.hcl`, using the real `docker buildx bake --print` and a stub for every other Docker call.
@@ -34,11 +34,15 @@ Runs `bin/release build` and `bin/release build --release` against the real imag
 
 ## How to release
 
-Every image is defined by a directory under `images/` containing its own `VERSION` file (eg. `images/agent-shell/`). `bin/release` writes changesets, cuts releases from them, and builds the images. `VERSION`, `CHANGELOG.md`, and the Docker version tags are the record of a release.
+Every image is defined by a directory under `images/` or `mixins/`. For Workload Kits, the directory name is used for its Dockerfile and Kit descriptor– ex. `images/pi-docker/pi-docker.dockerfile` and `images/pi-docker/pi-docker.yaml`.  Top-level Mixin Kits use `<directory>-mixin` for both files (ex. `mixins/github/github-mixin.yaml` and `mixins/github/github-mixin.dockerfile`). Credential Mixin Kits use `creds-<directory>` (ex. `mixins/credentials/opencode/creds-opencode.yaml`).
+
+Release tooling pulls the version from the top-level `version` in a Kit descriptor. Base images are not Kits, so their image-named YAML file is used only to keep track of the version, and they have a standard `Dockerfile`.
+
+`bin/release` writes changesets, cuts releases from them, and builds the images.
 
 ### Adding a changeset
 
-When a change has materially altered the images, usually by updating its `Dockerfile`, document the change with `bin/release add` and commit the resulting changeset along with the change.  Changes only to `*.md`, `scout/`, or `examples/` don't alter the image and need no changeset.
+When a change has materially altered the images, _(usually by updating its Dockerfile or Kit descriptor)_, document the change with `bin/release add` and commit the resulting changeset along with the change.  Changes that don't alter the image and need no changeset.
 
 Choose what version to bump by what changes for consumers of the image:
 
@@ -50,9 +54,9 @@ Choose what version to bump by what changes for consumers of the image:
 
 #### Versioning
 
-Images in this repository depend on each other. For example `pi-sbx-docker` builds on `agent-shell-docker`, which builds on `agent-shell`. An update to `agent-shell` should also bump the matching version for all its downstream images, ie. a `minor` update bumps the `minor` version of all the rest.
+Images in this repository depend on each other. For example `pi-docker` builds on `agent-shell-docker`, which builds on `agent-shell`. An update to `agent-shell` should also bump the matching version for all its downstream images, ie. a `minor` update bumps the `minor` version of all the rest.
 
-Note that in the future these images are rebuilt on a schedule. Therefore, individual packages can be updated between builds, while keeping the same version. To utilize a pinned version of an image, use the snapshot tag: `pi-sbx_0.2.3_20261130`, which is immutable.
+Note that in the future these images are rebuilt on a schedule. Therefore, individual packages can be updated between builds, while keeping the same version. To utilize a pinned version of an image, use the snapshot tag: `pi_0.2.3_20261130`, which is immutable.
 
 ### Workflow
 
@@ -62,7 +66,7 @@ Note that in the future these images are rebuilt on a schedule. Therefore, indiv
    * Changesets can also be written by hand: the body is one changelog line without a leading `-`. Indent any further lines under its bullet.
 2. Run `bin/tests` (and `bin/tests --int` if the build changed).
 3. Open a pull request into `main`. Ensure your branch is properly rebased off `main`, and you've added changesets for every material change to an image.
-   * `VERSION` and `CHANGELOG.md` are written only by `bin/release cut`; don't edit them in a pull request.
+   * Only `bin/release cut` may update an image's version or `CHANGELOG.md`; don't edit those directly in a pull request.
    * A material change is any change that alters the final baked image.
    * Every downstream image of a change needs its own changeset, at least as large as the changed image's largest.
 4. Changes will be squashed on merge, and releases are cut on a `release/*` branch and published by maintainers.
@@ -79,7 +83,7 @@ bin/release cut
 git push -u origin release/<date>
 ```
 
-`bin/release cut` refuses unless it is on a `release/*` branch, the working tree is clean, and the branch matches `origin/main` after fetching it, so the release commit is the only commit in the pull request. For each image with pending changesets it takes the largest bump-size, writes `VERSION`, prepends to `CHANGELOG.md`, removes the changesets and then commits: `Release agent-shell 0.4.1, agent-shell-docker 0.2.1`.
+`bin/release cut` refuses unless it is on a `release/*` branch, the working tree is clean, and the branch matches `origin/main` after fetching it, so the release commit is the only commit in the pull request. For each image with pending changesets it takes the largest bump-size, writes the new version, prepends to `CHANGELOG.md`, removes the changesets and then commits: `Release agent-shell 0.4.1, agent-shell-docker 0.2.1`.
 
 `bin/release cut --dry-run` prints the `image=version` pairs it would release and changes nothing.
 
@@ -123,4 +127,4 @@ This rebuilds every image from fresh upstream content (`--pull --no-cache`) for 
 
 _Release builds need Docker's containerd image store, because the classic store can't hold multi-platform images or attestations._
 
-For a local build, `bin/release build [image…]` builds for the host platform and loads only the `<image>` tag. Naming `agent-shell-docker` builds `agent-shell` first locally and uses it directly. Naming a Workload Kit such as `pi-sbx` builds every Base image first, then builds the Workload Kit on the local Base images. Build using `bin/release build` rather than `docker buildx bake` directly; Workload Kits need the args `bin/release` resolves.
+For a local build, `bin/release build [image…]` builds for the host platform and loads only the `<image>` tag. Naming `agent-shell-docker` builds `agent-shell` first locally and uses it directly. Naming a Workload Kit such as `pi` builds every Base image first, then builds the Workload Kit on the local Base images. Build using `bin/release build` rather than `docker buildx bake` directly; Workload Kits need the args `bin/release` resolves.

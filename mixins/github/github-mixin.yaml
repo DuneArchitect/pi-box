@@ -9,19 +9,14 @@ description: >-
   access token stored once per repository
 sourceUrl: https://github.com/DuneArchitect/pi-box
 licenses: [GPL-3.0-or-later, MIT]
-version: "${{ kit.args.kitVersion }}"
-dockerfile: ./github.dockerfile
+version: "0.1.0"
+dockerfile: ./github-mixin.dockerfile
 
 args:
   repo:
     required: true
     pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
     description: Repository (directory) the token is scoped to, in lowercase-kebab; selects the github-<repo> secret
-  kitVersion:
-    required: true
-    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
-    description: github-mixin Release version, from mixins/github/VERSION
-    buildArg: GITHUB_MIXIN_VERSION
   ghVersion:
     required: true
     pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'

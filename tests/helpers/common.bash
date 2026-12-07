@@ -86,11 +86,11 @@ make_head_repo() {
 }
 
 # ..:: Fixture Files ::..
-# Write an image's VERSION file, creating its images/<image> directory if needed
+# Write an image's Kit descriptor YAML file, creating its images/<image> directory if needed
 # usage: write_version <image> <X.Y.Z>
 write_version() {
   mkdir -p "$repo/images/$1"
-  printf '%s\n' "$2" > "$repo/images/$1/VERSION"
+  printf 'version: "%s"\n' "$2" > "$repo/images/$1/$1.yaml"
 }
 
 # Write a changeset file for an image
@@ -98,6 +98,16 @@ write_version() {
 write_changeset() {
   mkdir -p "$repo/images/$1/.changeset"
   printf '%s\n' "$3" > "$repo/images/$1/.changeset/$2"
+}
+
+# Set the top-level version in a Kit descriptor, preserving the rest
+# usage: set_kit_yaml_version <file> <X.Y.Z>
+set_kit_yaml_version() {
+  awk -v version="$2" '
+    /^version:[[:space:]]/ && !replaced { printf "version: \"%s\"\n", version; replaced = 1; next }
+    { print }
+  ' "$1" > "$1.new"
+  mv "$1.new" "$1"
 }
 
 # Write docker-bake.hcl as the JSON the docker stub prints for it
@@ -165,7 +175,7 @@ pibox_images_in() {
   images_under "$1" images/
 }
 
-# List the Mixin Kits: mixins/<name> is <name>-mixin, mixins/credentials/<name> is creds-<name>-mixin
+# List the Mixin Kits: mixins/<name> is <name>-mixin, mixins/credentials/<name> is creds-<name>
 # usage: mixin_kits_in <repo-dir>
 # prints: Mixin Kit image names in image-name order, one per line
 mixin_kits_in() {
@@ -179,24 +189,24 @@ images_under() (
 
 # Guard tests that loop over images or refute errors, so they cannot pass with no Mixin Kits
 # usage: assert_mixin_kits_in <repo-dir>
-# fails: unless creds-opencode-mixin and github-mixin are both Mixin Kits in the repo
+# fails: unless creds-opencode and github-mixin are both Mixin Kits in the repo
 assert_mixin_kits_in() {
   local kits image
   kits=$(mixin_kits_in "$1")
-  for image in creds-opencode-mixin github-mixin; do
+  for image in creds-opencode github-mixin; do
     [[ $'\n'$kits$'\n' == *$'\n'$image$'\n'* ]] \
       || fail "expected $image among the Mixin Kits in $1; found: ${kits:-none}"
   done
 }
 
 # usage: version_in <repo-dir> <image>
-# prints: the image's VERSION
+# prints: the image's version from its Kit descriptor
 version_in() {
   local listing dir
   listing=$("$1/bin/release" images) || return
   dir=$(awk -v image="$2" '$1 == image { print $2 }' <<< "$listing")
   [[ -n $dir ]] || { fail "expected $2 to be an image in $1"; return; }
-  printf '%s\n' "$(<"$1/$dir/VERSION")"
+  awk -F'"' '/^version:/ { print $2; exit }' "$1/$dir/$2.yaml"
 }
 
 # ..:: Assertions ::..

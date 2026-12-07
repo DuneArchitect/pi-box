@@ -21,12 +21,16 @@ setup() {
 # the resolve-args hooks would
 # usage: export_release_variables
 export_release_variables() {
-  local images image
+  local images image variable
   images=$(images_in "$repo")
   for image in $images; do
-    export "$(printf '%s' "$image" | tr 'a-z-' 'A-Z_')_VERSION=0.1.0" # e.g. GITHUB_MIXIN_VERSION=0.1.0
+    case $image in
+      pi) variable=PI_KIT_VERSION ;;
+      *) variable=$(printf '%s' "$image" | tr 'a-z-' 'A-Z_')_VERSION ;;
+    esac
+    export "$variable=0.1.0" # e.g. GITHUB_MIXIN_VERSION=0.1.0
   done
-  export GITHUB_MIXIN_VERSION=0.3.0 CREDS_OPENCODE_MIXIN_VERSION=0.2.0
+  export GITHUB_MIXIN_VERSION=0.3.0 CREDS_OPENCODE_VERSION=0.2.0
   export CUT_RELEASE=true PI_VERSION=3.1.4 SNAPSHOT_DATE=20261201 GIT_SHA=test
   export GH_VERSION=2.107.0
   GH_SHA256_AMD64=$(printf '%064d' 1)
@@ -42,7 +46,10 @@ bake_tags() {
 
 exported_version() {
   local variable
-  variable=$(printf '%s' "$1" | tr 'a-z-' 'A-Z_')_VERSION
+  case $1 in
+    pi) variable=PI_KIT_VERSION ;;
+    *) variable=$(printf '%s' "$1" | tr 'a-z-' 'A-Z_')_VERSION ;;
+  esac
   printf '%s\n' "${!variable}"
 }
 
@@ -79,7 +86,7 @@ $MIXIN_KIT_NAMESPACE/$image:latest"
   done
 }
 
-@test "docker-bake.hcl: a release gives each Mixin Kit its own version as its kitVersion arg and version annotation" {
+@test "docker-bake.hcl: a release gives each Mixin Kit its own version annotation and no kitVersion arg" {
   run -0 --separate-stderr docker buildx bake --print mixin-kits
   bake=$output
 
@@ -87,7 +94,7 @@ $MIXIN_KIT_NAMESPACE/$image:latest"
   kits=$(mixin_kits_in "$repo")
   for image in $kits; do
     version=$(exported_version "$image")
-    assert_equal "$(jq -r --arg target "$image" '.target[$target].args.kitVersion' <<< "$bake")" "$version"
+    assert_equal "$(jq -r --arg target "$image" '.target[$target].args // {} | has("kitVersion")' <<< "$bake")" false
     run -0 jq -r --arg target "$image" '.target[$target].annotations[]' <<< "$bake"
     assert_line "manifest:org.opencontainers.image.version=$version"
   done
