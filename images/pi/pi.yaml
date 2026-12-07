@@ -9,7 +9,7 @@ description: >-
   agent-shell Base image, installed with Pi's official installer.
 sourceUrl: https://github.com/DuneArchitect/pi-box
 licenses: [GPL-3.0-or-later, MIT]
-version: "0.2.0"
+version: "1.0.0"
 dockerfile: ./pi.dockerfile
 
 args:
