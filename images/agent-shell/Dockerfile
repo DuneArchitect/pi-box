@@ -29,6 +29,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update --error-on=any \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         bash \
+        bash-completion \
         ca-certificates \
         curl \
         git \
@@ -72,6 +73,9 @@ RUN groupadd --gid 1000 agent \
     && chown -R agent:agent /home/agent \
     && chmod 0750 /home/agent \
     && cat >> /home/agent/.bashrc <<'EOF'
+if [ -r /usr/share/bash-completion/bash_completion ]; then
+    . /usr/share/bash-completion/bash_completion
+fi
 if [ -f /usr/lib/git-core/git-sh-prompt ]; then . /usr/lib/git-core/git-sh-prompt; fi
 type __git_ps1 >/dev/null 2>&1 || __git_ps1() { :; }
 __sbx_status() { if [ $? -eq 0 ]; then __sbx_c=32; else __sbx_c=31; fi; __sbx_g=$(__git_ps1 "%s"); }
