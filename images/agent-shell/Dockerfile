@@ -69,7 +69,7 @@ RUN groupadd --gid 1000 agent \
     && chown agent:agent /etc/sandbox-persistent.sh \
     && chmod 0644 /etc/sandbox-persistent.sh \
     && printf '%s\n' 'if [ -f /etc/sandbox-persistent.sh ]; then . /etc/sandbox-persistent.sh; fi' >> /home/agent/.bashrc \
-    && printf '%s\n' "alias ls='ls --color=auto'" >> /home/agent/.bashrc \
+    && printf '%s\n' "alias ls='ls --color=auto'" 'alias vim=vi' >> /home/agent/.bashrc \
     && chown -R agent:agent /home/agent \
     && chmod 0750 /home/agent \
     && cat >> /home/agent/.bashrc <<'EOF'
