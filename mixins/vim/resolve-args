@@ -1,0 +1,157 @@
+#!/bin/sh
+# -e: exit immediately on errors
+# -u: fail on unset variables
+set -eu
+
+# Resolve the latest stable Vim tag and latest fzf release. Vim publishes
+# signed patch tags rather than GitHub Release assets, so verify the selected
+# tag and hash the exact source archive that the Dockerfile will fetch.
+# fzf publishes release assets with SHA-256 digests in the GitHub API.
+#
+# Prints all build args only after every upstream input has been resolved.
+# Usage: mixins/vim/resolve-args
+# Prints: VIM_VERSION, VIM_COMMIT, VIM_SHA256, FZF_VERSION,
+#         FZF_SHA256_AMD64, and FZF_SHA256_ARM64 as KEY=VALUE lines.
+
+VIM_API=https://api.github.com/repos/vim/vim
+FZF_API=https://api.github.com/repos/junegunn/fzf
+
+fetch_json() {
+  url=$1
+  if ! body=$(curl -sSL --fail-with-body \
+      -H 'Accept: application/vnd.github+json' "$url"); then
+    printf 'resolve-args: request failed: %s\n' "$url" >&2
+    [ -z "$body" ] || printf '%s\n' "$body" >&2
+    return 1
+  fi
+  printf '%s\n' "$body"
+}
+
+if ! vim_tags=$(fetch_json "$VIM_API/tags?per_page=100"); then
+  echo 'resolve-args: cannot read Vim tags from api.github.com' >&2
+  exit 1
+fi
+
+if ! vim_selection=$(printf '%s\n' "$vim_tags" | jq -er '
+  def version_key:
+    capture("^v(?<major>0|[1-9][0-9]*)\\.(?<minor>0|[1-9][0-9]*)\\.(?<patch>0|[1-9][0-9]*)$")
+    | [(.major | tonumber), (.minor | tonumber), (.patch | tonumber)];
+  if type != "array" then error("Vim tags response is not an array")
+  else
+    [ .[] | select((.name? | type) == "string" and (.name | test("^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))) ] as $stable
+    | if ($stable | length) == 0 then error("no stable Vim version tags found")
+      else $stable | max_by(.name | version_key)
+        | {tag: .name, version: (.name | ltrimstr("v")), commit: .commit.sha}
+      end
+  end
+'); then
+  echo 'resolve-args: cannot select the latest stable Vim tag' >&2
+  exit 1
+fi
+
+vim_tag=$(printf '%s\n' "$vim_selection" | jq -er '.tag')
+VIM_VERSION=$(printf '%s\n' "$vim_selection" | jq -er '.version')
+VIM_COMMIT=$(printf '%s\n' "$vim_selection" | jq -er '.commit | select(test("^[0-9a-f]{40}$"))')
+
+# Require the selected Vim release tag to be annotated and verified by GitHub.
+if ! tag_ref=$(fetch_json "$VIM_API/git/ref/tags/$vim_tag"); then
+  echo "resolve-args: cannot read the Vim tag ref for $vim_tag" >&2
+  exit 1
+fi
+if ! tag_object=$(printf '%s\n' "$tag_ref" | jq -er '
+  if .object.type == "tag" and (.object.sha | test("^[0-9a-f]{40}$"))
+  then .object.sha
+  else error("expected an annotated Vim release tag") end
+'); then
+  echo "resolve-args: Vim tag $vim_tag is not an annotated release tag" >&2
+  exit 1
+fi
+
+if ! tag_details=$(fetch_json "$VIM_API/git/tags/$tag_object"); then
+  echo "resolve-args: cannot verify the Vim tag $vim_tag" >&2
+  exit 1
+fi
+if ! printf '%s\n' "$tag_details" | jq -e --arg tag "$vim_tag" --arg commit "$VIM_COMMIT" '
+  .tag == $tag
+  and .object.type == "commit"
+  and .object.sha == $commit
+  and .verification.verified == true
+' >/dev/null; then
+  echo "resolve-args: Vim tag $vim_tag is not a verified signature for commit $VIM_COMMIT" >&2
+  exit 1
+fi
+
+if ! fzf_release=$(fetch_json "$FZF_API/releases/latest"); then
+  echo 'resolve-args: cannot read the latest fzf release from api.github.com' >&2
+  exit 1
+fi
+if ! FZF_VERSION=$(printf '%s\n' "$fzf_release" | jq -er '
+  .tag_name
+  | if type == "string" and test("^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
+    then ltrimstr("v")
+    else error("latest fzf release tag is not vX.Y.Z") end
+'); then
+  echo 'resolve-args: latest fzf release tag is not a stable vX.Y.Z release' >&2
+  exit 1
+fi
+
+asset_digest() {
+  arch=$1
+  asset="fzf-$FZF_VERSION-linux_$arch.tar.gz"
+  printf '%s\n' "$fzf_release" | jq -er --arg asset "$asset" '
+    [.assets[]? | select(.name == $asset)]
+    | if length != 1 then error("expected exactly one asset named \($asset)")
+      else .[0].digest
+        | if type == "string" and test("^sha256:[0-9a-f]{64}$")
+          then ltrimstr("sha256:")
+          else error("asset has no valid SHA-256 digest") end
+      end
+  '
+}
+
+if ! FZF_SHA256_AMD64=$(asset_digest amd64); then
+  echo "resolve-args: no unique SHA-256 digest for fzf $FZF_VERSION linux/amd64" >&2
+  exit 1
+fi
+if ! FZF_SHA256_ARM64=$(asset_digest arm64); then
+  echo "resolve-args: no unique SHA-256 digest for fzf $FZF_VERSION linux/arm64" >&2
+  exit 1
+fi
+
+# GitHub does not publish an archive digest for Vim tags. Hash the exact
+# commit archive here; the Dockerfile uses the same immutable URL with
+# ADD --checksum, which refuses a different response during the build.
+tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/vim-mixin-resolve.XXXXXXXXXX") || {
+  echo 'resolve-args: cannot create a temporary directory for the Vim source archive' >&2
+  exit 1
+}
+trap 'rm -rf "$tmpdir"' 0
+trap 'exit 1' HUP INT TERM
+vim_archive="$tmpdir/vim.tar.gz"
+vim_archive_url="https://github.com/vim/vim/archive/$VIM_COMMIT.tar.gz"
+if ! curl -sSL --fail-with-body "$vim_archive_url" -o "$vim_archive"; then
+  echo "resolve-args: cannot download Vim $vim_tag source archive from $vim_archive_url" >&2
+  [ ! -f "$vim_archive" ] || cat "$vim_archive" >&2
+  exit 1
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+  VIM_SHA256=$(sha256sum "$vim_archive" | awk '{print $1}')
+elif command -v shasum >/dev/null 2>&1; then
+  VIM_SHA256=$(shasum -a 256 "$vim_archive" | awk '{print $1}')
+else
+  echo 'resolve-args: need sha256sum or shasum to verify the Vim source archive' >&2
+  exit 1
+fi
+printf '%s\n' "$VIM_SHA256" | grep -Eq '^[0-9a-f]{64}$' || {
+  echo 'resolve-args: computed an invalid Vim source SHA-256 digest' >&2
+  exit 1
+}
+
+printf '%s\n' \
+  "VIM_VERSION=$VIM_VERSION" \
+  "VIM_COMMIT=$VIM_COMMIT" \
+  "VIM_SHA256=$VIM_SHA256" \
+  "FZF_VERSION=$FZF_VERSION" \
+  "FZF_SHA256_AMD64=$FZF_SHA256_AMD64" \
+  "FZF_SHA256_ARM64=$FZF_SHA256_ARM64"

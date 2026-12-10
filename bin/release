@@ -1004,15 +1004,23 @@ EOF
     export "$(bake_digest_variable "$image")=$placeholder_digest" # pins Workload Kits as a release does
   done
   CUT_RELEASE=true
-  # Placeholders for the build args resolve-args hooks set, which CUT_RELEASE requires;
+  # Placeholders for build args set by resolve-args hooks, which CUT_RELEASE requires;
   # check runs no hook, so it needs no network
   PI_VERSION=3.1.4 # normally set by images/pi/resolve-args
   GH_VERSION=0.0.0 # normally set by mixins/github/resolve-args, as are both digests
   GH_SHA256_AMD64=${placeholder_digest#sha256:} # bake requires 64 hex digits, without sha256:
   GH_SHA256_ARM64=${placeholder_digest#sha256:}
+  VIM_VERSION=9.2.0 # valid placeholders; check does not resolve upstream tools
+  VIM_COMMIT=0000000000000000000000000000000000000000
+  VIM_SHA256=${placeholder_digest#sha256:}
+  FZF_VERSION=0.0.0
+  FZF_SHA256_AMD64=${placeholder_digest#sha256:}
+  FZF_SHA256_ARM64=${placeholder_digest#sha256:}
   SNAPSHOT_DATE=20000101
   GIT_SHA=check # the revision label would otherwise differ between the two commits
-  export CUT_RELEASE PI_VERSION GH_VERSION GH_SHA256_AMD64 GH_SHA256_ARM64 SNAPSHOT_DATE GIT_SHA
+  export CUT_RELEASE PI_VERSION GH_VERSION GH_SHA256_AMD64 GH_SHA256_ARM64 \
+    VIM_VERSION VIM_COMMIT VIM_SHA256 FZF_VERSION FZF_SHA256_AMD64 FZF_SHA256_ARM64 \
+    SNAPSHOT_DATE GIT_SHA
   head_bake=$(bake_print < docker-bake.hcl) \
     || die bake-read-failed docker-bake.hcl "Cannot read it"
   base_hcl=$(git show "$base:docker-bake.hcl") \

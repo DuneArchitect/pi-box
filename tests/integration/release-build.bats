@@ -5,7 +5,8 @@ setup_file() {
   make_head_repo "$BATS_FILE_TMPDIR"
   write_distinct_mixin_kit_versions
   capture_resolve_args mixins/github "$BATS_FILE_TMPDIR/github-mixin.resolved"
-  commit_and_push "Capture the gh release the build resolves"
+  capture_resolve_args mixins/vim "$BATS_FILE_TMPDIR/vim-mixin.resolved"
+  commit_and_push "Capture the upstream releases the Mixin Kits resolve"
 
   BUILD_DATE_BEFORE=$(date -u +%Y%m%d)
   build_showing_steps "$BATS_FILE_TMPDIR" build --release
@@ -174,5 +175,20 @@ snapshot_date_of() {
     assert_equal "$(image_gh_version "$MIXIN_KIT_NAMESPACE/github-mixin" "$platform")" "$gh_version"
     run -0 jq -r '.provides[]' <<< "$(platform_annotation "$MIXIN_KIT_NAMESPACE/github-mixin" "$platform" vnd.docker.sandbox.kit.descriptor)"
     assert_line "gh@$gh_version"
+  done
+}
+
+# bats test_tags=mixin-kits
+@test "build --release: Vim and fzf provide the resolved stable versions on both platforms" {
+  local vim_version fzf_version descriptor platform
+  vim_version=$(resolved_arg "$BATS_FILE_TMPDIR/vim-mixin.resolved" VIM_VERSION)
+  fzf_version=$(resolved_arg "$BATS_FILE_TMPDIR/vim-mixin.resolved" FZF_VERSION)
+  [[ -n $vim_version && -n $fzf_version ]] || fail "expected resolve-args to print Vim and fzf versions"
+
+  for platform in linux/amd64 linux/arm64; do
+    descriptor=$(platform_annotation "$MIXIN_KIT_NAMESPACE/vim-mixin" "$platform" vnd.docker.sandbox.kit.descriptor)
+    run -0 jq -r '.provides[]' <<< "$descriptor"
+    assert_line "com.docker.kit.cmd/vim@$vim_version"
+    assert_line "com.docker.kit.cmd/fzf@$fzf_version"
   done
 }

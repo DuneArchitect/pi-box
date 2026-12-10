@@ -12,12 +12,44 @@ licenses: [Vim, MIT]
 version: "0.0.0"
 dockerfile: ./vim-mixin.dockerfile
 
+args:
+  vimVersion:
+    required: true
+    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+    description: Latest stable Vim tag selected at build time
+    buildArg: VIM_VERSION
+  vimCommit:
+    required: true
+    pattern: '^[0-9a-f]{40}$'
+    description: Commit resolved from the signed Vim tag
+    buildArg: VIM_COMMIT
+  vimSha256:
+    required: true
+    pattern: '^[0-9a-f]{64}$'
+    description: SHA-256 of the Vim source archive for the resolved commit
+    buildArg: VIM_SHA256
+  fzfVersion:
+    required: true
+    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+    description: Latest stable fzf release selected at build time
+    buildArg: FZF_VERSION
+  fzfSha256Amd64:
+    required: true
+    pattern: '^[0-9a-f]{64}$'
+    description: SHA-256 of the fzf Linux amd64 release archive
+    buildArg: FZF_SHA256_AMD64
+  fzfSha256Arm64:
+    required: true
+    pattern: '^[0-9a-f]{64}$'
+    description: SHA-256 of the fzf Linux arm64 release archive
+    buildArg: FZF_SHA256_ARM64
+
 provides:
-  - com.docker.kit.cmd/vim
-  - com.docker.kit.cmd/vi
-  - com.docker.kit.cmd/view
-  - com.docker.kit.cmd/vimdiff
-  - com.docker.kit.cmd/fzf
+  - "com.docker.kit.cmd/vim@${{ kit.args.vimVersion }}"
+  - "com.docker.kit.cmd/vi@${{ kit.args.vimVersion }}"
+  - "com.docker.kit.cmd/view@${{ kit.args.vimVersion }}"
+  - "com.docker.kit.cmd/vimdiff@${{ kit.args.vimVersion }}"
+  - "com.docker.kit.cmd/fzf@${{ kit.args.fzfVersion }}"
 
 capabilities:
   - type: com.docker.sandbox/lifecycle@1

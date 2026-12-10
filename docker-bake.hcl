@@ -112,6 +112,91 @@ variable "VIM_MIXIN_VERSION" {
   }
 }
 
+# Resolved by mixins/vim/resolve-args for each build
+variable "VIM_VERSION" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || VIM_VERSION != ""
+    error_message = "VIM_VERSION is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex("^[0-9]+[.][0-9]+[.][0-9]+$", VIM_VERSION))
+    error_message = "VIM_VERSION must be a stable X.Y.Z tag version"
+  }
+}
+
+variable "VIM_COMMIT" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || VIM_COMMIT != ""
+    error_message = "VIM_COMMIT is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex("^[0-9a-f]{40}$", VIM_COMMIT))
+    error_message = "VIM_COMMIT must be a 40-character lowercase Git commit SHA"
+  }
+}
+
+variable "VIM_SHA256" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || VIM_SHA256 != ""
+    error_message = "VIM_SHA256 is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex("^[0-9a-f]{64}$", VIM_SHA256))
+    error_message = "VIM_SHA256 must be a 64-character lowercase SHA-256 digest"
+  }
+}
+
+variable "FZF_VERSION" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || FZF_VERSION != ""
+    error_message = "FZF_VERSION is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex("^[0-9]+[.][0-9]+[.][0-9]+$", FZF_VERSION))
+    error_message = "FZF_VERSION must be a stable X.Y.Z release version"
+  }
+}
+
+variable "FZF_SHA256_AMD64" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || FZF_SHA256_AMD64 != ""
+    error_message = "FZF_SHA256_AMD64 is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex("^[0-9a-f]{64}$", FZF_SHA256_AMD64))
+    error_message = "FZF_SHA256_AMD64 must be a 64-character lowercase SHA-256 digest"
+  }
+}
+
+variable "FZF_SHA256_ARM64" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || FZF_SHA256_ARM64 != ""
+    error_message = "FZF_SHA256_ARM64 is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex("^[0-9a-f]{64}$", FZF_SHA256_ARM64))
+    error_message = "FZF_SHA256_ARM64 must be a 64-character lowercase SHA-256 digest"
+  }
+}
+
 variable "PI_VERSION" {
   default = ""
 
@@ -342,6 +427,14 @@ target "vim-mixin" {
   inherits   = ["_common"]
   context    = "mixins/vim"
   dockerfile = "vim-mixin.yaml"
+  args = {
+    vimVersion    = VIM_VERSION
+    vimCommit     = VIM_COMMIT
+    vimSha256     = VIM_SHA256
+    fzfVersion    = FZF_VERSION
+    fzfSha256Amd64 = FZF_SHA256_AMD64
+    fzfSha256Arm64 = FZF_SHA256_ARM64
+  }
   tags = mixin_kit_tags("vim-mixin", VIM_MIXIN_VERSION)
   annotations = [
     "manifest:org.opencontainers.image.revision=${GIT_SHA}",
