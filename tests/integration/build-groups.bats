@@ -397,6 +397,16 @@ docker buildx bake --load mixin-kits"
 }
 
 # bats test_tags=mixin-kits
+@test "build vim-mixin: bakes only vim-mixin, and runs no resolve-args hook" {
+  make_head_repo_with_stub_hooks
+
+  run -0 --separate-stderr release build vim-mixin
+
+  assert_output "docker buildx bake --load vim-mixin"
+  assert_equal "$(<"$hook_log")" ""
+}
+
+# bats test_tags=mixin-kits
 @test "build github-mixin pi: bakes base-images, then pi pinned to the agent-shell just built, then github-mixin" {
   make_head_repo_with_stub_hooks
 
@@ -462,8 +472,9 @@ docker buildx bake --load github-mixin"
   run -0 --separate-stderr release build --release
 
   assert_line "docker buildx bake --load --pull --no-cache mixin-kits"
-  assert_equal "$(printf '%s\n' "$output" | tail -n 3)" "docker push -a $PIBOX_REPOSITORY
+  assert_equal "$(printf '%s\n' "$output" | tail -n 4)" "docker push -a $PIBOX_REPOSITORY
 docker push -a $MIXIN_KIT_NAMESPACE/github-mixin
+docker push -a $MIXIN_KIT_NAMESPACE/vim-mixin
 docker push -a $MIXIN_KIT_NAMESPACE/creds-opencode"
   refute grep -q '^push' "$PIBOX_STUB_LOG"
 }
@@ -490,6 +501,7 @@ stderr: $stderr"
   for row in \
     "$PIBOX_REPOSITORY $PIBOX_REPOSITORY:agent-shell" \
     "$MIXIN_KIT_NAMESPACE/github-mixin $MIXIN_KIT_NAMESPACE/github-mixin:0.1.0" \
+    "$MIXIN_KIT_NAMESPACE/vim-mixin $MIXIN_KIT_NAMESPACE/vim-mixin:0.1.0" \
     "$MIXIN_KIT_NAMESPACE/creds-opencode $MIXIN_KIT_NAMESPACE/creds-opencode:0.1.0"; do
     read -r repository tag <<< "$row"
     export PIBOX_STUB_LOCAL_TAG=$tag

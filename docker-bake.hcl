@@ -98,6 +98,20 @@ variable "CREDS_OPENCODE_VERSION" {
   }
 }
 
+variable "VIM_MIXIN_VERSION" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || VIM_MIXIN_VERSION != ""
+    error_message = "VIM_MIXIN_VERSION is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex(SEMVER_REGEX, VIM_MIXIN_VERSION))
+    error_message = "VIM_MIXIN_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
+  }
+}
+
 variable "PI_VERSION" {
   default = ""
 
@@ -232,7 +246,7 @@ group "workload-kits" {
 }
 
 group "mixin-kits" {
-  targets = ["creds-opencode", "github-mixin"]
+  targets = ["creds-opencode", "github-mixin", "vim-mixin"]
 }
 
 # Multi-platform build and attestation only when using CUT_RELEASE
@@ -321,5 +335,16 @@ target "creds-opencode" {
   annotations = [
     "manifest:org.opencontainers.image.revision=${GIT_SHA}",
     "manifest:org.opencontainers.image.version=${CREDS_OPENCODE_VERSION}",
+  ]
+}
+
+target "vim-mixin" {
+  inherits   = ["_common"]
+  context    = "mixins/vim"
+  dockerfile = "vim-mixin.yaml"
+  tags = mixin_kit_tags("vim-mixin", VIM_MIXIN_VERSION)
+  annotations = [
+    "manifest:org.opencontainers.image.revision=${GIT_SHA}",
+    "manifest:org.opencontainers.image.version=${VIM_MIXIN_VERSION}",
   ]
 }

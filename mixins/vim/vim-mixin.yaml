@@ -1,0 +1,55 @@
+# syntax=docker/sandbox-kit:3
+# yaml-language-server: $schema=https://raw.githubusercontent.com/docker/sandbox-kit-spec/main/schema/kit.schema.json
+schemaVersion: "3"
+kind: mixin
+displayName: Personal Vim
+author: DuneArchitect
+description: >-
+  Full terminal Vim and fzf, with generic startup integration for a user's
+  read-only host-mounted Vim configuration and plugins.
+sourceUrl: https://github.com/DuneArchitect/pi-box
+licenses: [Vim, MIT]
+version: "0.0.0"
+dockerfile: ./vim-mixin.dockerfile
+
+provides:
+  - com.docker.kit.cmd/vim
+  - com.docker.kit.cmd/vi
+  - com.docker.kit.cmd/view
+  - com.docker.kit.cmd/vimdiff
+  - com.docker.kit.cmd/fzf
+
+capabilities:
+  - type: com.docker.sandbox/lifecycle@1
+    description: Load host Vim settings and keep Vim state outside the read-only mount
+    config:
+      files:
+        - path: /home/agent/.vimrc
+          content: |
+            let s:host_vimrc = '/home/agent/.vim/.vimrc'
+            if filereadable(s:host_vimrc)
+              execute 'source ' . fnameescape(s:host_vimrc)
+            endif
+            unlet s:host_vimrc
+
+            function! VimMixinApplySandboxSettings() abort
+              let l:state = expand('~/.local/state/vim')
+              for l:directory in ['backup', 'swap', 'netrw']
+                call mkdir(l:state . '/' . l:directory, 'p', 0700)
+              endfor
+              let &backupdir = l:state . '/backup//'
+              let &directory = l:state . '/swap//'
+              let g:netrw_home = l:state . '/netrw'
+            endfunction
+
+            call VimMixinApplySandboxSettings()
+
+            if has('clipboard_provider')
+              " iTerm2 supports OSC 52 reads but may not advertise them in DA1.
+              let g:osc52_force_avail = 1
+              packadd! osc52
+              augroup VimMixinOsc52
+                autocmd!
+                autocmd VimEnter * ++once set clipmethod=osc52
+              augroup END
+            endif

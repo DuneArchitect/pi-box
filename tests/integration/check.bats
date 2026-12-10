@@ -44,6 +44,7 @@ edit_bake() {
     "pi images/pi pi.yaml pi.yaml pi.dockerfile" \
     "pi-docker images/pi-docker pi-docker.yaml pi-docker.yaml pi-docker.dockerfile" \
     "github-mixin mixins/github github-mixin.yaml github-mixin.yaml github-mixin.dockerfile" \
+    "vim-mixin mixins/vim vim-mixin.yaml vim-mixin.yaml vim-mixin.dockerfile" \
     "creds-opencode mixins/credentials/opencode creds-opencode.yaml creds-opencode.yaml -"; do
     read -r image context bake_file descriptor_file source_dockerfile <<< "$row"
     assert_equal "$(jq -r --arg image "$image" '.target[$image].context' <<< "$bake")" "$context"
@@ -147,6 +148,7 @@ append_bake() {
   assert_mixin_kits_in "$repo"
   refute_error github-mixin
   refute_error creds-opencode
+  refute_error vim-mixin
 }
 
 # bats test_tags=mixin-kits

@@ -189,11 +189,11 @@ images_under() (
 
 # Guard tests that loop over images or refute errors, so they cannot pass with no Mixin Kits
 # usage: assert_mixin_kits_in <repo-dir>
-# fails: unless creds-opencode and github-mixin are both Mixin Kits in the repo
+# fails: unless creds-opencode, github-mixin, and vim-mixin are Mixin Kits in the repo
 assert_mixin_kits_in() {
   local kits image
   kits=$(mixin_kits_in "$1")
-  for image in creds-opencode github-mixin; do
+  for image in creds-opencode github-mixin vim-mixin; do
     [[ $'\n'$kits$'\n' == *$'\n'$image$'\n'* ]] \
       || fail "expected $image among the Mixin Kits in $1; found: ${kits:-none}"
   done

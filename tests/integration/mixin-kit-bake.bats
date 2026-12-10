@@ -53,6 +53,16 @@ exported_version() {
   printf '%s\n' "${!variable}"
 }
 
+@test "docker-bake.hcl: vim-mixin is versioned without dependency-pin build args" {
+  run -0 --separate-stderr docker buildx bake --print vim-mixin
+
+  assert_equal "$(jq -r '.target["vim-mixin"].context' <<< "$output")" mixins/vim
+  assert_equal "$(jq -r '.target["vim-mixin"].dockerfile' <<< "$output")" vim-mixin.yaml
+  assert_equal "$(jq -r '.target["vim-mixin"].args // {} | length' <<< "$output")" 0
+  assert_equal "$(jq -r '.target["vim-mixin"].tags[0]' <<< "$output")" dunearchitect/vim-mixin:latest
+  assert_equal "$(jq -r '.target["vim-mixin"].tags[1]' <<< "$output")" dunearchitect/vim-mixin:0.1.0
+}
+
 @test "docker-bake.hcl: a release resolves github-mixin with the gh build args resolve-args prints" {
   run -0 --separate-stderr docker buildx bake --print github-mixin
 

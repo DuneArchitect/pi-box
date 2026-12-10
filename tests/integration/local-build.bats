@@ -16,6 +16,7 @@ teardown() {
     tags=$(local_build_tags && published_tags)
     remove_tags $tags
   fi
+  docker image rm vim-mixin-runtime-agent-shell vim-mixin-runtime-agent-shell-docker > /dev/null 2>&1 || true
 }
 
 # bats test_tags=mixin-kits
@@ -158,6 +159,64 @@ assert_mixin_kit_descriptor() {
 
   assert_image_exists creds-opencode
   assert_mixin_kit_descriptor creds-opencode
+}
+
+# bats test_tags=mixin-kits
+@test "build vim-mixin: includes Vim, fzf, OSC 52 support, and no host settings or plugins" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build vim-mixin
+
+  assert_image_exists vim-mixin
+  assert_mixin_kit_descriptor vim-mixin
+
+  local files descriptor wrapper path
+  files=$(image_files vim-mixin | grep -v '^usr/share/sandbox/kit/')
+  for path in \
+    opt/vim/bin/vim \
+    usr/local/bin/vim \
+    usr/local/bin/vi \
+    usr/local/bin/view \
+    usr/local/bin/vimdiff \
+    usr/local/bin/fzf; do
+    grep -qxF "$path" <<< "$files" || fail "expected $path in vim-mixin"
+  done
+  grep -Eq '^opt/vim/share/vim/[^/]+/pack/dist/opt/osc52/plugin/osc52\.vim$' <<< "$files" \
+    || fail "expected Vim's OSC 52 provider in the bundled runtime"
+  ! grep -Eq '^(home/agent/\.vim(/|$)|home/agent/\.vimrc$)' <<< "$files" \
+    || fail "the Mixin image must not contain host Vim files"
+
+  descriptor=$(image_annotation vim-mixin vnd.docker.sandbox.kit.descriptor)
+  wrapper=$(jq -r '.capabilities[] | select(.type == "com.docker.sandbox/lifecycle@1") | .config.files[] | select(.path == "/home/agent/.vimrc") | .content' <<< "$descriptor")
+  [[ $wrapper == *"/home/agent/.vim/.vimrc"* ]] || fail "expected the generic wrapper to load the host vimrc"
+  [[ $wrapper != *"OceanicNext"* ]] || fail "personal settings must not be in the Mixin descriptor"
+  assert_equal "$(jq -r '[.capabilities[].type] | any(. == "com.docker.sandbox/host-mount@1" or . == "com.docker.sandbox/clipboard@1")' <<< "$descriptor")" false
+}
+
+# bats test_tags=mixin-kits
+@test "build vim-mixin: Vim and fzf run on both Base images with their runtime libraries" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build agent-shell-docker vim-mixin
+
+  local dockerfile base tag
+  dockerfile=$BATS_TEST_TMPDIR/vim-runtime.Dockerfile
+  cat > "$dockerfile" <<'EOF'
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+COPY --from=vim-mixin /opt/vim /opt/vim
+COPY --from=vim-mixin /usr/local/bin /usr/local/bin
+RUN set -eu \
+    && vim --version | grep -q '+clipboard_provider' \
+    && fzf --version >/dev/null \
+    && ldd /opt/vim/bin/vim | tee /tmp/vim-ldd \
+    && ! grep -q 'not found' /tmp/vim-ldd
+EOF
+
+  for base in agent-shell agent-shell-docker; do
+    tag=vim-mixin-runtime-$base
+    run -0 --separate-stderr docker buildx build --load \
+      --tag "$tag" \
+      --build-arg "BASE_IMAGE=$base" \
+      --file "$dockerfile" "$BATS_TEST_TMPDIR"
+    docker image rm "$tag" > /dev/null
+  done
 }
 
 # bats test_tags=mixin-kits
