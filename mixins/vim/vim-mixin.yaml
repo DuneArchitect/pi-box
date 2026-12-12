@@ -2,7 +2,7 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/docker/sandbox-kit-spec/main/schema/kit.schema.json
 schemaVersion: "3"
 kind: mixin
-displayName: Personal Vim
+displayName: Vim Mixin
 author: DuneArchitect
 description: >-
   Full terminal Vim and fzf, with generic startup integration for a user's
@@ -45,7 +45,9 @@ provides:
 
 capabilities:
   - type: com.docker.sandbox/lifecycle@1
-    description: Load host Vim settings and keep Vim state outside the read-only mount
+    description: >-
+      Create sandbox ~/.vimrc which loads host Vim settings and keeps
+      Vim state outside the read-only mount.
     config:
       files:
         - path: /home/agent/.vimrc

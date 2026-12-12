@@ -2,7 +2,7 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/docker/sandbox-kit-spec/main/schema/kit.schema.json
 schemaVersion: "3"
 kind: mixin
-displayName: GitHub Credential
+displayName: GitHub Mixin
 author: DuneArchitect
 description: >-
   GitHub CLI and Git over HTTPS, authenticated with a fine-grained personal
