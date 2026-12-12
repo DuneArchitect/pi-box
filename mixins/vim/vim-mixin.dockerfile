@@ -110,7 +110,7 @@ RUN /out/opt/vim/bin/vim --version | grep -q '+clipboard_provider' \
          ln -s "/opt/vim/bin/$command" "/out/usr/local/bin/$command"; \
        done
 
-# Mixin Kit layer: only the staged Vim and fzf files, nothing from the build stages
+# Mixin Kit layer: only the compiled Vim and fzf files
 FROM scratch
 COPY --from=build /out/ /
 COPY --from=fzf-install /out/ /
