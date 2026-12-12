@@ -47,9 +47,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update --error-on=any \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         build-essential \
-        ca-certificates \
-        libncurses-dev \
-    && rm -rf /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
+        libncurses-dev
 
 COPY --from=vim-source /vim.tar.gz /tmp/vim.tar.gz
 
