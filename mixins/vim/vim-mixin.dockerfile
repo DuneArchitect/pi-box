@@ -28,11 +28,6 @@ FROM dhi.io/debian-base:trixie-dev AS build
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 USER root
-ARG VIM_VERSION
-ARG FZF_VERSION
-
-COPY --from=vim-source /vim.tar.gz /tmp/vim.tar.gz
-COPY --from=fzf /fzf.tar.gz /tmp/fzf.tar.gz
 
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
@@ -42,6 +37,12 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         ca-certificates \
         libncurses-dev \
     && rm -rf /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
+
+ARG VIM_VERSION
+ARG FZF_VERSION
+
+COPY --from=vim-source /vim.tar.gz /tmp/vim.tar.gz
+COPY --from=fzf /fzf.tar.gz /tmp/fzf.tar.gz
 
 RUN mkdir -p /tmp/vim /tmp/fzf \
     && tar -xzf /tmp/vim.tar.gz --strip-components=1 -C /tmp/vim \
