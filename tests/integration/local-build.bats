@@ -227,7 +227,7 @@ COPY --from=vim-mixin /usr/local/bin /usr/local/bin
 RUN set -eu \
     && vim --version | grep -q '+clipboard_provider' \
     && actual_vim_version=$(vim -Nu NONE -n -i NONE -es \
-         -c 'call writefile([printf("%d.%d.%d", v:versionlong / 1000000, (v:versionlong / 10000) % 100, v:versionlong % 10000)], "/tmp/vim-version")' \
+         -c 'call writefile([printf("%d.%d.%04d", v:versionlong / 1000000, (v:versionlong / 10000) % 100, v:versionlong % 10000)], "/tmp/vim-version")' \
          -c 'qa!' \
          && cat /tmp/vim-version) \
     && test "$actual_vim_version" = "$VIM_VERSION" \

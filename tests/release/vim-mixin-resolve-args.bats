@@ -139,6 +139,24 @@ FZF_SHA256_ARM64=$arm64_sha"
   assert_equal "$(grep -F -c "github.com/vim/vim/archive/refs/tags/v$vim_version.tar.gz" "$curl_log")" 1
 }
 
+@test "resolve-args: selects a zero-padded Vim patch tag and keeps its padding in VIM_VERSION" {
+  vim_version=9.3.0005
+  jq -n --arg commit "$vim_commit" '
+    [
+      {name: "v9.2.1509", commit: {sha: ("1" * 40)}},
+      {name: "v9.3.0000", commit: {sha: ("2" * 40)}},
+      {name: "v9.3.0005", commit: {sha: $commit}}
+    ]
+  ' > "$tags_json"
+  write_vim_ref
+  write_vim_tag
+
+  run -0 --separate-stderr "$hook"
+
+  assert_line "VIM_VERSION=9.3.0005"
+  assert_equal "$(grep -F -c "github.com/vim/vim/archive/refs/tags/v9.3.0005.tar.gz" "$curl_log")" 1
+}
+
 @test "resolve-args: fails if the Vim tags response has no stable version tags" {
   jq -n '[{name: "v9.3.0-rc.1", commit: {sha: ("1" * 40)}}]' > "$tags_json"
 

@@ -48,11 +48,11 @@ fi
 # 6. prints the tag, its version without the v, and the commit it points to
 if ! vim_selection=$(printf '%s\n' "$vim_tags" | jq -er '
   def version_key:
-    capture("^v(?<major>0|[1-9][0-9]*)\\.(?<minor>0|[1-9][0-9]*)\\.(?<patch>0|[1-9][0-9]*)$")
+    capture("^v(?<major>0|[1-9][0-9]*)\\.(?<minor>0|[1-9][0-9]*)\\.(?<patch>[0-9]+)$")
     | [(.major | tonumber), (.minor | tonumber), (.patch | tonumber)];
   if type != "array" then error("Vim tags response is not an array")
   else
-    [ .[] | select((.name? | type) == "string" and (.name | test("^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"))) ] as $stable
+    [ .[] | select((.name? | type) == "string" and (.name | test("^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.[0-9]+$"))) ] as $stable
     | if ($stable | length) == 0 then error("no stable Vim version tags found")
       else $stable | max_by(.name | version_key)
         | {tag: .name, version: (.name | ltrimstr("v")), commit: .commit.sha}
