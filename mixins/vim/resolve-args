@@ -3,35 +3,49 @@
 # -u: fail on unset variables
 set -eu
 
-# Resolve the latest stable Vim tag and latest fzf release. Vim publishes
-# signed patch tags rather than GitHub Release assets, so verify the selected
-# tag and hash the exact source archive that the Dockerfile will fetch.
+# Resolve the latest stable Vim tag and latest fzf release for the vim-mixin build.
+# Vim publishes signed patch tags rather than GitHub Release assets, so verify the
+# selected tag and hash the exact source archive that the Dockerfile will fetch.
 # fzf publishes release assets with SHA-256 digests in the GitHub API.
-#
-# Prints all build args only after every upstream input has been resolved.
-# Usage: mixins/vim/resolve-args
-# Prints: VIM_VERSION, VIM_SHA256, FZF_VERSION, FZF_SHA256_AMD64,
-#         and FZF_SHA256_ARM64 as KEY=VALUE lines.
+# usage: mixins/vim/resolve-args
+# prints: VIM_VERSION, VIM_SHA256, FZF_VERSION, FZF_SHA256_AMD64, and FZF_SHA256_ARM64
+#   as KEY=VALUE lines, only after every upstream input has been resolved
+# exits: 1, printing nothing to stdout, if any upstream input cannot be resolved or verified
 
+# GitHub API root of each upstream repository
 VIM_API=https://api.github.com/repos/vim/vim
 FZF_API=https://api.github.com/repos/junegunn/fzf
 
+# ..:: utils ::..
+# Fetch a GitHub API response
+# usage: fetch_json <url>
+# prints: the response body; on failure, the url and any error body to stderr
+# returns: 1 if the request fails
 fetch_json() {
   url=$1
+  # --fail-with-body: exit non-zero on HTTP errors, but still keep GitHub's error body
   if ! body=$(curl -sSL --fail-with-body \
       -H 'Accept: application/vnd.github+json' "$url"); then
     printf 'resolve-args: request failed: %s\n' "$url" >&2
-    [ -z "$body" ] || printf '%s\n' "$body" >&2
+    [ -z "$body" ] || printf '%s\n' "$body" >&2 # show GitHub's error body, if any
     return 1
   fi
   printf '%s\n' "$body"
 }
 
+# ..:: Vim Tag ::..
 if ! vim_tags=$(fetch_json "$VIM_API/tags?per_page=100"); then
   echo 'resolve-args: cannot read Vim tags from api.github.com' >&2
   exit 1
 fi
 
+# Select the latest stable Vim tag
+# 1. version_key turns a tag name into numeric [major, minor, patch]
+# 2. fails unless the response is an array of tags
+# 3. keeps only tags named vX.Y.Z, dropping pre-releases, ie. v10.0.0-rc.1
+# 4. fails if no stable tag remains
+# 5. picks the highest by version_key, so v9.2.100 sorts after v9.2.99
+# 6. prints the tag, its version without the v, and the commit it points to
 if ! vim_selection=$(printf '%s\n' "$vim_tags" | jq -er '
   def version_key:
     capture("^v(?<major>0|[1-9][0-9]*)\\.(?<minor>0|[1-9][0-9]*)\\.(?<patch>0|[1-9][0-9]*)$")
@@ -49,15 +63,21 @@ if ! vim_selection=$(printf '%s\n' "$vim_tags" | jq -er '
   exit 1
 fi
 
+# Split the selection, ie. v9.2.1509 -> 9.2.1509
 vim_tag=$(printf '%s\n' "$vim_selection" | jq -er '.tag')
 VIM_VERSION=$(printf '%s\n' "$vim_selection" | jq -er '.version')
+# select() prints nothing unless a full 40-character SHA, so jq -e fails
 vim_commit=$(printf '%s\n' "$vim_selection" | jq -er '.commit | select(test("^[0-9a-f]{40}$"))')
 
-# Require the selected Vim release tag to be annotated and verified by GitHub.
+# ..:: Vim Tag Verification ::..
+# Require the selected Vim release tag to be annotated and verified by GitHub
 if ! tag_ref=$(fetch_json "$VIM_API/git/ref/tags/$vim_tag"); then
   echo "resolve-args: cannot read the Vim tag ref for $vim_tag" >&2
   exit 1
 fi
+# An annotated tag's ref points to a tag object, which carries the signature;
+# a lightweight tag's ref points straight to a commit, so has none
+# prints: the tag object's SHA
 if ! tag_object=$(printf '%s\n' "$tag_ref" | jq -er '
   if .object.type == "tag" and (.object.sha | test("^[0-9a-f]{40}$"))
   then .object.sha
@@ -71,6 +91,11 @@ if ! tag_details=$(fetch_json "$VIM_API/git/tags/$tag_object"); then
   echo "resolve-args: cannot verify the Vim tag $vim_tag" >&2
   exit 1
 fi
+# Confirm the tag object:
+# 1. is named the selected tag
+# 2. points to the same commit the tags list gave
+# 3. has a signature GitHub verified
+# (jq -e exits non-zero when the result is false)
 if ! printf '%s\n' "$tag_details" | jq -e --arg tag "$vim_tag" --arg commit "$vim_commit" '
   .tag == $tag
   and .object.type == "commit"
@@ -81,10 +106,13 @@ if ! printf '%s\n' "$tag_details" | jq -e --arg tag "$vim_tag" --arg commit "$vi
   exit 1
 fi
 
+# ..:: fzf Release ::..
+# releases/latest skips drafts and pre-releases
 if ! fzf_release=$(fetch_json "$FZF_API/releases/latest"); then
   echo 'resolve-args: cannot read the latest fzf release from api.github.com' >&2
   exit 1
 fi
+# Strip the v from the release tag, refusing any tag not vX.Y.Z, ie. v0.75.0 -> 0.75.0
 if ! FZF_VERSION=$(printf '%s\n' "$fzf_release" | jq -er '
   .tag_name
   | if type == "string" and test("^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
@@ -95,6 +123,13 @@ if ! FZF_VERSION=$(printf '%s\n' "$fzf_release" | jq -er '
   exit 1
 fi
 
+# Look up the SHA-256 digest GitHub publishes for an fzf Linux release archive
+# 1. keeps the assets named fzf-<version>-linux_<arch>.tar.gz
+# 2. fails unless exactly one matches
+# 3. requires its digest be sha256:<64 hex digits>, and strips the sha256: prefix
+# usage: asset_digest <amd64 | arm64>
+# reads: FZF_VERSION, fzf_release
+# prints: the 64 hex digit digest; returns non-zero if missing or invalid
 asset_digest() {
   arch=$1
   asset="fzf-$FZF_VERSION-linux_$arch.tar.gz"
@@ -118,6 +153,7 @@ if ! FZF_SHA256_ARM64=$(asset_digest arm64); then
   exit 1
 fi
 
+# ..:: Vim Source Archive ::..
 # GitHub does not publish an archive digest for Vim tags. Hash the verified
 # tag's archive here; the Dockerfile uses the same URL with ADD --checksum,
 # which refuses a different response during the build, such as a moved tag.
@@ -125,16 +161,17 @@ tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/vim-mixin-resolve.XXXXXXXXXX") || {
   echo 'resolve-args: cannot create a temporary directory for the Vim source archive' >&2
   exit 1
 }
-trap 'rm -rf "$tmpdir"' 0
-trap 'exit 1' HUP INT TERM
+trap 'rm -rf "$tmpdir"' 0 # remove the temporary directory on any exit
+trap 'exit 1' HUP INT TERM # exit on signals, so the cleanup above still runs
 vim_archive="$tmpdir/vim.tar.gz"
 vim_archive_url="https://github.com/vim/vim/archive/refs/tags/$vim_tag.tar.gz"
 if ! curl -sSL --fail-with-body "$vim_archive_url" -o "$vim_archive"; then
   echo "resolve-args: cannot download Vim $vim_tag source archive from $vim_archive_url" >&2
-  [ ! -f "$vim_archive" ] || cat "$vim_archive" >&2
+  [ ! -f "$vim_archive" ] || cat "$vim_archive" >&2 # --fail-with-body saved the error body here
   exit 1
 fi
 
+# sha256sum on Linux, shasum on macOS
 if command -v sha256sum >/dev/null 2>&1; then
   VIM_SHA256=$(sha256sum "$vim_archive" | awk '{print $1}')
 elif command -v shasum >/dev/null 2>&1; then
@@ -143,11 +180,14 @@ else
   echo 'resolve-args: need sha256sum or shasum to verify the Vim source archive' >&2
   exit 1
 fi
+# Guard against an empty or malformed hash before printing it
 printf '%s\n' "$VIM_SHA256" | grep -Eq '^[0-9a-f]{64}$' || {
   echo 'resolve-args: computed an invalid Vim source SHA-256 digest' >&2
   exit 1
 }
 
+# ..:: Output ::..
+# Print every build arg at once, so a failure above prints none
 printf '%s\n' \
   "VIM_VERSION=$VIM_VERSION" \
   "VIM_SHA256=$VIM_SHA256" \
