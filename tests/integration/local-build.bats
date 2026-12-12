@@ -200,7 +200,8 @@ assert_mixin_kit_descriptor() {
 
   descriptor=$(image_annotation vim-mixin vnd.docker.sandbox.kit.descriptor)
   wrapper=$(jq -r '.capabilities[] | select(.type == "com.docker.sandbox/lifecycle@1") | .config.files[] | select(.path == "/home/agent/.vimrc") | .content' <<< "$descriptor")
-  [[ $wrapper == *"/home/agent/.vim/.vimrc"* ]] || fail "expected the generic wrapper to load the host vimrc"
+  [[ $wrapper == *"/home/agent/.vim/vimrc"* ]] || fail "expected the generic wrapper to load the host vimrc"
+  [[ $wrapper != *"/home/agent/.vim/.vimrc"* ]] || fail "the wrapper must load ~/.vim/vimrc, the path Vim itself reads, not ~/.vim/.vimrc"
   [[ $wrapper == *"g:osc52_force_avail = 1"* ]] || fail "expected the wrapper to enable the OSC 52 provider"
   [[ $wrapper != *"FocusGained"* ]] || fail "the wrapper must not request the host clipboard on focus"
   [[ $wrapper != *"OceanicNext"* ]] || fail "personal settings must not be in the Mixin descriptor"

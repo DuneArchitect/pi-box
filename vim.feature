@@ -15,9 +15,9 @@ Feature: Personal Vim Mixin Kit
     And the host-mounted plugin tree is not included in the kit image
 
   Scenario: Load host configuration and plugins without rebuilding the kit image
-    Given /home/agent/.vim/.vimrc and the plugin directories are present on the host
+    Given /home/agent/.vim/vimrc and the plugin directories are present on the host
     When the user starts Vim in the sandbox
-    Then the generic Mixin startup wrapper loads /home/agent/.vim/.vimrc
+    Then the generic Mixin startup wrapper loads /home/agent/.vim/vimrc
     And Vim discovers plugins from /home/agent/.vim
     When the host updates the configuration or plugin files
     And the user starts a new Vim process
@@ -30,7 +30,7 @@ Feature: Personal Vim Mixin Kit
     And the host's configuration and plugin files remain unchanged
 
   Scenario: Keep the Vim configuration compatible with host and sandbox
-    Given the host configuration is stored at ~/.vim/.vimrc
+    Given the host configuration is stored at ~/.vim/vimrc
     And ~/.vim/after/plugin/source-vimrc.vim sources that path
     When Vim starts in the sandbox
     Then sandbox-safe backup, swap, and netrw state is stored outside the read-only mount

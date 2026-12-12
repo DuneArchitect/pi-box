@@ -21,7 +21,7 @@ additionalWorkspaces:
     readOnly: true
 ```
 
-Ensure your `.vimrc` lives at `~/.vim/.vimrc`.  Vim will pick up configuration in this location.  If you prefer to leave it in your home directory, be sure to symlink into `~/.vim`.
+Keep your Vim configuration at `~/.vim/vimrc` (no leading dot). Only `~/.vim` is mounted, so a `~/.vimrc` in your home directory is not visible in the sandbox. On the host, Vim reads `~/.vim/vimrc` when no `~/.vimrc` exists, so move the file rather than symlinking it. In the sandbox, the Mixin writes its own `~/.vimrc`, which sources `~/.vim/vimrc` explicitly because Vim reads only the first vimrc it finds.
 
 Some plugins require re-sourcing configuration after they load. An example setup needs to be provided here.
 

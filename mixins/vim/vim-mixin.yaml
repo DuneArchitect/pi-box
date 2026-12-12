@@ -56,7 +56,7 @@ capabilities:
       files:
         - path: /home/agent/.vimrc
           content: |
-            let s:host_vimrc = '/home/agent/.vim/.vimrc'
+            let s:host_vimrc = '/home/agent/.vim/vimrc'
             if filereadable(s:host_vimrc)
               execute 'source ' . fnameescape(s:host_vimrc)
             endif
