@@ -22,6 +22,19 @@ ADD --checksum=sha256:${FZF_SHA256_ARM64} \
 
 FROM fzf-${TARGETARCH} AS fzf
 
+FROM dhi.io/debian-base:trixie-dev AS fzf-install
+
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+USER root
+ARG FZF_VERSION
+
+COPY --from=fzf /fzf.tar.gz /tmp/fzf.tar.gz
+
+RUN mkdir -p /tmp/fzf /out/usr/local/bin \
+    && tar -xzf /tmp/fzf.tar.gz -C /tmp/fzf fzf \
+    && test "$(/tmp/fzf/fzf --version | awk '{print $1}')" = "$FZF_VERSION" \
+    && install -m 0755 /tmp/fzf/fzf /out/usr/local/bin/fzf
+
 # Build Vim for the target platform. Keep its dynamic dependencies to the
 # Debian runtime libraries already present in the Workload Kit Base images.
 FROM dhi.io/debian-base:trixie-dev AS build
@@ -38,15 +51,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         libncurses-dev \
     && rm -rf /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
 
-ARG VIM_VERSION
-ARG FZF_VERSION
-
 COPY --from=vim-source /vim.tar.gz /tmp/vim.tar.gz
-COPY --from=fzf /fzf.tar.gz /tmp/fzf.tar.gz
 
-RUN mkdir -p /tmp/vim /tmp/fzf \
+RUN mkdir -p /tmp/vim \
     && tar -xzf /tmp/vim.tar.gz --strip-components=1 -C /tmp/vim \
-    && tar -xzf /tmp/fzf.tar.gz -C /tmp/fzf fzf \
     && cd /tmp/vim/src \
     && ./configure \
         --prefix=/opt/vim \
@@ -64,23 +72,24 @@ RUN mkdir -p /tmp/vim /tmp/fzf \
         --disable-xsmp \
         --disable-xsmp-interact \
         --disable-xim \
-    && make -j2 \
-    && make install \
-    && /opt/vim/bin/vim --version | grep -q '+clipboard_provider' \
-    && actual_vim_version=$(/opt/vim/bin/vim -Nu NONE -n -i NONE -es \
+    && make -j"$(nproc)" \
+    && make install DESTDIR=/out
+
+ARG VIM_VERSION
+
+RUN /out/opt/vim/bin/vim --version | grep -q '+clipboard_provider' \
+    && actual_vim_version=$(/out/opt/vim/bin/vim -Nu NONE -n -i NONE -es \
          -c 'call writefile([printf("%d.%d.%04d", v:versionlong / 1000000, (v:versionlong / 10000) % 100, v:versionlong % 10000)], "/tmp/vim-version")' \
          -c 'qa!' \
          && cat /tmp/vim-version) \
     && test "$actual_vim_version" = "$VIM_VERSION" \
-    && test -f "$(find /opt/vim/share/vim -path '*/pack/dist/opt/osc52/plugin/osc52.vim' -print -quit)" \
-    && ! ldd /opt/vim/bin/vim | grep -q 'not found' \
-    && test "$(/tmp/fzf/fzf --version | awk '{print $1}')" = "$FZF_VERSION" \
-    && mkdir -p /out/opt /out/usr/local/bin \
-    && cp -a /opt/vim /out/opt/vim \
-    && install -m 0755 /tmp/fzf/fzf /out/usr/local/bin/fzf \
+    && test -f "$(find /out/opt/vim/share/vim -path '*/pack/dist/opt/osc52/plugin/osc52.vim' -print -quit)" \
+    && ! ldd /out/opt/vim/bin/vim | grep -q 'not found' \
+    && mkdir -p /out/usr/local/bin \
     && for command in vim vi view vimdiff; do \
          ln -s /opt/vim/bin/vim "/out/usr/local/bin/$command"; \
        done
 
 FROM scratch
 COPY --from=build /out/ /
+COPY --from=fzf-install /out/ /
