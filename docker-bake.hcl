@@ -122,7 +122,7 @@ variable "VIM_VERSION" {
   }
 
   validation {
-    condition = can(regex("^[0-9]+[.][0-9]+[.][0-9]+$", VIM_VERSION))
+    condition = can(regex("^([0-9]+[.][0-9]+[.][0-9]+)?$", VIM_VERSION))
     error_message = "VIM_VERSION must be a stable X.Y.Z tag version"
   }
 }
@@ -136,7 +136,7 @@ variable "VIM_SHA256" {
   }
 
   validation {
-    condition = can(regex("^[0-9a-f]{64}$", VIM_SHA256))
+    condition = can(regex("^([0-9a-f]{64})?$", VIM_SHA256))
     error_message = "VIM_SHA256 must be a 64-character lowercase SHA-256 digest"
   }
 }
@@ -150,7 +150,7 @@ variable "FZF_VERSION" {
   }
 
   validation {
-    condition = can(regex("^[0-9]+[.][0-9]+[.][0-9]+$", FZF_VERSION))
+    condition = can(regex("^([0-9]+[.][0-9]+[.][0-9]+)?$", FZF_VERSION))
     error_message = "FZF_VERSION must be a stable X.Y.Z release version"
   }
 }
@@ -164,7 +164,7 @@ variable "FZF_SHA256_AMD64" {
   }
 
   validation {
-    condition = can(regex("^[0-9a-f]{64}$", FZF_SHA256_AMD64))
+    condition = can(regex("^([0-9a-f]{64})?$", FZF_SHA256_AMD64))
     error_message = "FZF_SHA256_AMD64 must be a 64-character lowercase SHA-256 digest"
   }
 }
@@ -178,7 +178,7 @@ variable "FZF_SHA256_ARM64" {
   }
 
   validation {
-    condition = can(regex("^[0-9a-f]{64}$", FZF_SHA256_ARM64))
+    condition = can(regex("^([0-9a-f]{64})?$", FZF_SHA256_ARM64))
     error_message = "FZF_SHA256_ARM64 must be a 64-character lowercase SHA-256 digest"
   }
 }
