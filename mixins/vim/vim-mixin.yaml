@@ -44,6 +44,9 @@ provides:
   - "com.docker.kit.cmd/vi@${{ kit.args.vimVersion }}"
   - "com.docker.kit.cmd/view@${{ kit.args.vimVersion }}"
   - "com.docker.kit.cmd/vimdiff@${{ kit.args.vimVersion }}"
+  - "com.docker.kit.cmd/ex@${{ kit.args.vimVersion }}"
+  - "com.docker.kit.cmd/rview@${{ kit.args.vimVersion }}"
+  - "com.docker.kit.cmd/rvim@${{ kit.args.vimVersion }}"
   - "com.docker.kit.cmd/fzf@${{ kit.args.fzfVersion }}"
 
 capabilities:

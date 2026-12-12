@@ -186,6 +186,10 @@ assert_mixin_kit_descriptor() {
     usr/local/bin/vi \
     usr/local/bin/view \
     usr/local/bin/vimdiff \
+    usr/local/bin/ex \
+    usr/local/bin/rview \
+    usr/local/bin/rvim \
+    usr/local/bin/xxd \
     usr/local/bin/fzf; do
     grep -qxF "$path" <<< "$files" || fail "expected $path in vim-mixin"
   done

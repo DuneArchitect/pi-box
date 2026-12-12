@@ -89,8 +89,9 @@ RUN /out/opt/vim/bin/vim --version | grep -q '+clipboard_provider' \
     && ldd /out/opt/vim/bin/vim > /tmp/vim-ldd \
     && ! grep -q 'not found' /tmp/vim-ldd \
     && mkdir -p /out/usr/local/bin \
-    && for command in vim vi view vimdiff; do \
-         ln -s /opt/vim/bin/vim "/out/usr/local/bin/$command"; \
+    && ln -s /opt/vim/bin/vim /out/usr/local/bin/vi \
+    && for command in vim view vimdiff ex rview rvim xxd; do \
+         ln -s "/opt/vim/bin/$command" "/out/usr/local/bin/$command"; \
        done
 
 FROM scratch
