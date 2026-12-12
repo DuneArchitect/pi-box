@@ -129,7 +129,6 @@ assert_no_build_args() {
   run -0 --separate-stderr "$hook"
 
   assert_output "VIM_VERSION=$vim_version
-VIM_COMMIT=$vim_commit
 VIM_SHA256=$archive_sha
 FZF_VERSION=0.75.0
 FZF_SHA256_AMD64=$amd64_sha
@@ -137,7 +136,7 @@ FZF_SHA256_ARM64=$arm64_sha"
   assert_equal "$(grep -c 'api.github.com/repos/vim/vim/tags' "$curl_log")" 1
   assert_equal "$(grep -F -c "api.github.com/repos/vim/vim/git/ref/tags/v$vim_version" "$curl_log")" 1
   assert_equal "$(grep -c 'api.github.com/repos/junegunn/fzf/releases/latest' "$curl_log")" 1
-  assert_equal "$(grep -F -c "github.com/vim/vim/archive/$vim_commit.tar.gz" "$curl_log")" 1
+  assert_equal "$(grep -F -c "github.com/vim/vim/archive/refs/tags/v$vim_version.tar.gz" "$curl_log")" 1
 }
 
 @test "resolve-args: fails if the Vim tags response has no stable version tags" {
@@ -172,7 +171,7 @@ FZF_SHA256_ARM64=$arm64_sha"
 }
 
 @test "resolve-args: prints no build args when the Vim source archive cannot be downloaded" {
-  printf '%s\n' "https://github.com/vim/vim/archive/$vim_commit.tar.gz" > "$failed_url"
+  printf '%s\n' "https://github.com/vim/vim/archive/refs/tags/v$vim_version.tar.gz" > "$failed_url"
 
   assert_no_build_args
   assert_stderr_contains "cannot download Vim v$vim_version source archive"

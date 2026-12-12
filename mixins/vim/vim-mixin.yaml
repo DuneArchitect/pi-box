@@ -18,15 +18,10 @@ args:
     pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
     description: Latest stable Vim tag selected at build time
     buildArg: VIM_VERSION
-  vimCommit:
-    required: true
-    pattern: '^[0-9a-f]{40}$'
-    description: Commit resolved from the signed Vim tag
-    buildArg: VIM_COMMIT
   vimSha256:
     required: true
     pattern: '^[0-9a-f]{64}$'
-    description: SHA-256 of the Vim source archive for the resolved commit
+    description: SHA-256 of the Vim source archive for the resolved tag
     buildArg: VIM_SHA256
   fzfVersion:
     required: true

@@ -3,10 +3,10 @@
 # resolve-args chooses a stable Vim tag and fzf release for each build, then
 # supplies the exact source/archive digests used by these checksum-verified ADDs.
 FROM scratch AS vim-source
-ARG VIM_COMMIT
+ARG VIM_VERSION
 ARG VIM_SHA256
 ADD --checksum=sha256:${VIM_SHA256} \
-    https://github.com/vim/vim/archive/${VIM_COMMIT}.tar.gz /vim.tar.gz
+    https://github.com/vim/vim/archive/refs/tags/v${VIM_VERSION}.tar.gz /vim.tar.gz
 
 FROM scratch AS fzf-amd64
 ARG FZF_VERSION

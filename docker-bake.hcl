@@ -127,20 +127,6 @@ variable "VIM_VERSION" {
   }
 }
 
-variable "VIM_COMMIT" {
-  default = ""
-
-  validation {
-    condition = !CUT_RELEASE || VIM_COMMIT != ""
-    error_message = "VIM_COMMIT is required when CUT_RELEASE is set."
-  }
-
-  validation {
-    condition = can(regex("^[0-9a-f]{40}$", VIM_COMMIT))
-    error_message = "VIM_COMMIT must be a 40-character lowercase Git commit SHA"
-  }
-}
-
 variable "VIM_SHA256" {
   default = ""
 
@@ -429,7 +415,6 @@ target "vim-mixin" {
   dockerfile = "vim-mixin.yaml"
   args = {
     vimVersion    = VIM_VERSION
-    vimCommit     = VIM_COMMIT
     vimSha256     = VIM_SHA256
     fzfVersion    = FZF_VERSION
     fzfSha256Amd64 = FZF_SHA256_AMD64

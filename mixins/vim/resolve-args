@@ -10,8 +10,8 @@ set -eu
 #
 # Prints all build args only after every upstream input has been resolved.
 # Usage: mixins/vim/resolve-args
-# Prints: VIM_VERSION, VIM_COMMIT, VIM_SHA256, FZF_VERSION,
-#         FZF_SHA256_AMD64, and FZF_SHA256_ARM64 as KEY=VALUE lines.
+# Prints: VIM_VERSION, VIM_SHA256, FZF_VERSION, FZF_SHA256_AMD64,
+#         and FZF_SHA256_ARM64 as KEY=VALUE lines.
 
 VIM_API=https://api.github.com/repos/vim/vim
 FZF_API=https://api.github.com/repos/junegunn/fzf
@@ -51,7 +51,7 @@ fi
 
 vim_tag=$(printf '%s\n' "$vim_selection" | jq -er '.tag')
 VIM_VERSION=$(printf '%s\n' "$vim_selection" | jq -er '.version')
-VIM_COMMIT=$(printf '%s\n' "$vim_selection" | jq -er '.commit | select(test("^[0-9a-f]{40}$"))')
+vim_commit=$(printf '%s\n' "$vim_selection" | jq -er '.commit | select(test("^[0-9a-f]{40}$"))')
 
 # Require the selected Vim release tag to be annotated and verified by GitHub.
 if ! tag_ref=$(fetch_json "$VIM_API/git/ref/tags/$vim_tag"); then
@@ -71,13 +71,13 @@ if ! tag_details=$(fetch_json "$VIM_API/git/tags/$tag_object"); then
   echo "resolve-args: cannot verify the Vim tag $vim_tag" >&2
   exit 1
 fi
-if ! printf '%s\n' "$tag_details" | jq -e --arg tag "$vim_tag" --arg commit "$VIM_COMMIT" '
+if ! printf '%s\n' "$tag_details" | jq -e --arg tag "$vim_tag" --arg commit "$vim_commit" '
   .tag == $tag
   and .object.type == "commit"
   and .object.sha == $commit
   and .verification.verified == true
 ' >/dev/null; then
-  echo "resolve-args: Vim tag $vim_tag is not a verified signature for commit $VIM_COMMIT" >&2
+  echo "resolve-args: Vim tag $vim_tag is not a verified signature for commit $vim_commit" >&2
   exit 1
 fi
 
@@ -118,9 +118,9 @@ if ! FZF_SHA256_ARM64=$(asset_digest arm64); then
   exit 1
 fi
 
-# GitHub does not publish an archive digest for Vim tags. Hash the exact
-# commit archive here; the Dockerfile uses the same immutable URL with
-# ADD --checksum, which refuses a different response during the build.
+# GitHub does not publish an archive digest for Vim tags. Hash the verified
+# tag's archive here; the Dockerfile uses the same URL with ADD --checksum,
+# which refuses a different response during the build, such as a moved tag.
 tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/vim-mixin-resolve.XXXXXXXXXX") || {
   echo 'resolve-args: cannot create a temporary directory for the Vim source archive' >&2
   exit 1
@@ -128,7 +128,7 @@ tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/vim-mixin-resolve.XXXXXXXXXX") || {
 trap 'rm -rf "$tmpdir"' 0
 trap 'exit 1' HUP INT TERM
 vim_archive="$tmpdir/vim.tar.gz"
-vim_archive_url="https://github.com/vim/vim/archive/$VIM_COMMIT.tar.gz"
+vim_archive_url="https://github.com/vim/vim/archive/refs/tags/$vim_tag.tar.gz"
 if ! curl -sSL --fail-with-body "$vim_archive_url" -o "$vim_archive"; then
   echo "resolve-args: cannot download Vim $vim_tag source archive from $vim_archive_url" >&2
   [ ! -f "$vim_archive" ] || cat "$vim_archive" >&2
@@ -150,7 +150,6 @@ printf '%s\n' "$VIM_SHA256" | grep -Eq '^[0-9a-f]{64}$' || {
 
 printf '%s\n' \
   "VIM_VERSION=$VIM_VERSION" \
-  "VIM_COMMIT=$VIM_COMMIT" \
   "VIM_SHA256=$VIM_SHA256" \
   "FZF_VERSION=$FZF_VERSION" \
   "FZF_SHA256_AMD64=$FZF_SHA256_AMD64" \

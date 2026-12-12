@@ -333,7 +333,6 @@ echo GH_VERSION=2.107.0
 echo GH_SHA256_AMD64=$(printf '%064d' 1)
 echo GH_SHA256_ARM64=$(printf '%064d' 2)
 echo VIM_VERSION=9.2.1509
-echo VIM_COMMIT=$(printf '%040d' 3)
 echo VIM_SHA256=$(printf '%064d' 4)
 echo FZF_VERSION=0.75.0
 echo FZF_SHA256_AMD64=$(printf '%064d' 5)

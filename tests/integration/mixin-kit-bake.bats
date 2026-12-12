@@ -36,7 +36,7 @@ export_release_variables() {
   GH_SHA256_AMD64=$(printf '%064d' 1)
   GH_SHA256_ARM64=$(printf '%064d' 2)
   export GH_SHA256_AMD64 GH_SHA256_ARM64
-  export VIM_VERSION=9.2.1509 VIM_COMMIT=$(printf '%040d' 3) VIM_SHA256=$(printf '%064d' 4)
+  export VIM_VERSION=9.2.1509 VIM_SHA256=$(printf '%064d' 4)
   export FZF_VERSION=0.75.0 FZF_SHA256_AMD64=$(printf '%064d' 5) FZF_SHA256_ARM64=$(printf '%064d' 6)
 }
 
@@ -61,7 +61,7 @@ exported_version() {
   assert_equal "$(jq -r '.target["vim-mixin"].context' <<< "$output")" mixins/vim
   assert_equal "$(jq -r '.target["vim-mixin"].dockerfile' <<< "$output")" vim-mixin.yaml
   assert_equal "$(jq -r '.target["vim-mixin"].args.vimVersion' <<< "$output")" "$VIM_VERSION"
-  assert_equal "$(jq -r '.target["vim-mixin"].args.vimCommit' <<< "$output")" "$VIM_COMMIT"
+  assert_equal "$(jq -r '.target["vim-mixin"].args.vimCommit' <<< "$output")" null
   assert_equal "$(jq -r '.target["vim-mixin"].args.vimSha256' <<< "$output")" "$VIM_SHA256"
   assert_equal "$(jq -r '.target["vim-mixin"].args.fzfVersion' <<< "$output")" "$FZF_VERSION"
   assert_equal "$(jq -r '.target["vim-mixin"].args.fzfSha256Amd64' <<< "$output")" "$FZF_SHA256_AMD64"
@@ -81,7 +81,6 @@ exported_version() {
 @test "docker-bake.hcl: a release requires every resolved vim and fzf build arg" {
   for row in \
     "VIM_VERSION|" "VIM_VERSION|latest" \
-    "VIM_COMMIT|" "VIM_COMMIT|abc123" \
     "VIM_SHA256|" "VIM_SHA256|abc123" \
     "FZF_VERSION|" "FZF_VERSION|latest" \
     "FZF_SHA256_AMD64|" "FZF_SHA256_AMD64|abc123" \
