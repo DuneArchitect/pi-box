@@ -64,11 +64,12 @@ capabilities:
 
             function! VimMixinApplySandboxSettings() abort
               let l:state = expand('~/.local/state/vim')
-              for l:directory in ['backup', 'swap', 'netrw']
+              for l:directory in ['backup', 'swap', 'undo', 'netrw']
                 call mkdir(l:state . '/' . l:directory, 'p', 0700)
               endfor
               let &backupdir = l:state . '/backup//'
               let &directory = l:state . '/swap//'
+              let &undodir = l:state . '/undo//'
               let g:netrw_home = l:state . '/netrw'
             endfunction
 
