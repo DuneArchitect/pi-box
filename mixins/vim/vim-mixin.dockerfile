@@ -58,13 +58,17 @@ RUN mkdir -p /tmp/vim \
     && cd /tmp/vim/src \
     && ./configure \
         --prefix=/opt/vim \
+        --enable-fail-if-missing \
         --with-features=huge \
         --with-tlib=tinfo \
-        --enable-multibyte \
         --enable-terminal \
         --enable-gui=no \
         --enable-gpm=no \
         --without-x \
+        --without-wayland \
+        --disable-pixman \
+        --disable-canberra \
+        --disable-libsodium \
         --disable-acl \
         --disable-netbeans \
         --disable-nls \
@@ -84,7 +88,8 @@ RUN /out/opt/vim/bin/vim --version | grep -q '+clipboard_provider' \
          && cat /tmp/vim-version) \
     && test "$actual_vim_version" = "$VIM_VERSION" \
     && test -f "$(find /out/opt/vim/share/vim -path '*/pack/dist/opt/osc52/plugin/osc52.vim' -print -quit)" \
-    && ! ldd /out/opt/vim/bin/vim | grep -q 'not found' \
+    && ldd /out/opt/vim/bin/vim > /tmp/vim-ldd \
+    && ! grep -q 'not found' /tmp/vim-ldd \
     && mkdir -p /out/usr/local/bin \
     && for command in vim vi view vimdiff; do \
          ln -s /opt/vim/bin/vim "/out/usr/local/bin/$command"; \
