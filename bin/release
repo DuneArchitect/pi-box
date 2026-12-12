@@ -1005,14 +1005,14 @@ EOF
   done
   CUT_RELEASE=true
   # Placeholders for build args set by resolve-args hooks, which CUT_RELEASE requires;
-  # check runs no hook, so it needs no network
+  # check runs no hook, so it needs no network but needs placeholder values.
   PI_VERSION=3.1.4 # normally set by images/pi/resolve-args
   GH_VERSION=0.0.0 # normally set by mixins/github/resolve-args, as are both digests
   GH_SHA256_AMD64=${placeholder_digest#sha256:} # bake requires 64 hex digits, without sha256:
   GH_SHA256_ARM64=${placeholder_digest#sha256:}
-  VIM_VERSION=9.2.0 # valid placeholders; check does not resolve upstream tools
+  VIM_VERSION=9.2.0 # normally set by mixins/vim/resolve-args, as are the digests
   VIM_SHA256=${placeholder_digest#sha256:}
-  FZF_VERSION=0.0.0
+  FZF_VERSION=0.0.0 # normally set by mixins/vim/resolve-args, as are the digests
   FZF_SHA256_AMD64=${placeholder_digest#sha256:}
   FZF_SHA256_ARM64=${placeholder_digest#sha256:}
   SNAPSHOT_DATE=20000101
