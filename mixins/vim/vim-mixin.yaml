@@ -40,14 +40,8 @@ args:
     buildArg: FZF_SHA256_ARM64
 
 provides:
-  - "com.docker.kit.cmd/vim@${{ kit.args.vimVersion }}"
-  - "com.docker.kit.cmd/vi@${{ kit.args.vimVersion }}"
-  - "com.docker.kit.cmd/view@${{ kit.args.vimVersion }}"
-  - "com.docker.kit.cmd/vimdiff@${{ kit.args.vimVersion }}"
-  - "com.docker.kit.cmd/ex@${{ kit.args.vimVersion }}"
-  - "com.docker.kit.cmd/rview@${{ kit.args.vimVersion }}"
-  - "com.docker.kit.cmd/rvim@${{ kit.args.vimVersion }}"
-  - "com.docker.kit.cmd/fzf@${{ kit.args.fzfVersion }}"
+  - "vim@${{ kit.args.vimVersion }}"
+  - "fzf@${{ kit.args.fzfVersion }}"
 
 capabilities:
   - type: com.docker.sandbox/lifecycle@1

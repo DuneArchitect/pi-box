@@ -188,7 +188,7 @@ snapshot_date_of() {
   for platform in linux/amd64 linux/arm64; do
     descriptor=$(platform_annotation "$MIXIN_KIT_NAMESPACE/vim-mixin" "$platform" vnd.docker.sandbox.kit.descriptor)
     run -0 jq -r '.provides[]' <<< "$descriptor"
-    assert_line "com.docker.kit.cmd/vim@$vim_version"
-    assert_line "com.docker.kit.cmd/fzf@$fzf_version"
+    assert_output "vim@$vim_version
+fzf@$fzf_version"
   done
 }

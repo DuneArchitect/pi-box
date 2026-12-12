@@ -208,8 +208,8 @@ assert_mixin_kit_descriptor() {
   [[ $wrapper != *"OceanicNext"* ]] || fail "personal settings must not be in the Mixin descriptor"
   assert_equal "$(jq -r '[.capabilities[].type] | any(. == "com.docker.sandbox/host-mount@1" or . == "com.docker.sandbox/clipboard@1")' <<< "$descriptor")" false
   run -0 jq -r '.provides[]' <<< "$descriptor"
-  assert_line "com.docker.kit.cmd/vim@$vim_version"
-  assert_line "com.docker.kit.cmd/fzf@$fzf_version"
+  assert_output "vim@$vim_version
+fzf@$fzf_version"
 }
 
 # bats test_tags=mixin-kits
