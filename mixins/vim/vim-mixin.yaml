@@ -9,7 +9,7 @@ description: >-
   read-only host-mounted Vim configuration and plugins.
 sourceUrl: https://github.com/DuneArchitect/pi-box
 licenses: [Vim, MIT]
-version: "0.0.0"
+version: "0.1.0"
 dockerfile: ./vim-mixin.dockerfile
 
 args:
