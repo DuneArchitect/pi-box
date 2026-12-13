@@ -332,6 +332,11 @@ echo PI_VERSION=1.2.3
 echo GH_VERSION=2.107.0
 echo GH_SHA256_AMD64=$(printf '%064d' 1)
 echo GH_SHA256_ARM64=$(printf '%064d' 2)
+echo VIM_VERSION=9.2.1509
+echo VIM_SHA256=$(printf '%064d' 4)
+echo FZF_VERSION=0.75.0
+echo FZF_SHA256_AMD64=$(printf '%064d' 5)
+echo FZF_SHA256_ARM64=$(printf '%064d' 6)
 HOOK
     chmod +x "$hook"
   done < <({ find "$repo/images" "$repo/mixins" -name resolve-args -type f; echo "$repo/mixins/github/resolve-args"; } | sort -u)
@@ -394,6 +399,16 @@ docker buildx bake --load mixin-kits"
 
   assert_output "docker buildx bake --load creds-opencode"
   assert_equal "$(<"$hook_log")" ""
+}
+
+# bats test_tags=mixin-kits
+@test "build vim-mixin: bakes only vim-mixin after resolving latest Vim and fzf releases" {
+  make_head_repo_with_stub_hooks
+
+  run -0 --separate-stderr release build vim-mixin
+
+  assert_output "docker buildx bake --load vim-mixin"
+  assert_equal "$(<"$hook_log")" "mixins/vim"
 }
 
 # bats test_tags=mixin-kits
@@ -462,8 +477,9 @@ docker buildx bake --load github-mixin"
   run -0 --separate-stderr release build --release
 
   assert_line "docker buildx bake --load --pull --no-cache mixin-kits"
-  assert_equal "$(printf '%s\n' "$output" | tail -n 3)" "docker push -a $PIBOX_REPOSITORY
+  assert_equal "$(printf '%s\n' "$output" | tail -n 4)" "docker push -a $PIBOX_REPOSITORY
 docker push -a $MIXIN_KIT_NAMESPACE/github-mixin
+docker push -a $MIXIN_KIT_NAMESPACE/vim-mixin
 docker push -a $MIXIN_KIT_NAMESPACE/creds-opencode"
   refute grep -q '^push' "$PIBOX_STUB_LOG"
 }
@@ -490,6 +506,7 @@ stderr: $stderr"
   for row in \
     "$PIBOX_REPOSITORY $PIBOX_REPOSITORY:agent-shell" \
     "$MIXIN_KIT_NAMESPACE/github-mixin $MIXIN_KIT_NAMESPACE/github-mixin:0.1.0" \
+    "$MIXIN_KIT_NAMESPACE/vim-mixin $MIXIN_KIT_NAMESPACE/vim-mixin:0.1.0" \
     "$MIXIN_KIT_NAMESPACE/creds-opencode $MIXIN_KIT_NAMESPACE/creds-opencode:0.1.0"; do
     read -r repository tag <<< "$row"
     export PIBOX_STUB_LOCAL_TAG=$tag

@@ -1,0 +1,82 @@
+# syntax=docker/sandbox-kit:3
+# yaml-language-server: $schema=https://raw.githubusercontent.com/docker/sandbox-kit-spec/main/schema/kit.schema.json
+schemaVersion: "3"
+kind: mixin
+displayName: Vim Mixin
+author: DuneArchitect
+description: >-
+  Full terminal Vim and fzf, with generic startup integration for a user's
+  read-only host-mounted Vim configuration and plugins.
+sourceUrl: https://github.com/DuneArchitect/pi-box
+licenses: [Vim, MIT]
+version: "0.0.0"
+dockerfile: ./vim-mixin.dockerfile
+
+args:
+  vimVersion:
+    required: true
+    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+    description: Latest stable Vim tag selected at build time
+    buildArg: VIM_VERSION
+  vimSha256:
+    required: true
+    pattern: '^[0-9a-f]{64}$'
+    description: SHA-256 of the Vim source archive for the resolved tag
+    buildArg: VIM_SHA256
+  fzfVersion:
+    required: true
+    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+    description: Latest stable fzf release selected at build time
+    buildArg: FZF_VERSION
+  fzfSha256Amd64:
+    required: true
+    pattern: '^[0-9a-f]{64}$'
+    description: SHA-256 of the fzf Linux amd64 release archive
+    buildArg: FZF_SHA256_AMD64
+  fzfSha256Arm64:
+    required: true
+    pattern: '^[0-9a-f]{64}$'
+    description: SHA-256 of the fzf Linux arm64 release archive
+    buildArg: FZF_SHA256_ARM64
+
+provides:
+  - "vim@${{ kit.args.vimVersion }}"
+  - "fzf@${{ kit.args.fzfVersion }}"
+
+capabilities:
+  - type: com.docker.sandbox/lifecycle@1
+    description: >-
+      Create sandbox ~/.vimrc which loads host Vim settings and keeps
+      Vim state outside the read-only mount.
+    config:
+      files:
+        - path: /home/agent/.vimrc
+          content: |
+            let s:host_vimrc = '/home/agent/.vim/vimrc'
+            if filereadable(s:host_vimrc)
+              execute 'source ' . fnameescape(s:host_vimrc)
+            endif
+            unlet s:host_vimrc
+
+            function! VimMixinApplySandboxSettings() abort
+              let l:state = expand('~/.local/state/vim')
+              for l:directory in ['backup', 'swap', 'undo', 'netrw']
+                call mkdir(l:state . '/' . l:directory, 'p', 0700)
+              endfor
+              let &backupdir = l:state . '/backup//'
+              let &directory = l:state . '/swap//'
+              let &undodir = l:state . '/undo//'
+              let g:netrw_home = l:state . '/netrw'
+            endfunction
+
+            call VimMixinApplySandboxSettings()
+
+            if has('clipboard_provider')
+              " iTerm2 supports OSC 52 reads but may not advertise them in DA1.
+              let g:osc52_force_avail = 1
+              packadd! osc52
+              augroup VimMixinOsc52
+                autocmd!
+                autocmd VimEnter * ++once set clipmethod=osc52
+              augroup END
+            endif
