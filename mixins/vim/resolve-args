@@ -3,7 +3,8 @@
 # -u: fail on unset variables
 set -eu
 
-# Resolve the latest stable Vim tag and latest fzf release for the vim-mixin build.
+# resolve-args is used to grab the latest version numbers of dependencies to pin them
+# for the kit descriptor "provides" field. In this case, vim & fzf.
 # Vim publishes signed patch tags rather than GitHub Release assets, so verify the
 # selected tag and hash the exact source archive that the Dockerfile will fetch.
 # fzf publishes release assets with SHA-256 digests in the GitHub API.
