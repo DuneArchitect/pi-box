@@ -12,7 +12,7 @@ $ sbx run dunearchitect/pi-box:pi-docker . ~/.vim:/home/agent/.vim:ro --kit dune
 
 The first path after the agent is the primary workspace and cannot take a target, so `.` keeps the current directory in that slot. Each later path is an additional workspace, written as `PATH:TARGET:ro`.
 
-Keep your Vim configuration at `~/.vim/vimrc` (no leading dot). Only `~/.vim` is mounted, so a `~/.vimrc` in your home directory is not visible in the sandbox. Vim reads `~/.vim/vimrc` when no `~/.vimrc` exists. If you prefer to keep editing `~/.vimrc`, make it a symlink to the real file: `ln -s .vim/vimrc ~/.vimrc`. Do not link the other way: a `~/.vim/vimrc` that points back to `~/.vimrc` breaks in the sandbox, because that target is missing there or is the Mixin's own `~/.vimrc`. In the sandbox, the Mixin writes its own `~/.vimrc`, which sources `~/.vim/vimrc` explicitly because Vim reads only the first vimrc it finds.
+Keep your Vim configuration at `~/.vim/vimrc` (no leading dot). Only `~/.vim` is mounted, so a `~/.vimrc` in your home directory is not visible in the sandbox. Vim reads `~/.vim/vimrc` when no `~/.vimrc` exists. If you prefer to keep editing `~/.vimrc`, make it a symlink to the real file: `ln -s .vim/vimrc ~/.vimrc`. Do not link the other way: that will break in the sandbox because the target is missing or is the Mixin's own `~/.vimrc`. The sandbox's own `~/.vimrc` sources `~/.vim/vimrc` explicitly— Vim reads only the first vimrc it finds.
 
 ### Settings that depend on plugins
 
