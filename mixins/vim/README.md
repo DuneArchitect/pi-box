@@ -4,22 +4,13 @@ This Mixin Kit supplies a full terminal Vim build and the `fzf` executable.
 
 ## Usage
 
-To sync the host machine's vim settings and plugins, this Mixin expects `~/.sbxenv.yaml` to mount the user's `~/.vim` directory to the sandbox readonly:
+To sync the host machine's vim settings and plugins, this Mixin expects the user's `~/.vim` directory to be mounted read-only at `/home/agent/.vim`, as an additional workspace:
 
-```yaml
-# ~/.sbxenv.yaml
-schemaVersion: "1"
-agent: pi-box
-workspace: ${{ env.projectDir }}
-
-kits:
-  - dunearchitect/vim-mixin
-
-additionalWorkspaces:
-  - path: ./.vim  # relative paths resolve from this file's directory
-    target: /home/agent/.vim
-    readOnly: true
+```console
+$ sbx run dunearchitect/pi-box:pi-docker . ~/.vim:/home/agent/.vim:ro --kit dunearchitect/vim-mixin
 ```
+
+The first path after the agent is the primary workspace and cannot take a target, so `.` keeps the current directory in that slot. Each later path is an additional workspace, written as `PATH:TARGET:ro`.
 
 Keep your Vim configuration at `~/.vim/vimrc` (no leading dot). Only `~/.vim` is mounted, so a `~/.vimrc` in your home directory is not visible in the sandbox. Vim reads `~/.vim/vimrc` when no `~/.vimrc` exists. If you prefer to keep editing `~/.vimrc`, make it a symlink to the real file: `ln -s .vim/vimrc ~/.vimrc`. Do not link the other way: a `~/.vim/vimrc` that points back to `~/.vimrc` breaks in the sandbox, because that target is missing there or is the Mixin's own `~/.vimrc`. In the sandbox, the Mixin writes its own `~/.vimrc`, which sources `~/.vim/vimrc` explicitly because Vim reads only the first vimrc it finds.
 

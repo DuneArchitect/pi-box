@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# Image for the `vim` docker sandbox Mixin Kit:
+# Image for the `vim-mixin` docker sandbox Mixin Kit:
 # Provides Vim built from source and a prebuilt fzf, as files copied onto a Base image.
 #
 # resolve-args chooses a stable Vim tag and fzf release for each build, and supplies
