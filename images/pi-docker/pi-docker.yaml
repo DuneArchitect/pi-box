@@ -128,7 +128,7 @@ capabilities:
             ### When a request is blocked
 
             Blocked HTTP/HTTPS requests return **HTTP 403**. Always read the response body — it contains a
-            structured explanation you can act on directly. There are four shapes:
+            structured explanation you can act on directly. There are three shapes:
 
             - **`Approval required for <host>`** — the daemon published a pending approval for this request.
               Ask the user to review the pending approval on their host and respond with one of the option
@@ -147,6 +147,15 @@ capabilities:
               sbx policy rm network --resource <host>                           # remove a global deny
               sbx policy rm network --sandbox <sandbox-name> --resource <host>  # remove a sandbox-scoped deny
               ```
+
+            - For `detail: no matching allow rule — blocked by default deny policy`, the domain is not on any
+              allow list. Ask the user to run on their host:
+              ```bash
+              sbx policy allow network --sandbox <sandbox-name> <domain>[,<domain>…]  # this sandbox only
+              sbx policy allow network <domain>[,<domain>…]                           # all sandboxes
+              sbx policy allow network --sandbox <sandbox-name> "**"                  # all traffic not on the denylist
+              ```
+              Suggest a `--sandbox` form unless the user wants the rule for every sandbox.
 
             To inspect recent connections and their block reasons:
             ```bash
