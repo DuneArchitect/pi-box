@@ -9,7 +9,7 @@ description: >-
   with Pi's official installer. Includes a Docker Engine inside the sandbox.
 sourceUrl: https://github.com/DuneArchitect/pi-box
 licenses: [GPL-3.0-or-later, MIT]
-version: "1.0.1"
+version: "1.1.0"
 dockerfile: ./pi-docker.dockerfile
 
 args:
