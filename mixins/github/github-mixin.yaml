@@ -62,7 +62,8 @@ capabilities:
     description: Attribute commits to the user's Git identity
 
   - type: com.docker.sandbox/lifecycle@1
-    description: Convert Github SSH remotes to HTTPS
+    description: >-
+      Convert GitHub SSH remotes to HTTPS, and provide the GitHub Kit context to pi-kit-context.
     config:
       install:
         - command: |
@@ -70,14 +71,51 @@ capabilities:
             git config --system --add url.https://github.com/.insteadOf git@github.com:
             git config --system --add url.https://github.com/.insteadOf ssh://git@github.com/
           user: "0"
+      files:
+        - path: /home/agent/.local/share/pi-kit-context/mixins/github-mixin.md
+          description: Kit context for the GitHub Mixin Kit
+          content: |
+            ## GitHub
 
-  - type: com.docker.sandbox/agent-context@2
-    config:
-      content: |
-        ## GitHub
+            - `git` and `gh` are authenticated to GitHub with a token limited to one or more repositories.
+            - `GH_TOKEN` holds a placeholder– the real token is added outside the sandbox.
+            - The token can read write contents, issues, pull requests, and can read Actions and commit statuses.
+            - If GitHub refuses a request, ask the user for expanded scope instead of working around it.
+            - GitHub SSH remotes use HTTPS automatically; do not change the remote URL.
 
-        `git` and `gh` are authenticated to GitHub with a token limited to a single repository.
-        - `GH_TOKEN` is a placeholder; the real token is added outside the sandbox.
-        - The token can read and write contents, issues, and pull requests, and can read Actions and commit statuses.
-        - If GitHub refuses a request, ask the user for expanded scope instead of working around it.
-        - GitHub SSH remotes use HTTPS automatically; do not change the remote URL.
+            ### Github workspace mode
+            
+            A sandbox uses one of two Git workspace modes. Check which one you are in before reasoning about how
+            your changes reach the host:
+
+            ```bash
+            if [ -d /run/sandbox/source ]; then echo "clone mode"; else echo "direct mode"; fi
+            ```
+
+            ### Direct mode (default)
+
+            The host working tree is mounted directly into the sandbox, so your edits, commits, and branches
+            appear on the host **immediately**. There is no separate copy to keep in sync — stage, commit, and
+            push exactly as you would on the host.
+
+            ### Clone mode (`--clone`)
+
+            Your working directory is a **standalone Git clone** of the host repository, made when the sandbox
+            started. It is *not* a worktree (so there is no "wrong working tree" trap) and it does *not* sync to
+            the host automatically:
+
+            - **HEAD** matches whatever the host repo was checked out to at create time. No working branch is
+              created for you — run `git checkout -b <branch>` before making changes if you want isolation.
+            - **Your commits stay inside the sandbox** until the user fetches them. On the host they retrieve
+              your work with `git fetch sandbox-<sandbox-name>`. That remote is served by a git-daemon that
+              only runs while the sandbox is up, so commits you never pushed to a remote on GitHub (or another
+              Git host) are lost if the sandbox is removed.
+            - **To see commits the host made *after* the sandbox started**, the host repository is bind-mounted
+              read-only at `/run/sandbox/source`. Fetch from it directly — `origin` points at the upstream Git
+              host (e.g. GitHub) and will not contain the host's unpushed local commits:
+
+              ```bash
+              git fetch /run/sandbox/source                 # populates FETCH_HEAD from the host repo
+              git log HEAD..FETCH_HEAD --oneline            # commits on the host you don't have yet
+              git pull /run/sandbox/source <branch>         # or merge a specific host branch in
+              ```

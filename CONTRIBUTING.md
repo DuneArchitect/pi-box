@@ -15,6 +15,8 @@ bin/tests tests/release/cut.bats       # specific files
 
 Covers `add`, `cut`, `check`, `build` argument checks, and the command dispatcher. It needs `jq` and `mikefarah/yq`, but no Docker daemon: the helpers point `DOCKER_HOST` at a socket that doesn't exist, so any Docker call fails. Each test runs `bin/release` against a throwaway git repo with synthetic images (`pibox-test-alpha`, `pibox-test-beta-tools`) and ignores your global git config. Run it before every pull request.
 
+The fast tier also runs the pi-kit-context unit tests in `tests/pi-kit-context/`, on Node's built-in test runner. Node.js 22.18 or later is required.
+
 ### Integration tier (`tests/integration/`)
 
 Runs `bin/release build` and `bin/release build --release` against the real images (this is extremely slow). It needs:
@@ -34,9 +36,9 @@ Runs `bin/release build` and `bin/release build --release` against the real imag
 
 ## How to release
 
-Every image is defined by a directory under `images/` or `mixins/`. For Workload Kits, the directory name is used for its Dockerfile and Kit descriptor– ex. `images/pi-docker/pi-docker.dockerfile` and `images/pi-docker/pi-docker.yaml`.  Top-level Mixin Kits use `<directory>-mixin` for both files (ex. `mixins/github/github-mixin.yaml` and `mixins/github/github-mixin.dockerfile`). Credential Mixin Kits use `creds-<directory>` (ex. `mixins/credentials/opencode/creds-opencode.yaml`).
+Every image is defined by a directory under `images/`, `extensions/`, or `mixins/`. For Workload Kits, the directory name is used for its Dockerfile and Kit descriptor– ex. `images/pi-docker/pi-docker.dockerfile` and `images/pi-docker/pi-docker.yaml`.  Top-level Mixin Kits use `<directory>-mixin` for both files (ex. `mixins/github/github-mixin.yaml` and `mixins/github/github-mixin.dockerfile`). Credential Mixin Kits use `creds-<directory>` (ex. `mixins/credentials/opencode/creds-opencode.yaml`).
 
-Release tooling pulls the version from the top-level `version` in a Kit descriptor. Base images are not Kits, so their image-named YAML file is used only to keep track of the version, and they have a standard `Dockerfile`.
+Release tooling pulls the version from the top-level `version` in a Kit descriptor. Base images are not Kits, so their image-named YAML file is used only to keep track of the version, and they have a standard `Dockerfile`. pi-box specific extension images live in `extensions/`, and follow the same pattern as Base images. They are built in the same first pass so Workload Kits can pin to them.
 
 `bin/release` writes changesets, cuts releases from them, and builds the images.
 

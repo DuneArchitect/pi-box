@@ -42,6 +42,20 @@ variable "AGENT_SHELL_DOCKER_VERSION" {
   }
 }
 
+variable "PI_KIT_CONTEXT_VERSION" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || PI_KIT_CONTEXT_VERSION != ""
+    error_message = "PI_KIT_CONTEXT_VERSION is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex(SEMVER_REGEX, PI_KIT_CONTEXT_VERSION))
+    error_message = "PI_KIT_CONTEXT_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
+  }
+}
+
 variable "PI_KIT_VERSION" {
   default = ""
 
@@ -259,6 +273,16 @@ variable "AGENT_SHELL_DOCKER_DIGEST" {
   }
 }
 
+# Local pi-kit-context digest, set by bin/release after building Base images
+variable "PI_KIT_CONTEXT_DIGEST" {
+  default = ""
+
+  validation {
+    condition = can(regex("^(sha256:[0-9a-f]{64})?$", PI_KIT_CONTEXT_DIGEST))
+    error_message = "PI_KIT_CONTEXT_DIGEST must be in format sha256:<64 hex digits>"
+  }
+}
+
 variable "SNAPSHOT_DATE" {
   default = ""
 
@@ -293,7 +317,8 @@ function "mixin_kit_tags" {
   ] : ["${image}"]
 }
 
-# Returns the Base image digest, used by Workload Kit builds
+# Returns an image reference for a Workload Kit build arg:
+# <name:tag@digest> when digest is set, otherwise the published dunearchitect/pi-box:<image>
 function "base_image_tag" {
   params = [image, digest]
   result = digest == "" ? "dunearchitect/pi-box:${image}" : "${tags(image, "")[0]}@${digest}"
@@ -308,7 +333,7 @@ group "default" {
 
 # Built first by bin/release, so Workload Kits can pin to their digests
 group "base-images" {
-  targets = ["agent-shell", "agent-shell-docker"]
+  targets = ["agent-shell", "agent-shell-docker", "pi-kit-context"]
 }
 
 # Built by bin/release after base-images, in a second bake
@@ -352,14 +377,24 @@ target "agent-shell-docker" {
   }
 }
 
+target "pi-kit-context" {
+  inherits = ["_common"]
+  context  = "extensions/pi-kit-context"
+  tags     = tags("pi-kit-context", PI_KIT_CONTEXT_VERSION)
+  labels = {
+    "org.opencontainers.image.version" = PI_KIT_CONTEXT_VERSION
+  }
+}
+
 target "pi" {
   inherits   = ["_common"]
   context    = "images/pi"
   dockerfile = "pi.yaml"
   args = {
     piVersion  = PI_VERSION
-    # The Kit frontend does not support contexts, so the Base image is passed as an arg
+    # The Kit frontend does not support contexts, so the Base image and pi-kit-context are passed as args
     baseImage  = base_image_tag("agent-shell", AGENT_SHELL_DIGEST)
+    piKitContextImage = base_image_tag("pi-kit-context", PI_KIT_CONTEXT_DIGEST)
   }
   tags = tags("pi", PI_KIT_VERSION)
   labels = {
@@ -373,8 +408,9 @@ target "pi-docker" {
   dockerfile = "pi-docker.yaml"
   args = {
     piVersion  = PI_VERSION
-    # The Kit frontend does not support contexts, so the Base image is passed as an arg
+    # The Kit frontend does not support contexts, so the Base image and pi-kit-context are passed as args
     baseImage  = base_image_tag("agent-shell-docker", AGENT_SHELL_DOCKER_DIGEST)
+    piKitContextImage = base_image_tag("pi-kit-context", PI_KIT_CONTEXT_DIGEST)
   }
   tags = tags("pi-docker", PI_DOCKER_VERSION)
   labels = {

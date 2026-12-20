@@ -17,6 +17,13 @@ setup() {
   git -C "$repo" switch -q -c feature
 }
 
+# Write a changeset file for the image in a directory, which need not be under images/
+# usage: write_changeset_in <image-dir> <filename> <body>
+write_changeset_in() {
+  mkdir -p "$repo/$1/.changeset"
+  printf '%s\n' "$3" > "$repo/$1/.changeset/$2"
+}
+
 # Replace the first match of a string in docker-bake.hcl
 # usage: edit_bake <old> <new>
 edit_bake() {
@@ -41,6 +48,7 @@ edit_bake() {
   for row in \
     "agent-shell images/agent-shell Dockerfile agent-shell.yaml -" \
     "agent-shell-docker images/agent-shell-docker Dockerfile agent-shell-docker.yaml -" \
+    "pi-kit-context extensions/pi-kit-context Dockerfile pi-kit-context.yaml -" \
     "pi images/pi pi.yaml pi.yaml pi.dockerfile" \
     "pi-docker images/pi-docker pi-docker.yaml pi-docker.yaml pi-docker.dockerfile" \
     "github-mixin mixins/github github-mixin.yaml github-mixin.yaml github-mixin.dockerfile" \
@@ -58,6 +66,14 @@ edit_bake() {
   done
 }
 
+@test "Kit descriptors: no kit declares agent-context" {
+  local yaml
+  for yaml in "$repo"/images/*/*.yaml "$repo"/mixins/*/*.yaml "$repo"/mixins/credentials/*/*.yaml; do
+    [[ $(yq -r '[.capabilities[]?.type | select(test("^com.docker.sandbox/agent-context@"))] | length' "$yaml") == 0 ]] \
+      || fail "expected ${yaml#"$repo"/} to declare no agent-context"
+  done
+}
+
 @test "check: every downstream image of agent-shell needs a changeset" {
   printf '# change\n' >> "$repo/images/agent-shell/Dockerfile"
   write_changeset agent-shell change.minor.md "Change agent-shell"
@@ -69,6 +85,28 @@ edit_bake() {
     assert_error downstream-changeset "$image"
     assert_stderr_contains "bin/release add $image --minor"
   done
+}
+
+@test "check: pi and pi-docker need a changeset for a change to pi-kit-context" {
+  printf '\n' >> "$repo/extensions/pi-kit-context/index.ts"
+  write_changeset_in extensions/pi-kit-context change.minor.md "Change pi-kit-context"
+  commit_all "Change pi-kit-context"
+
+  run -1 --separate-stderr release check
+
+  for image in pi pi-docker; do
+    assert_error downstream-changeset "$image"
+    assert_stderr_contains "bin/release add $image --minor"
+  done
+  for image in agent-shell agent-shell-docker github-mixin vim-mixin creds-opencode; do
+    refute_error "$image"
+  done
+}
+
+@test "docker-bake.hcl: pi-kit-context is in the base-images group, so Workload Kits can pin to it" {
+  run -0 --separate-stderr docker buildx bake --print base-images
+
+  assert_equal "$(jq -r '.target | has("pi-kit-context")' <<< "$output")" true
 }
 
 @test "check: a change to one target in docker-bake.hcl is a material change to that image only" {

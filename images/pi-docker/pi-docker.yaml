@@ -5,9 +5,8 @@ kind: workload
 displayName: Pi (Docker)
 author: DuneArchitect
 description: >-
-  The Pi coding agent (https://github.com/earendil-works/pi) on the pi-box
-  agent-shell-docker Base image, with a Docker Engine inside the sandbox,
-  installed with Pi's official installer.
+  The Pi coding agent on the agent-shell-docker Base image, installed
+  with Pi's official installer. Includes a Docker Engine inside the sandbox.
 sourceUrl: https://github.com/DuneArchitect/pi-box
 licenses: [GPL-3.0-or-later, MIT]
 version: "1.0.1"
@@ -17,12 +16,16 @@ args:
   piVersion:
     required: true
     pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
-    description: Pi release to install, as published by pi.dev
+    description: Pi version to install (normally latest)
     buildArg: PI_VERSION
   baseImage:
     required: false
-    description: agent-shell-docker Base image the Kit image builds on, pinned by bin/release as name:tag@sha256:<digest>
+    description: agent-shell-docker Base image the Kit image builds on, pinned by bin/release
     buildArg: BASE_IMAGE
+  piKitContextImage:
+    required: false
+    description: Image the Kit image copies the pi-kit-context extension from, pinned by bin/release
+    buildArg: PI_KIT_CONTEXT_IMAGE
 
 provides: ["pi@${{ kit.args.piVersion }}"]
 
@@ -48,39 +51,176 @@ capabilities:
   - type: com.docker.sandbox/volume@1
     description: Pi session history, kept across sandbox recreation
     config:
-      path: /home/agent/.pi/agent/sessions
+      path: "${{ kit.env.PI_CODING_AGENT_DIR }}/sessions"
       size: 2g
 
-  - type: com.docker.sandbox/agent-sessions@1
-    description: Drive Pi sessions headlessly
+  - type: com.docker.sandbox/volume@1
+    description: pi-kit-context extension location, copied from the Kit image on every boot
     config:
-      prompt: ["--print", "--", "{{.Prompt}}"]
-      continue: ["--continue"]
-      resume: ["--session", "{{.SessionID}}"]
+      path: "${{ kit.env.PI_CODING_AGENT_DIR }}/extensions/pi-kit-context"
+      tmpfs: true
+      size: 1m
 
-  - type: com.docker.sandbox/agent-interactive-sessions@1
-    optional: true
-    description: Open Pi's terminal UI on a chosen session
+  - type: com.docker.sandbox/lifecycle@1
+    description: Load Kit context into Pi's system prompt with pi-kit-context
     config:
-      prompt: ["--", "{{.Prompt}}"]
-      continue: ["--continue"]
-      resume: ["--session", "{{.SessionID}}"]
-      sessionPicker: ["--resume"]
+      startup:
+        - command: |
+            set -eu
+            cp -R /opt/pi-kit-context/. "$PI_CODING_AGENT_DIR/extensions/pi-kit-context/"
+            chown -R agent:agent "$PI_CODING_AGENT_DIR/extensions/pi-kit-context"
+          user: "0"
+          env: [PI_CODING_AGENT_DIR]
+          description: Copy pi-kit-context into Pi's extensions directory
+      files:
+        - path: /home/agent/.local/share/pi-kit-context/workload/pi-docker.md
+          description: Kit context for the pi-docker Workload Kit
+          content: |
+            # Sandboxed Agent
+            You are running inside a Docker Sandbox microVM. All credentials are obfuscated with placeholders
+            that are replaced by the network-proxy gating access outside the sandbox.
 
-  - type: com.docker.sandbox/agent-skills@1
-    optional: true
-    config:
-      path: /home/agent/.pi/agent/skills
+            ## Environment Persistence
 
-  - type: com.docker.sandbox/agent-context@2
-    config:
-      filename: AGENTS.md
-      directory: /home/agent/.pi/agent
-      content: |
-        # Sandboxed Pi
+            This sandbox has a persistent environment file at `/etc/sandbox-persistent.sh`.
+            This file is automatically sourced in all shell contexts.
+            - Non-interactive shells: via `BASH_ENV=/etc/sandbox-persistent.sh`
+            - Login shells: via `/etc/profile.d/sandbox-persistent.sh`
+            - Interactive shells: via `/etc/bash.bashrc` and `~/.bashrc`
 
-        Pi is running inside a docker sandbox microVM.
-        Network access is restricted to an allowlist; if a necessary request fails
-        with HTTP 403 ask the user to allow the domain.
-        A Docker Engine runs inside the sandbox; `docker` works without sudo.
-        Image pulls from Docker Hub and dhi.io are allowed; pushes are blocked.
+            Environment variables stored in this file persist across all bash invocations.
+            - Use `echo "export VAR_NAME=value" >> /etc/sandbox-persistent.sh` to add persistent variables
+            - Useful for tool installations (nvm, sdkman, etc.) that modify PATH or environment variables
+
+            ### Critical: Shell Completions Must NOT Be in the Persistent Environment File
+
+            **NEVER add shell completion scripts to `/etc/sandbox-persistent.sh`.**
+            Shell completion scripts (like `bash_completion` for NVM, SDKMAN, etc.) **will completely break the bash tool** when sourced via the persistent environment file.
+
+            #### WRONG - Shell Completions Break Bash
+
+            ```bash
+            # DO NOT ADD THESE TO /etc/sandbox-persistent.sh
+            [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"
+            [[ -s "$SDKMAN_DIR/etc/bash_completion.sh" ]] && source "$SDKMAN_DIR/etc/bash_completion.sh"
+            ```
+
+            #### CORRECT - Only Load Core Functionality
+
+            ```bash
+            # ONLY add the main initialization scripts
+            export NVM_DIR="$HOME/.nvm"
+            [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+
+            export SDKMAN_DIR="$HOME/.sdkman"
+            [[ -s "$SDKMAN_DIR/bin/sdkman-init.sh" ]] && source "$SDKMAN_DIR/bin/sdkman-init.sh"
+            ```
+
+            ## Sandbox name
+
+            The user may run many sandboxes, every `sbx` command you present that acts on this sandbox
+            must name it. Read name from `$SANDBOX_NAME` and use wherever instructions show `<sandbox-name>`.
+
+            ## Network access
+
+            There is a firewall in place to restrict outbound network access, controlled by an allowlist on the host.
+
+            ### When a request is blocked
+
+            Blocked HTTP/HTTPS requests return **HTTP 403**. Always read the response body — it contains a
+            structured explanation you can act on directly. There are four shapes:
+
+            - **`Approval required for <host>`** — the daemon published a pending approval for this request.
+              Ask the user to review the pending approval on their host and respond with one of the option
+              IDs shown by the daemon.
+              ```bash
+              sbx policy approval ls
+              sbx policy approval inspect <approval-id>
+              sbx policy approval respond <approval-id> --option <allow|dismiss>
+              ```
+
+            - **`Blocked by local rule for <host>`** — a developer-added local deny (global or per-sandbox)
+              is blocking this host. Deny rules take precedence over allow rules, so adding an allow does
+              not override this — the user must inspect and remove the deny itself:
+              ```bash
+              sbx policy ls <sandbox-name> --wide                               # find the deny rule
+              sbx policy rm network --resource <host>                           # remove a global deny
+              sbx policy rm network --sandbox <sandbox-name> --resource <host>  # remove a sandbox-scoped deny
+              ```
+
+            To inspect recent connections and their block reasons:
+            ```bash
+            sbx policy log <sandbox-name>   # shows host, rule, reason, and last-seen time
+            sbx policy ls <sandbox-name>    # shows active rules and why any are inactive/suppressed
+            ```
+
+            ### Troubleshooting connectivity issues
+
+            If outbound HTTP/HTTPS requests are failing with connection errors (not policy blocks), the proxy
+            may be using the wrong IP protocol version for the host's network. The proxy auto-detects the host's
+            IP stack (IPv4-only, IPv6-only, or dual-stack) but the detection can be wrong.
+
+            To diagnose:
+            1. Check which IP versions the host has by looking for non-loopback, non-link-local addresses:
+               - macOS: `ifconfig | grep 'inet '` (IPv4) and `ifconfig | grep 'inet6 '` (IPv6, ignore fe80::)
+               - Linux: `ip -4 addr show scope global` and `ip -6 addr show scope global`
+               - Windows (PowerShell): `Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.PrefixOrigin -ne 'WellKnown' }` and `Get-NetIPAddress -AddressFamily IPv6 | Where-Object { $_.PrefixOrigin -ne 'WellKnown' -and $_.SuffixOrigin -ne 'Link' }`
+            2. If the host is IPv6-only but the proxy is trying IPv4 (or vice versa), ask the user to set the
+               `DOCKER_SANDBOXES_IP_STACK` environment variable before starting sandboxd. Valid values:
+               - `ipv4only` — only use IPv4 for upstream connections
+               - `ipv6only` — only use IPv6 for upstream connections
+               - `dual-stack` — try both using happy-eyeballs (see below)
+
+            **Slow connections with dual-stack:** If the proxy detects `dual-stack` but one protocol doesn't
+            actually have upstream connectivity (e.g. the host has IPv6 addresses but no working IPv6 route),
+            requests may be very slow rather than failing outright. The happy-eyeballs algorithm tries both
+            protocols but must wait for the non-working one to time out before falling back to the other.
+            If connections are succeeding but taking much longer than expected, ask the user to set
+            `DOCKER_SANDBOXES_IP_STACK` to whichever single protocol actually works (`ipv4only` or `ipv6only`).
+
+            ### Publishing ports to the host
+
+            Services running in this sandbox are not directly accessible from the host. To expose a port, the
+            user must run a CLI command on the host:
+
+            ```bash
+            sbx port publish <sandbox-name> [[HOST_IP:]HOST_PORT:]SANDBOX_PORT[/PROTOCOL]
+            sbx port publish <sandbox-name> 8080:8080/tcp
+            sbx port ls <sandbox-name>
+            sbx port unpublish <sandbox-name> 8080:8080/tcp
+            ```
+
+            **Binding address**: Services you start must listen on the `eth0` interface (not just `127.0.0.1`)
+            to be reachable via port publishing. Bind to `0.0.0.0` (IPv4) or `::` (IPv6) to listen on all
+            interfaces including `eth0`.
+
+            **Protocols**: Supported values are `tcp4` (the default), `tcp`, `tcp6`, `udp`, `udp4`, and
+            `udp6`. The default binds IPv4 only, which is what a service listening on `0.0.0.0` needs; pass
+            `tcp` to bind both address families, or `tcp6` if the service listens exclusively on IPv6. A
+            dual-stack `tcp` binding forwards an IPv6 connection to the sandbox's IPv6 address, so a service
+            listening only on IPv4 accepts and then resets it — prefer the default unless the service listens
+            on `::`. The same applies to `udp`/`udp4`/`udp6`.
+
+            When you need a port published, ask the user to run the command above on their host.
+
+            ### Accessing services on the host
+
+            The sandbox has its own `localhost`, so you cannot use `localhost` to reach services running on the
+            host machine. To connect to a service bound to the host's localhost (e.g., a local API server on
+            port 3000), use `host.docker.internal` instead:
+
+            ```
+            curl http://host.docker.internal:3000
+            ```
+
+            Services listening on other host addresses (e.g., a LAN IP) are reachable directly — just use the
+            address and make sure it is allowed in the network policy.
+
+            The target port must be allowed in the sandbox's network policy. If the request is blocked, ask
+            the user to allow `localhost:<port>` in the network policy.
+
+            ## Docker Engine
+            
+            You have access to a Docker daemon in this environment. You can access published ports on "localhost"
+            because it is included in the shell's "no proxy" configuration. For direct access to container ports,
+            you must add the container's network to the "no proxy" configuration. `docker` works without sudo.

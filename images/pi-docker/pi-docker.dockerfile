@@ -3,12 +3,17 @@
 # Image for the `pi-docker` docker sandbox Workload Kit:
 # Runs the Pi coding agent on the `agent-shell-docker` Base image.
 #
-# Built through the Kit descriptor (pi-docker.yaml), which supplies PI_VERSION and BASE_IMAGE.
-# Build from the repo root, on the agent-shell-docker built in the same run, with:
+# Built through the Kit descriptor (pi-docker.yaml), which supplies PI_VERSION, BASE_IMAGE, and PI_KIT_CONTEXT_IMAGE.
+# Build from the repo root, on the agent-shell-docker and pi-kit-context built in the same run, with:
 #   bin/release build pi-docker
 
 # agent-shell-docker Base image, replaced by bin/release as name:tag@sha256:<digest>
 ARG BASE_IMAGE=dunearchitect/pi-box:agent-shell-docker
+# pi-kit-context extension image, replaced by bin/release as name:tag@sha256:<digest>
+ARG PI_KIT_CONTEXT_IMAGE=dunearchitect/pi-box:pi-kit-context
+
+# pi-kit-context source stage: the extension source is copied out of it
+FROM ${PI_KIT_CONTEXT_IMAGE} AS pi-kit-context
 
 # Node source stage: the node binary and npm are copied out of it
 FROM dhi.io/node:24-debian13-dev AS node
@@ -45,27 +50,43 @@ RUN ln -s ../lib/nodejs/npm/bin/npm-cli.js /usr/local/bin/npm \
     && npm --version \
     && npx --version
 
-# Environment Variables: disable telemetry and pin Pi's config and session dirs
-ENV PI_TELEMETRY=0 \
-    PI_CODING_AGENT_DIR=/home/agent/.pi/agent \
-    PI_CODING_AGENT_SESSION_DIR=/home/agent/.pi/agent/sessions
+# pi-kit-context extension, copied on every boot into Pi's extensions directory
+# by the lifecycle@1 startup hook in pi-docker.yaml
+COPY --link --from=pi-kit-context /opt/pi-kit-context/ /opt/pi-kit-context/
+
+# Pi is installed to /opt so as to not conflict with the host-mounted Pi agent directory (/home/agent/.pi/agent)
+# (`install -d` creates a directory, -o(wned) by the 'agent' user and in its -g(roup))
+ARG PI_INSTALL_DIR=/opt/pi
+RUN install -d -o agent -g agent "$PI_INSTALL_DIR"
 
 USER agent
 
-# Installs Pi as the agent user, then verifies the installed version matches
+# Installs Pi as the agent user into /opt/pi, then verifies the installed version matches
 # the "provides" described in pi-docker.yaml, passed in as PI_VERSION.
-# (In practice this is set by ./resolve_args during bin/release)
+# Also verifies `pi` resolves to /opt/pi and nothing was installed into /home/agent/.pi/agent.
+# (In practice PI_VERSION is set by ./resolve-args during bin/release)
 ARG PI_VERSION
 RUN --mount=type=bind,from=pi-installer,source=/install.sh,target=/tmp/pi-install.sh \
     --mount=type=cache,target=/tmp/npm-cache,uid=1000,gid=1000,sharing=locked \
-    test -n "$PI_VERSION" \
-    && npm_config_cache=/tmp/npm-cache sh /tmp/pi-install.sh \
-    && installed="$(cat "$PI_CODING_AGENT_DIR/install/current-version")" \
+    fail() { echo "$*" >&2; exit 1; } \
+    && { [ -n "$PI_VERSION" ] || fail "piVersion kit arg is required"; } \
+    && PI_CODING_AGENT_DIR="$PI_INSTALL_DIR" npm_config_cache=/tmp/npm-cache sh /tmp/pi-install.sh \
+    && installed="$(cat "$PI_INSTALL_DIR/install/current-version")" \
     && { [ "$installed" = "$PI_VERSION" ] \
-         || { echo "piVersion mismatch: kit arg piVersion=$PI_VERSION, but pi.dev/install.sh installed $installed. Set piVersion=$installed." >&2; exit 1; }; } \
-    && test "$(command -v pi)" = /home/agent/.local/bin/pi \
-    && [[ "$(pi --version)" == *"$PI_VERSION"* ]] \
-    && mkdir -p "$PI_CODING_AGENT_SESSION_DIR"
+         || fail "piVersion mismatch: kit arg piVersion=$PI_VERSION, but pi.dev/install.sh installed $installed. Set piVersion=$installed."; } \
+    && { pi_path="$(readlink -f "$(command -v pi)")"; [ "$pi_path" = "$PI_INSTALL_DIR/bin/pi" ] \
+         || fail "pi resolves to '$pi_path', expected $PI_INSTALL_DIR/bin/pi"; } \
+    && { pi_version="$(pi --version)"; [[ "$pi_version" == *"$PI_VERSION"* ]] \
+         || fail "pi --version reports '$pi_version', expected $PI_VERSION"; } \
+    && { [ ! -e /home/agent/.pi/agent/install ] && [ ! -e /home/agent/.pi/agent/bin/pi ] \
+         || fail "pi.dev/install.sh wrote into /home/agent/.pi/agent, ignoring PI_CODING_AGENT_DIR=$PI_INSTALL_DIR"; } \
+    && mkdir -p /home/agent/.pi/agent/sessions /home/agent/.pi/agent/extensions
+
+# Kit context directories: each Kit's lifecycle@1 files write its Kit context here,
+# for pi-kit-context to read.
+RUN mkdir -p /home/agent/.local/share/pi-kit-context/workload /home/agent/.local/share/pi-kit-context/mixins
+
+ENV PI_CODING_AGENT_DIR=/home/agent/.pi/agent
 
 LABEL org.opencontainers.image.title="pi-docker" \
       org.opencontainers.image.description="sbx Workload Kit running the Pi coding agent on agent-shell-docker" \

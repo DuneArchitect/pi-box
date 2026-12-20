@@ -18,6 +18,10 @@ _Avoid_: Agent image, sandbox image
 The coding agent program a Workload Kit runs, such as Pi. It is versioned independently of the kit that packages it.
 _Avoid_: Agent (ambiguous with the `agent` user), workload
 
+**Pi agent directory**:
+The directory holding a user's Pi settings, skills, extensions, and context files, shared by every sandbox that runs Pi.
+_Avoid_: Agent config, agent dir
+
 **Mixin Kit**:
 A Docker Sandbox Kit that packages reusable tools and functionality for combining with Workload Kits.
 _Avoid_: Add-on, extension
@@ -25,6 +29,22 @@ _Avoid_: Add-on, extension
 **Kit Set**:
 A saved configuration that combines one Workload Kit with selected Mixin Kits.
 _Avoid_: Bundle, profile
+
+**Kit context**:
+Prose a Docker Sandbox Kit adds to the harness's system prompt, describing the sandbox environment or tools that kit provides. Every sandbox built with that kit receives it.
+_Avoid_: Kit instruction, context blurb, agent context
+
+**User context**:
+The system prompt and context files a user keeps in their Pi agent directory or project, such as `SYSTEM.md`, `APPEND_SYSTEM.md`, and `AGENTS.md`. They are the user's alone; kits never write them.
+_Avoid_: User instructions, host context
+
+**Kit context override**:
+A file in the user's Pi agent directory that replaces one Kit context by name, or turns it off when empty. Part of User context.
+_Avoid_: Kit context patch, disabled context
+
+**pi-kit-context**:
+Pi extension that loads sandbox-specific Kit context blocks into Pi, ahead of any User context `APPEND_SYSTEM.md` files. Kit context is overridable by the user.
+_Avoid_: Kit context extension, context plugin, prompt extension
 
 **Kit descriptor**:
 The YAML file that declares a Docker Sandbox Kit's kind (workload, mixin, or set), capabilities, and requirements. It is published in the kit image's manifest, and is usually paired with a Dockerfile that builds the kit's content. Base images are not Kits; their image-named YAML file is used only to keep track of the image version.
