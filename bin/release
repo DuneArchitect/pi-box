@@ -14,10 +14,20 @@ images_dir=images
 # directory holding one subdirectory per Mixin Kit, relative to $root
 # Exception: /credentials is a group of additional Mixin Kits
 mixins_dir=mixins
-# published repository of every Base image and Workload Kit, tagged by image name
+# directory holding images for extensions bundled with pi-box, one subdir per image
+extensions_dir=extensions
+# published repository of every pi-box Base image, Workload Kit, and extension image
 repository=dunearchitect/pi-box
-# each Mixin Kit publishes to its own repository, <namespace>/<image>
+# Mixin Kits publishes to their own repositories, <namespace>/<image>
 mixin_kit_namespace=dunearchitect
+
+# jq function for finding the pi-box imge a build arg names
+pibox_image_jq='
+  def pibox_image($repo; $names):
+    ltrimstr("docker.io/") as $v
+    | if ($v | startswith($repo + ":")) then $v | ltrimstr($repo + ":") | sub("@.*"; "")
+      elif ($v | sub("@.*"; "") | IN($names[])) then $v | sub("@.*"; "")
+      else empty end;'
 
 # Help function for the active cmd
 help=usage
@@ -117,7 +127,9 @@ requests into main. Fails when:
 
 Material changes are changes to an image's target in docker-bake.hcl,
 or its image directory (excluding *.md files, scout/, and .changeset/):
-images/<image>/, mixins/<name>/, or mixins/credentials/<name>/.
+images/<image>/, extensions/<image>/, mixins/<name>/, or
+mixins/credentials/<name>/. An image builds on another through a
+target: context, or any build arg naming a dunearchitect/pi-box image.
 Fails with uncommitted changes. Run 'git fetch origin main' first. Needs
 docker buildx and jq. For GitHub Actions also writes error annotations
 and a job summary.
@@ -134,8 +146,8 @@ usage: bin/release images
 
 Prints one line per image: <image_name><space><image_directory>.
 Images are discovered from the Kit descriptor in their directory.
-images/<name>/ is <name>, mixins/<name>/ is <name>-mixin, and
-mixins/credentials/<name>/ is creds-<name>.
+images/<name>/ and extensions/<name>/ are <name>, mixins/<name>/ is
+<name>-mixin, and mixins/credentials/<name>/ is creds-<name>.
 
   -h, --help  Show this help.
 EOF
@@ -170,11 +182,12 @@ images() {
 # usage: find_images
 # sets: image_dirs ("<image> <directory>" lines, directory relative to $root),
 # - images/<name> is <name>
+# - extensions/<name> is <name>
 # - mixins/<name> is <name>-mixin
 # - mixins/credentials/<name> is creds-<name>
 find_images() {
   image_dirs=
-  for dir in "$root/$images_dir"/*/ "$root/$mixins_dir"/*/ "$root/$mixins_dir"/credentials/*/; do
+  for dir in "$root/$images_dir"/*/ "$root/$extensions_dir"/*/ "$root/$mixins_dir"/*/ "$root/$mixins_dir"/credentials/*/; do
     [ -d "$dir" ] || continue # skip unmatched globs
     dir=${dir%/} # strip the trailing slash
     rel=${dir#"$root"/} # directory relative to $root
@@ -350,31 +363,46 @@ export_base_image_digests() {
   done
 }
 
-# Refuse Workload Kits whose baseImage, is not a Base image just built
+# Refuse Workload Kits with any Base image args that are not a Base image just built
 # usage: require_pinned_workload_kits
-# reads: second_pass (Workload Kit targets), pinned_refs (from export_base_image_digests)
-# exits: if any Workload Kit's baseImage is unset or not in pinned_refs
+# reads: second_pass (Workload Kit targets), base_images (names, one per line),
+#   pinned_refs (from export_base_image_digests)
+# exits: if any Workload Kit's baseImage is unset, or any Base image arg is not in pinned_refs
 require_pinned_workload_kits() {
-  # Read each Workload Kit's baseImage arg as bake resolves it, then list as unpinned
-  # any kit whose baseImage is unset or not in pinned_refs, ie. "pi (baseImage: <value>)"
+  # Read each Workload Kit's args as bake resolves them, and list as 'unpinned':
+  # - a baseImage arg that is unset or not in pinned_refs
+  # - any other arg that names a dunearchitect/pi-box image and is not in pinned_refs
+  # Also marked "[not in base-images]" when an image is not in the "base-images" group
   printed=$(docker buildx bake --print $second_pass) \
     || die bake-read-failed docker-bake.hcl "Cannot read the Workload Kit targets:$second_pass"
-  # 1. jq reads bake's JSON and prints one line per unpinned Workload Kit
-  # 2. passes $pinned_refs into jq as the string $pinned
-  # 3. turns $pinned into an array of <ref>@<digest> strings,
+  # 1. jq reads bake's JSON and prints one line per unpinned arg of a Workload Kit
+  # 2. passes $pinned_refs, $base_images, and $repository into jq as $pinned, $bases, and $repo
+  # 3. turns $pinned and $bases into arrays of <ref>@<digest> strings and Base image names,
   #    dropping the empty entry after the trailing newline
-  # 4. emits each kit as {key: <kit name>, value: <kit target>}
-  # 5. keeps only kits whose baseImage is not in $refs;
-  # 6. prints the kit name and its baseImage, or "unset"
-  unpinned=$(printf '%s\n' "$printed" | jq -r --arg pinned "$pinned_refs" '
+  # 4. emits each kit's name as $kit, and its args as $args
+  # 5. emits the kit's baseImage, or "unset", then each other string arg, and saves as .image
+  #    the image each names, via pibox_image (a $repo-prefixed name, or a bare name in $names,
+  #    with any docker.io/ prefix and @digest stripped)
+  # 6. keeps baseImage, and each other arg that names an image, ie. piKitContextImage
+  # 7. keeps only args whose value is not in $refs
+  # 8. prints the kit name, the arg, and its value, adding "[not in base-images]" when
+  #    the named image is not in $names
+  unpinned=$(printf '%s\n' "$printed" | jq -r --arg pinned "$pinned_refs" --arg bases "$base_images" --arg repo "$repository" "$pibox_image_jq"'
     ($pinned | split("\n") | map(select(. != ""))) as $refs
-    | .target | to_entries[]
-    | select((.value.args.baseImage // "") | IN($refs[]) | not)
-    | "\(.key) (baseImage: \(.value.args.baseImage // "unset"))"') \
-    || die bake-read-failed docker-bake.hcl "Cannot read the baseImage args of the Workload Kits"
+    | ($bases | split("\n") | map(select(. != ""))) as $names
+    | .target | to_entries[] | .key as $kit
+    | (.value.args // {}) as $args
+    | ( {key: "baseImage", value: ($args.baseImage // "unset")},
+        ( $args | to_entries[] | select(.key != "baseImage" and (.value | type) == "string") ) )
+    | .image = ([.value | pibox_image($repo; $names)] | first)
+    | select(.key == "baseImage" or .image != null)
+    | select(.value | IN($refs[]) | not)
+    | "\($kit) (\(.key): \(.value))"
+      + (if .image != null and (.image | IN($names[]) | not) then " [not in base-images]" else "" end)') \
+    || die bake-read-failed docker-bake.hcl "Cannot read the Base image args of the Workload Kits"
   # Empty when every kit is pinned, otherwise `echo $unpinned` joins the kit lines with spaces
   [ -z "$unpinned" ] \
-    || die unpinned-workload-kits "" "Workload Kits not pinned to a Base image built in this run: $(echo $unpinned). Set each kit's baseImage arg to base_image_tag(<image>, <IMAGE>_DIGEST) for an image in the \"base-images\" group in docker-bake.hcl"
+    || die unpinned-workload-kits "" "Workload Kits not pinned to a Base image built in this run: $(echo $unpinned). Set each kit's baseImage arg, and all args naming a Base image, to base_image_tag(<image>, <IMAGE>_DIGEST) for an image in the \"base-images\" group in docker-bake.hcl"
 }
 
 # Resolve a docker-bake.hcl read from stdin
@@ -1033,20 +1061,36 @@ EOF
 "
   done
 
-  # Read HEAD's resolved targets into "edge <image> <downstream image>" lines
-  # 1. passes $repository into jq as the string $repo
+  # Convert HEAD's resolved targets into "edge <image> <downstream image>" lines, used to require
+  # downstream version bumps, and "unknown <downstream image> <arg> <value>" lines for args
+  # naming an image not in this repo
+  # 1. passes $repository and $head_images into jq as $repo and $names
   # 2. emits each target as {key: <target name>, value: <target>}, saving the name as $downstream
   # 3. Base images link through a `target:<image>` context, ie. agent-shell-docker's
   #    "dunearchitect/pi-box:agent-shell" = "target:agent-shell"
-  # 4. Workload Kits link through a baseImage arg, ie. dunearchitect/pi-box:agent-shell@sha256:...,
-  #    stripping the repository prefix and the @digest to leave the image name
-  # 5. prints one edge per link; a target with no links prints nothing
-  edges=$(printf '%s\n' "$head_bake" | jq -r --arg repo "$repository" '
-    .target | to_entries[] | .key as $downstream
-    | ( ((.value.contexts // {})[] | select(startswith("target:")) | ltrimstr("target:")),
-        ((.value.args.baseImage // "") | select(startswith($repo + ":")) | ltrimstr($repo + ":") | sub("@.*"; "")) )
-    | "edge \(.) \($downstream)"') \
+  # 4. any target links through a string arg naming a dunearchitect/pi-box image, ie. pi's
+  #    baseImage = dunearchitect/pi-box:agent-shell@sha256:... or
+  #    piKitContextImage = dunearchitect/pi-box:pi-kit-context@sha256:...;
+  #    pibox_image strips any docker.io/ prefix, the repository prefix, and the @digest
+  #    to leave the image name
+  # 5. prints one edge per link, or an unknown line when the named image is not in $names;
+  #    a target with no links prints nothing
+  links=$(printf '%s\n' "$head_bake" | jq -r --arg repo "$repository" --arg images "$(printf '%s\n' $head_images)" "$pibox_image_jq"'
+    ($images | split("\n") | map(select(. != ""))) as $names
+    | .target | to_entries[] | .key as $downstream
+    | ( ((.value.contexts // {})[] | select(startswith("target:")) | ltrimstr("target:") | "edge \(.) \($downstream)"),
+        ( (.value.args // {}) | to_entries[] | select(.value | type == "string")
+          | .key as $arg | .value as $value
+          | $value | pibox_image($repo; $names)
+          | if IN($names[]) then "edge \(.) \($downstream)" else "unknown \($downstream) \($arg) \($value)" end ) )') \
     || die bake-read-failed docker-bake.hcl "Cannot read which images build on which"
+  edges=$(printf '%s\n' "$links" | grep '^edge ' || true)
+  while read -r tag downstream arg value; do
+    [ "$tag" = unknown ] || continue
+    check_failure docker-bake.hcl unknown-image "$downstream" "Build arg $arg names $value, which is not an image in this repo; use base_image_tag(<image>, <IMAGE>_DIGEST)"
+  done <<EOF
+$links
+EOF
 
   # Changesets already pending on origin/main don't count toward this branch's material changes
   sizes= # "size <image> <1|2|3>" lines

@@ -271,6 +271,73 @@ EOF
   assert_stderr_contains "bin/release add pibox-test-delta --major"
 }
 
+@test "check: an image linked only through a build arg other than baseImage needs a downstream changeset" {
+  git -C "$repo" switch -q main
+  write_version pibox-test-delta 0.1.0
+  printf 'FROM scratch\n' > "$repo/images/pibox-test-delta/pibox-test-delta.dockerfile"
+  edit_bake '.target["pibox-test-delta"] = {"context": "images/pibox-test-delta", "args": {"toolsImage": "dunearchitect/pi-box:pibox-test-alpha@sha256:0000000000000000000000000000000000000000000000000000000000000000"}}'
+  commit_and_push "Add delta"
+  git -C "$repo" switch -q -C feature
+  change_image pibox-test-alpha
+  write_changeset pibox-test-alpha new-tool.minor.md "Add a tool"
+  write_changeset pibox-test-beta-tools new-tool.minor.md "Add a tool"
+  write_changeset pibox-test-gamma new-tool.minor.md "Add a tool"
+  commit_all "Change alpha"
+
+  run -1 --separate-stderr release check
+
+  assert_error downstream-changeset pibox-test-delta
+  assert_stderr_contains "bin/release add pibox-test-delta --minor"
+}
+
+@test "check: a build arg naming an image in another registry does not link images" {
+  git -C "$repo" switch -q main
+  write_version pibox-test-delta 0.1.0
+  printf 'FROM scratch\n' > "$repo/images/pibox-test-delta/pibox-test-delta.dockerfile"
+  edit_bake '.target["pibox-test-delta"] = {"context": "images/pibox-test-delta", "args": {"toolsImage": "example.com/dunearchitect/pi-box:pibox-test-alpha"}}'
+  commit_and_push "Add delta"
+  git -C "$repo" switch -q -C feature
+  change_image pibox-test-alpha
+  write_changeset pibox-test-alpha new-tool.minor.md "Add a tool"
+  write_changeset pibox-test-beta-tools new-tool.minor.md "Add a tool"
+  write_changeset pibox-test-gamma new-tool.minor.md "Add a tool"
+  commit_all "Change alpha"
+
+  run -0 --separate-stderr release check
+
+  assert_no_stderr
+}
+
+@test "check: a build arg naming a dunearchitect/pi-box image through docker.io links images" {
+  git -C "$repo" switch -q main
+  write_version pibox-test-delta 0.1.0
+  printf 'FROM scratch\n' > "$repo/images/pibox-test-delta/pibox-test-delta.dockerfile"
+  edit_bake '.target["pibox-test-delta"] = {"context": "images/pibox-test-delta", "args": {"toolsImage": "docker.io/dunearchitect/pi-box:pibox-test-alpha"}}'
+  commit_and_push "Add delta"
+  git -C "$repo" switch -q -C feature
+  change_image pibox-test-alpha
+  write_changeset pibox-test-alpha new-tool.minor.md "Add a tool"
+  write_changeset pibox-test-beta-tools new-tool.minor.md "Add a tool"
+  write_changeset pibox-test-gamma new-tool.minor.md "Add a tool"
+  commit_all "Change alpha"
+
+  run -1 --separate-stderr release check
+
+  assert_error downstream-changeset pibox-test-delta
+  assert_stderr_contains "bin/release add pibox-test-delta --minor"
+}
+
+@test "check: refuses a build arg naming a dunearchitect/pi-box image that is not in this repo" {
+  edit_bake '.target["pibox-test-gamma"].args.toolsImage = "dunearchitect/pi-box:pibox-test-alpha_0.1.0"'
+  write_changeset pibox-test-gamma pin-tools.patch.md "Pin the tools image"
+  commit_all "Pin gamma's tools to a published tag"
+
+  run -1 --separate-stderr release check
+
+  assert_error unknown-image pibox-test-gamma
+  assert_stderr_contains "toolsImage names dunearchitect/pi-box:pibox-test-alpha_0.1.0, which is not an image in this repo"
+}
+
 @test "check: a change to an image's target in docker-bake.hcl is a material change to that image" {
   edit_bake '.target["pibox-test-gamma"].platforms = ["linux/arm64"]'
   commit_all "Change gamma's target"

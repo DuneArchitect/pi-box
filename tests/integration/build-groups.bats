@@ -23,8 +23,8 @@ setup() {
 # Put a docker stub first on PATH: it hands `buildx bake --print` to the real
 # docker, fakes `image inspect`, `info` (containerd image store) and `image ls`
 # (no local tags) for --release, and prints any other command. A build bake
-# also prints the *_DIGEST env vars it was given, and each target's baseImage
-# as the real bake resolves it from them, unless its targets include
+# also prints the *_DIGEST env vars it was given, and each target's baseImage and
+# piKitContextImage as the real bake resolves them, unless its targets include
 # $PIBOX_STUB_BAKE_FAILS, which makes it exit 1 after printing the command
 # usage: stub_docker
 # sets: PIBOX_REAL_DOCKER (exported), PATH
@@ -69,7 +69,7 @@ case $* in
     env | grep '_DIGEST=' | sort || true
     shift 2 # drop `buildx bake`, leaving the options and targets
     "$PIBOX_REAL_DOCKER" buildx bake --print "$@" \
-      | jq -r '.target[].args.baseImage // empty | "baseImage=" + .'
+      | jq -r '.target[].args // {} | (.baseImage // empty | "baseImage=" + .), (.piKitContextImage // empty | "piKitContextImage=" + .)'
     exit 0
     ;;
 esac
@@ -200,6 +200,49 @@ EOF
   assert_line "baseImage=dunearchitect/pi-box:pibox-test-beta-tools@sha256:$(printf '%064d' 0)"
 }
 
+@test "build <Workload Kit>: refuses a kit whose other build arg names a Base image not built in this run, before building the kit" {
+  make_grouped_repo 'baseImage = PIBOX_TEST_BETA_TOOLS_DIGEST == "" ? "dunearchitect/pi-box:pibox-test-beta-tools" : "pibox-test-beta-tools@${PIBOX_TEST_BETA_TOOLS_DIGEST}"
+    toolsImage = "dunearchitect/pi-box:pibox-test-beta-tools"'
+
+  run -1 --separate-stderr release build pibox-test-alpha
+
+  assert_error unpinned-workload-kits
+  assert_stderr_contains "pibox-test-alpha (toolsImage: dunearchitect/pi-box:pibox-test-beta-tools)"
+  refute_line "docker buildx bake --load pibox-test-alpha"
+}
+
+@test "build <Workload Kit>: refuses a kit whose other build arg names a dunearchitect/pi-box image outside base-images, before building the kit" {
+  make_grouped_repo 'baseImage = PIBOX_TEST_BETA_TOOLS_DIGEST == "" ? "dunearchitect/pi-box:pibox-test-beta-tools" : "pibox-test-beta-tools@${PIBOX_TEST_BETA_TOOLS_DIGEST}"
+    toolsImage = "dunearchitect/pi-box:pibox-test-beta-tools_1.2.0"'
+
+  run -1 --separate-stderr release build pibox-test-alpha
+
+  assert_error unpinned-workload-kits
+  assert_stderr_contains "pibox-test-alpha (toolsImage: dunearchitect/pi-box:pibox-test-beta-tools_1.2.0) [not in base-images]"
+  refute_line "docker buildx bake --load pibox-test-alpha"
+}
+
+@test "build <Workload Kit>: refuses a kit whose other build arg names a Base image through docker.io, before building the kit" {
+  make_grouped_repo 'baseImage = PIBOX_TEST_BETA_TOOLS_DIGEST == "" ? "dunearchitect/pi-box:pibox-test-beta-tools" : "pibox-test-beta-tools@${PIBOX_TEST_BETA_TOOLS_DIGEST}"
+    toolsImage = "docker.io/dunearchitect/pi-box:pibox-test-beta-tools"'
+
+  run -1 --separate-stderr release build pibox-test-alpha
+
+  assert_error unpinned-workload-kits
+  assert_stderr_contains "pibox-test-alpha (toolsImage: docker.io/dunearchitect/pi-box:pibox-test-beta-tools). Set each"
+  refute_line "docker buildx bake --load pibox-test-alpha"
+}
+
+@test "build <Workload Kit>: builds a kit whose other build args name pinned Base images or images outside the repo" {
+  make_grouped_repo 'baseImage = PIBOX_TEST_BETA_TOOLS_DIGEST == "" ? "dunearchitect/pi-box:pibox-test-beta-tools" : "pibox-test-beta-tools@${PIBOX_TEST_BETA_TOOLS_DIGEST}"
+    toolsImage = PIBOX_TEST_BETA_TOOLS_DIGEST == "" ? "dunearchitect/pi-box:pibox-test-beta-tools" : "pibox-test-beta-tools@${PIBOX_TEST_BETA_TOOLS_DIGEST}"
+    nodeImage = "dhi.io/node:24"'
+
+  run -0 --separate-stderr release build pibox-test-alpha
+
+  assert_line "docker buildx bake --load pibox-test-alpha"
+}
+
 @test "build <Base image>: builds only that image, in a single bake" {
   make_grouped_repo
 
@@ -284,6 +327,8 @@ EOF
   assert_line --index 1 "docker buildx bake --load pi"
   assert_line "AGENT_SHELL_DIGEST=sha256:$(printf '%064d' 0)"
   assert_line "baseImage=agent-shell@sha256:$(printf '%064d' 0)"
+  assert_line "PI_KIT_CONTEXT_DIGEST=sha256:$(printf '%064d' 0)"
+  assert_line "piKitContextImage=pi-kit-context@sha256:$(printf '%064d' 0)"
 }
 
 @test "build pi-docker: the real docker-bake.hcl groups build Base images first, then pi-docker with baseImage pinned to the local agent-shell-docker" {
@@ -297,6 +342,8 @@ EOF
   assert_line --index 1 "docker buildx bake --load pi-docker"
   assert_line "AGENT_SHELL_DOCKER_DIGEST=sha256:$(printf '%064d' 0)"
   assert_line "baseImage=agent-shell-docker@sha256:$(printf '%064d' 0)"
+  assert_line "PI_KIT_CONTEXT_DIGEST=sha256:$(printf '%064d' 0)"
+  assert_line "piKitContextImage=pi-kit-context@sha256:$(printf '%064d' 0)"
 }
 
 @test "build --release: the real docker-bake.hcl groups build with PI_VERSION from the Workload Kits' resolve-args" {
@@ -311,6 +358,7 @@ EOF
   assert_line "docker buildx bake --load --pull --no-cache workload-kits"
   assert_line "baseImage=dunearchitect/pi-box:agent-shell@sha256:$(printf '%064d' 0)"
   assert_line "baseImage=dunearchitect/pi-box:agent-shell-docker@sha256:$(printf '%064d' 0)"
+  assert_line "piKitContextImage=dunearchitect/pi-box:pi-kit-context@sha256:$(printf '%064d' 0)"
 }
 
 # Copy the pi-box working tree with the real docker-bake.hcl, replacing every

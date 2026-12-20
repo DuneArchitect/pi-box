@@ -123,6 +123,73 @@ registry-1.docker.io:443 GET,HEAD"
   assert_builds_on pi-docker agent-shell-docker
 }
 
+@test "build pi-kit-context: the image holds only the extension source, at /opt/pi-kit-context/index.ts" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi-kit-context
+
+  assert_equal "$(image_files pi-kit-context)" opt/pi-kit-context/index.ts
+}
+
+@test "build pi pi-docker: each kit image carries the pi-kit-context just built, and agent-owned Kit context directories" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi pi-docker
+
+  local kit
+  for kit in pi pi-docker; do
+    assert_equal "$(docker run --rm --entrypoint cat "$kit" /opt/pi-kit-context/index.ts)" "$(<"$repo/extensions/pi-kit-context/index.ts")"
+    run -0 docker run --rm --entrypoint stat "$kit" -c '%U %n' \
+      /home/agent/.local/share/pi-kit-context \
+      /home/agent/.local/share/pi-kit-context/workload \
+      /home/agent/.local/share/pi-kit-context/mixins
+    assert_output "agent /home/agent/.local/share/pi-kit-context
+agent /home/agent/.local/share/pi-kit-context/workload
+agent /home/agent/.local/share/pi-kit-context/mixins"
+  done
+}
+
+@test "build pi pi-docker: each Kit descriptor mounts pi-kit-context on tmpfs, copies it in on startup, and writes its Kit context" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi pi-docker
+
+  local kit descriptor
+  for kit in pi pi-docker; do
+    descriptor=$(image_annotation "$kit" vnd.docker.sandbox.kit.descriptor)
+    jq -e '
+      [.capabilities[] | select(.type == "com.docker.sandbox/volume@1" and .config.path == "${{ kit.env.PI_CODING_AGENT_DIR }}/extensions/pi-kit-context")]
+      | length == 1 and .[0].config.tmpfs == true
+    ' <<< "$descriptor" > /dev/null || fail "expected $kit to mount a tmpfs volume at extensions/pi-kit-context in the Pi agent directory"
+    jq -e '
+      [.capabilities[] | select(.type == "com.docker.sandbox/lifecycle@1") | .config.startup[]?
+        | select(.user == "0" and .env == ["PI_CODING_AGENT_DIR"] and ((.command | if type == "array" then join(" ") else . end) | contains("cp -R /opt/pi-kit-context/. \"$PI_CODING_AGENT_DIR/extensions/pi-kit-context/\"")) and ((.command | if type == "array" then join(" ") else . end) | contains("chown -R agent:agent \"$PI_CODING_AGENT_DIR/extensions/pi-kit-context\"")))]
+      | length == 1
+    ' <<< "$descriptor" > /dev/null || fail "expected $kit to copy pi-kit-context into its tmpfs volume on startup, as root, then hand it to agent"
+    run -0 jq -r '.capabilities[] | select(.type == "com.docker.sandbox/lifecycle@1") | .config.files[].path' <<< "$descriptor"
+    assert_output "/home/agent/.local/share/pi-kit-context/workload/$kit.md"
+  done
+}
+
+@test "build pi pi-docker: each kit image defaults PI_CODING_AGENT_DIR, and keeps Pi sessions on a volume in that Pi agent directory" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi pi-docker
+
+  local kit
+  for kit in pi pi-docker; do
+    run -0 docker run --rm --entrypoint printenv "$kit" PI_CODING_AGENT_DIR
+    assert_output /home/agent/.pi/agent
+    jq -e '
+      [.capabilities[] | select(.type == "com.docker.sandbox/volume@1" and .config.path == "${{ kit.env.PI_CODING_AGENT_DIR }}/sessions")]
+      | length == 1 and .[0].config.tmpfs != true
+    ' <<< "$(image_annotation "$kit" vnd.docker.sandbox.kit.descriptor)" > /dev/null \
+      || fail "expected $kit to keep Pi sessions on a persistent volume in the Pi agent directory"
+  done
+}
+
+@test "build pi-docker: its Kit context repeats pi's Kit context and adds the Docker Engine" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi pi-docker
+
+  local pi_context pi_docker_context
+  pi_context=$(jq -r '.capabilities[] | select(.type == "com.docker.sandbox/lifecycle@1") | .config.files[0].content' <<< "$(image_annotation pi vnd.docker.sandbox.kit.descriptor)")
+  pi_docker_context=$(jq -r '.capabilities[] | select(.type == "com.docker.sandbox/lifecycle@1") | .config.files[0].content' <<< "$(image_annotation pi-docker vnd.docker.sandbox.kit.descriptor)")
+  [[ -n $pi_context && $pi_docker_context == "$pi_context"* ]] || fail "expected pi-docker's Kit context to start with pi's"
+  [[ $pi_docker_context == *"Docker Engine"* ]] || fail "expected pi-docker's Kit context to describe the Docker Engine"
+}
+
 # Wrap the GitHub Mixin Kit's resolve-args hook, once per file, so tests can read
 # the gh release each build resolved
 # usage: capture_github_mixin_args
@@ -158,6 +225,18 @@ assert_mixin_kit_descriptor() {
   assert_image_exists github-mixin
   assert_mixin_kit_descriptor github-mixin
 }
+
+# bats test_tags=mixin-kits
+@test "build github-mixin: provides its Kit context to pi-kit-context, and declares no agent-context" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build github-mixin
+
+  local descriptor
+  descriptor=$(image_annotation github-mixin vnd.docker.sandbox.kit.descriptor)
+  assert_equal "$(jq -r '[.capabilities[].type | select(startswith("com.docker.sandbox/agent-context@"))] | length' <<< "$descriptor")" 0
+  run -0 jq -r '.capabilities[] | select(.type == "com.docker.sandbox/lifecycle@1") | .config.files[] | select(.path == "/home/agent/.local/share/pi-kit-context/mixins/github-mixin.md") | .content' <<< "$descriptor"
+  assert_line "## GitHub"
+}
+
 
 # bats test_tags=mixin-kits
 @test "build creds-opencode: the kit image is a Mixin Kit at creds-opencode's version" {

@@ -32,6 +32,7 @@ init_fixture_repo() {
   export GIT_CEILING_DIRECTORIES
   # --template= skips the default hooks and sample files
   git -C "$repo" init -q -b main --template=
+  git -C "$repo" config maintenance.auto false
   commit_all "Fixture"
 }
 
@@ -78,7 +79,7 @@ make_head_repo() {
   # Pipe through tar to copy only the listed files, keeping their paths and modes
   tar -C "$PROJECT_ROOT" --no-recursion -cf - "${files[@]}" | tar -x -C "$repo"
   # Remove copied changesets so the fixture starts with none pending
-  rm -rf "$repo"/images/*/.changeset "$repo"/mixins/*/.changeset "$repo"/mixins/credentials/*/.changeset
+  rm -rf "$repo"/images/*/.changeset "$repo"/extensions/*/.changeset "$repo"/mixins/*/.changeset "$repo"/mixins/credentials/*/.changeset
   init_fixture_repo
   add_fixture_origin
   export repo
@@ -168,11 +169,11 @@ images_in() {
   images_under "$1" ''
 }
 
-# List the Base images and Workload Kits, which publish to dunearchitect/pi-box
+# List the Base images, Workload Kits, and extension images, which publish to dunearchitect/pi-box
 # usage: pibox_images_in <repo-dir>
 # prints: image names, one per line
 pibox_images_in() {
-  images_under "$1" images/
+  images_under "$1" images/ extensions/
 }
 
 # List the Mixin Kits: mixins/<name> is <name>-mixin, mixins/credentials/<name> is creds-<name>
@@ -182,9 +183,17 @@ mixin_kits_in() {
   images_under "$1" mixins/
 }
 
+# List the images whose directory starts with any of the given prefixes, or every image for ''
+# usage: images_under <repo-dir> <prefix>...
+# prints: image names, in bin/release's order, one per line; fails if bin/release cannot list them
 images_under() (
   set -o pipefail
-  "$1/bin/release" images | awk -v prefix="$2" 'index($2, prefix) == 1 { print $1 }'
+  local dir=$1
+  shift
+  "$dir/bin/release" images | awk -v prefixes="$*" '
+    BEGIN { count = split(prefixes, wanted, " ") }
+    !count { print $1; next }
+    { for (i = 1; i <= count; i++) if (index($2, wanted[i]) == 1) { print $1; next } }'
 )
 
 # Guard tests that loop over images or refute errors, so they cannot pass with no Mixin Kits

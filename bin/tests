@@ -15,8 +15,9 @@ usage() {
   cat <<'EOF'
 usage: bin/tests [--all | --int | <file.bats>...]
 
-Runs the fast tier: bin/release requirements that need no Docker daemon.
-The fast tier needs jq and mikefarah/yq.
+Runs the fast tier: bin/release requirements that need no Docker daemon,
+and the pi-kit-context unit tests. The fast tier needs jq, mikefarah/yq,
+and Node.js 22.18 or later.
 
   --all       Also run the integration tier.
   --int       Run only the integration tier.
@@ -29,13 +30,15 @@ EOF
 }
 
 # ..:: Arg Parsing ::..
-# Rewrites $@ into the test paths handed to bats
+# Rewrites $@ into the test paths handed to bats, and picks which tiers run
 check_tags=0
+unit_tests=0
 case ${1-} in # ${1-}: empty instead of an unset error when no args given
   -h | --help) usage; exit 0 ;;
   --all) # fast and integration tiers
     [ $# -eq 1 ] || { usage >&2; exit 2; } # flags take no other arguments
     check_tags=1
+    unit_tests=1
     set -- "$root/tests/release" "$root/tests/integration"
     ;;
   --int) # integration tier only
@@ -44,9 +47,19 @@ case ${1-} in # ${1-}: empty instead of an unset error when no args given
     set -- "$root/tests/integration"
     ;;
   -*) usage >&2; exit 2 ;; # presently no other --args accepted
-  '') set -- "$root/tests/release" ;; # no args: fast tier only
+  '') # no args: fast tier only
+    unit_tests=1
+    set -- "$root/tests/release"
+    ;;
 esac
 # Any other args are assumed to be .bats files, passed through to bats as-is
+
+# ..:: Unit Tests ::..
+# The pi-kit-context unit tests run with the fast tier, before bats,
+# on Node's built-in test runner, which strips the TypeScript types itself
+if [ "$unit_tests" -eq 1 ]; then
+  node --test "$root/tests/pi-kit-context/index.test.ts" || exit 1
+fi
 
 if [ "$check_tags" -eq 1 ] && command -v docker >/dev/null 2>&1; then
   images=$("$root/bin/release" images)
