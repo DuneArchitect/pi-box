@@ -1,3 +1,15 @@
+## 1.1.0 — 2026-12-20
+- Install Pi under `/opt/pi` instead of the Pi agent directory, so the host ~/.pi/agent can be mounted at /home/agent/.pi/agent without conflict.
+  - Remove PI_CODING_AGENT_SESSION_DIR and PI_TELEMETRY env variables.
+
+- Load pi-docker's Kit context into Pi's system prompt with pi-kit-context.
+
+- Remove not-yet-supported capabilities: agent-sessions@1 and agent-interactive-sessions@1.
+
+- Remove the redundant agent-skills@1 capability, and the agent-context@2 capability that is replaced by pi-kit-context.
+
+- Use PI_CODING_AGENT_DIR in Kit descriptor, so that volumes are mounted in the correct location. Defaults to the default Pi location of ~/.pi/agent.
+
 ## 1.0.1 — 2026-12-07
 - agent-shell base image updated.
 
