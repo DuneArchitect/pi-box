@@ -239,6 +239,14 @@ assert_mixin_kit_descriptor() {
 
 
 # bats test_tags=mixin-kits
+@test "build creds-openai: the kit image is a Mixin Kit at creds-openai's version" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build creds-openai
+
+  assert_image_exists creds-openai
+  assert_mixin_kit_descriptor creds-openai
+}
+
+# bats test_tags=mixin-kits
 @test "build creds-opencode: the kit image is a Mixin Kit at creds-opencode's version" {
   build_showing_steps "$BATS_TEST_TMPDIR" build creds-opencode
 

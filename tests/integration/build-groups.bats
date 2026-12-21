@@ -525,9 +525,10 @@ docker buildx bake --load github-mixin"
   run -0 --separate-stderr release build --release
 
   assert_line "docker buildx bake --load --pull --no-cache mixin-kits"
-  assert_equal "$(printf '%s\n' "$output" | tail -n 4)" "docker push -a $PIBOX_REPOSITORY
+  assert_equal "$(printf '%s\n' "$output" | tail -n 5)" "docker push -a $PIBOX_REPOSITORY
 docker push -a $MIXIN_KIT_NAMESPACE/github-mixin
 docker push -a $MIXIN_KIT_NAMESPACE/vim-mixin
+docker push -a $MIXIN_KIT_NAMESPACE/creds-openai
 docker push -a $MIXIN_KIT_NAMESPACE/creds-opencode"
   refute grep -q '^push' "$PIBOX_STUB_LOG"
 }
