@@ -247,6 +247,24 @@ assert_mixin_kit_descriptor() {
 }
 
 # bats test_tags=mixin-kits
+@test "build creds-openai-chatgpt: the kit image is a Mixin Kit that keeps ChatGPT tokens on the host" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build creds-openai-chatgpt
+
+  assert_image_exists creds-openai-chatgpt
+  assert_mixin_kit_descriptor creds-openai-chatgpt
+
+  local descriptor credential
+  descriptor=$(image_annotation creds-openai-chatgpt vnd.docker.sandbox.kit.descriptor)
+  credential=$(jq -c '.capabilities[] | select(.type == "com.docker.sandbox/credential@1") | .config' <<< "$descriptor")
+  assert_equal "$(jq -r .service <<< "$credential")" openai-chatgpt
+  assert_equal "$(jq -r 'has("apiKey")' <<< "$credential")" false
+  assert_equal "$(jq -r '.oauth.tokenEndpoint | .host + .path' <<< "$credential")" auth.openai.com/api/accounts/oauth/token
+  assert_equal "$(jq -r '.oauth.resourceHosts | join(",")' <<< "$credential")" api.openai.com
+  assert_equal "$(jq -r '.oauth.passthrough // false' <<< "$credential")" false
+  assert_equal "$(jq -r '.oauth.sentinels | (.accessToken | length > 0) and (.refreshToken | length > 0)' <<< "$credential")" true
+}
+
+# bats test_tags=mixin-kits
 @test "build creds-opencode: the kit image is a Mixin Kit at creds-opencode's version" {
   build_showing_steps "$BATS_TEST_TMPDIR" build creds-opencode
 
