@@ -165,13 +165,16 @@ agent /home/agent/.local/share/pi-kit-context/mixins"
   done
 }
 
-@test "build pi pi-docker: each kit image defaults PI_CODING_AGENT_DIR, and keeps Pi sessions on a volume in that Pi agent directory" {
+@test "build pi pi-docker: each kit image sets up the Pi agent directory, PATH, and a persistent sessions volume" {
   build_showing_steps "$BATS_TEST_TMPDIR" build pi pi-docker
 
   local kit
   for kit in pi pi-docker; do
     run -0 docker run --rm --entrypoint printenv "$kit" PI_CODING_AGENT_DIR
     assert_output /home/agent/.pi/agent
+    run -0 docker run --rm --entrypoint sh "$kit" -c 'printf "%s\n" "${PATH##*:}"; command -v pi'
+    assert_output "/home/agent/.pi/agent/bin
+/home/agent/.local/bin/pi"
     jq -e '
       [.capabilities[] | select(.type == "com.docker.sandbox/volume@1" and .config.path == "${{ kit.env.PI_CODING_AGENT_DIR }}/sessions")]
       | length == 1 and .[0].config.tmpfs != true

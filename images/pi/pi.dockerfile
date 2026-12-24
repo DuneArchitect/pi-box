@@ -87,6 +87,9 @@ RUN --mount=type=bind,from=pi-installer,source=/install.sh,target=/tmp/pi-instal
 RUN mkdir -p /home/agent/.local/share/pi-kit-context/workload /home/agent/.local/share/pi-kit-context/mixins
 
 ENV PI_CODING_AGENT_DIR=/home/agent/.pi/agent
+# Place ~/.pi/agent/bin last on PATH so Pi doesn't prepend it, which
+# may conflict with a host mounted installation of Pi
+ENV PATH="${PATH}:${PI_CODING_AGENT_DIR}/bin"
 
 LABEL org.opencontainers.image.title="pi" \
       org.opencontainers.image.description="sbx Workload Kit running the Pi coding agent on agent-shell" \
