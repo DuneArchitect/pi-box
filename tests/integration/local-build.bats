@@ -247,6 +247,22 @@ assert_mixin_kit_descriptor() {
 }
 
 # bats test_tags=mixin-kits
+@test "build creds-openai: OPENAI_API_KEY is a fixed sk- placeholder, and the key is only injected by the proxy" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build creds-openai
+
+  local descriptor placeholder api_key
+  descriptor=$(image_annotation creds-openai vnd.docker.sandbox.kit.descriptor)
+  placeholder=$(jq -c '.args[]? | select(.env == "OPENAI_API_KEY")' <<< "$descriptor")
+  assert_equal "$(jq -r .default <<< "$placeholder")" sk-proxy-managed
+  assert_equal "$(jq -c .enum <<< "$placeholder")" '["sk-proxy-managed"]'
+
+  api_key=$(jq -c '.capabilities[] | select(.type == "com.docker.sandbox/credential@1") | .config.apiKey' <<< "$descriptor")
+  assert_equal "$(jq -r 'has("name")' <<< "$api_key")" false
+  assert_equal "$(jq -r .proxyManaged <<< "$api_key")" true
+  assert_equal "$(jq -r '.inject | map(.domain) | join(",")' <<< "$api_key")" api.openai.com
+}
+
+# bats test_tags=mixin-kits
 @test "build creds-openai-account: the kit image is a Mixin Kit that keeps account tokens on the host" {
   build_showing_steps "$BATS_TEST_TMPDIR" build creds-openai-account
 
