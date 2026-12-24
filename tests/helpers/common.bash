@@ -202,7 +202,7 @@ images_under() (
 assert_mixin_kits_in() {
   local kits image
   kits=$(mixin_kits_in "$1")
-  for image in creds-opencode github-mixin vim-mixin; do
+  for image in creds-openai creds-openai-account creds-opencode github-mixin vim-mixin; do
     [[ $'\n'$kits$'\n' == *$'\n'$image$'\n'* ]] \
       || fail "expected $image among the Mixin Kits in $1; found: ${kits:-none}"
   done

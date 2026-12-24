@@ -98,6 +98,34 @@ variable "GITHUB_MIXIN_VERSION" {
   }
 }
 
+variable "CREDS_OPENAI_VERSION" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || CREDS_OPENAI_VERSION != ""
+    error_message = "CREDS_OPENAI_VERSION is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex(SEMVER_REGEX, CREDS_OPENAI_VERSION))
+    error_message = "CREDS_OPENAI_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
+  }
+}
+
+variable "CREDS_OPENAI_ACCOUNT_VERSION" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || CREDS_OPENAI_ACCOUNT_VERSION != ""
+    error_message = "CREDS_OPENAI_ACCOUNT_VERSION is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex(SEMVER_REGEX, CREDS_OPENAI_ACCOUNT_VERSION))
+    error_message = "CREDS_OPENAI_ACCOUNT_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
+  }
+}
+
 variable "CREDS_OPENCODE_VERSION" {
   default = ""
 
@@ -342,7 +370,7 @@ group "workload-kits" {
 }
 
 group "mixin-kits" {
-  targets = ["creds-opencode", "github-mixin", "vim-mixin"]
+  targets = ["creds-openai", "creds-openai-account", "creds-opencode", "github-mixin", "vim-mixin"]
 }
 
 # Multi-platform build and attestation only when using CUT_RELEASE
@@ -431,6 +459,28 @@ target "github-mixin" {
   annotations = [
     "manifest:org.opencontainers.image.revision=${GIT_SHA}",
     "manifest:org.opencontainers.image.version=${GITHUB_MIXIN_VERSION}",
+  ]
+}
+
+target "creds-openai" {
+  inherits   = ["_common"]
+  context    = "mixins/credentials/openai"
+  dockerfile = "creds-openai.yaml"
+  tags = mixin_kit_tags("creds-openai", CREDS_OPENAI_VERSION)
+  annotations = [
+    "manifest:org.opencontainers.image.revision=${GIT_SHA}",
+    "manifest:org.opencontainers.image.version=${CREDS_OPENAI_VERSION}",
+  ]
+}
+
+target "creds-openai-account" {
+  inherits   = ["_common"]
+  context    = "mixins/credentials/openai-account"
+  dockerfile = "creds-openai-account.yaml"
+  tags = mixin_kit_tags("creds-openai-account", CREDS_OPENAI_ACCOUNT_VERSION)
+  annotations = [
+    "manifest:org.opencontainers.image.revision=${GIT_SHA}",
+    "manifest:org.opencontainers.image.version=${CREDS_OPENAI_ACCOUNT_VERSION}",
   ]
 }
 

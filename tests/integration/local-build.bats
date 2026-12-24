@@ -242,6 +242,48 @@ assert_mixin_kit_descriptor() {
 
 
 # bats test_tags=mixin-kits
+@test "build creds-openai: the kit image is a Mixin Kit at creds-openai's version" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build creds-openai
+
+  assert_image_exists creds-openai
+  assert_mixin_kit_descriptor creds-openai
+}
+
+# bats test_tags=mixin-kits
+@test "build creds-openai: OPENAI_API_KEY is a fixed sk- placeholder, and the key is only injected by the proxy" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build creds-openai
+
+  local descriptor placeholder api_key
+  descriptor=$(image_annotation creds-openai vnd.docker.sandbox.kit.descriptor)
+  placeholder=$(jq -c '.args[]? | select(.env == "OPENAI_API_KEY")' <<< "$descriptor")
+  assert_equal "$(jq -r .default <<< "$placeholder")" sk-proxy-managed
+  assert_equal "$(jq -c .enum <<< "$placeholder")" '["sk-proxy-managed"]'
+
+  api_key=$(jq -c '.capabilities[] | select(.type == "com.docker.sandbox/credential@1") | .config.apiKey' <<< "$descriptor")
+  assert_equal "$(jq -r 'has("name")' <<< "$api_key")" false
+  assert_equal "$(jq -r .proxyManaged <<< "$api_key")" true
+  assert_equal "$(jq -r '.inject | map(.domain) | join(",")' <<< "$api_key")" api.openai.com
+}
+
+# bats test_tags=mixin-kits
+@test "build creds-openai-account: the kit image is a Mixin Kit that keeps account tokens on the host" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build creds-openai-account
+
+  assert_image_exists creds-openai-account
+  assert_mixin_kit_descriptor creds-openai-account
+
+  local descriptor credential
+  descriptor=$(image_annotation creds-openai-account vnd.docker.sandbox.kit.descriptor)
+  credential=$(jq -c '.capabilities[] | select(.type == "com.docker.sandbox/credential@1") | .config' <<< "$descriptor")
+  assert_equal "$(jq -r .service <<< "$credential")" openai-account
+  assert_equal "$(jq -r 'has("apiKey")' <<< "$credential")" false
+  assert_equal "$(jq -r '.oauth.tokenEndpoint | .host + .path' <<< "$credential")" auth.openai.com/api/accounts/oauth/token
+  assert_equal "$(jq -r '.oauth.resourceHosts | join(",")' <<< "$credential")" api.openai.com
+  assert_equal "$(jq -r '.oauth.passthrough // false' <<< "$credential")" false
+  assert_equal "$(jq -r '.oauth.sentinels | (.accessToken | length > 0) and (.refreshToken | length > 0)' <<< "$credential")" true
+}
+
+# bats test_tags=mixin-kits
 @test "build creds-opencode: the kit image is a Mixin Kit at creds-opencode's version" {
   build_showing_steps "$BATS_TEST_TMPDIR" build creds-opencode
 
