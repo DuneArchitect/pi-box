@@ -54,7 +54,7 @@ edit_bake() {
     "github-mixin mixins/github github-mixin.yaml github-mixin.yaml github-mixin.dockerfile" \
     "vim-mixin mixins/vim vim-mixin.yaml vim-mixin.yaml vim-mixin.dockerfile" \
     "creds-openai mixins/credentials/openai creds-openai.yaml creds-openai.yaml -" \
-    "creds-openai-chatgpt mixins/credentials/openai-chatgpt creds-openai-chatgpt.yaml creds-openai-chatgpt.yaml -" \
+    "creds-openai-account mixins/credentials/openai-account creds-openai-account.yaml creds-openai-account.yaml -" \
     "creds-opencode mixins/credentials/opencode creds-opencode.yaml creds-opencode.yaml -"; do
     read -r image context bake_file descriptor_file source_dockerfile <<< "$row"
     assert_equal "$(jq -r --arg image "$image" '.target[$image].context' <<< "$bake")" "$context"
@@ -188,7 +188,7 @@ append_bake() {
   assert_mixin_kits_in "$repo"
   refute_error github-mixin
   refute_error creds-openai
-  refute_error creds-openai-chatgpt
+  refute_error creds-openai-account
   refute_error creds-opencode
   refute_error vim-mixin
 }

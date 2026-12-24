@@ -87,7 +87,7 @@ released_images() {
   assert_equal "$(tail -n 6 "$BATS_FILE_TMPDIR/stdout")" "docker push -a $PIBOX_REPOSITORY
 docker push -a $MIXIN_KIT_NAMESPACE/github-mixin
 docker push -a $MIXIN_KIT_NAMESPACE/vim-mixin
-docker push -a $MIXIN_KIT_NAMESPACE/creds-openai-chatgpt
+docker push -a $MIXIN_KIT_NAMESPACE/creds-openai-account
 docker push -a $MIXIN_KIT_NAMESPACE/creds-openai
 docker push -a $MIXIN_KIT_NAMESPACE/creds-opencode"
 }

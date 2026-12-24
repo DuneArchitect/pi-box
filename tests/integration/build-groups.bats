@@ -528,7 +528,7 @@ docker buildx bake --load github-mixin"
   assert_equal "$(printf '%s\n' "$output" | tail -n 6)" "docker push -a $PIBOX_REPOSITORY
 docker push -a $MIXIN_KIT_NAMESPACE/github-mixin
 docker push -a $MIXIN_KIT_NAMESPACE/vim-mixin
-docker push -a $MIXIN_KIT_NAMESPACE/creds-openai-chatgpt
+docker push -a $MIXIN_KIT_NAMESPACE/creds-openai-account
 docker push -a $MIXIN_KIT_NAMESPACE/creds-openai
 docker push -a $MIXIN_KIT_NAMESPACE/creds-opencode"
   refute grep -q '^push' "$PIBOX_STUB_LOG"
