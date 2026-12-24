@@ -31,6 +31,7 @@ export_release_variables() {
     export "$variable=0.1.0" # e.g. GITHUB_MIXIN_VERSION=0.1.0
   done
   export GITHUB_MIXIN_VERSION=0.3.0 CREDS_OPENCODE_VERSION=0.2.0
+  export CREDS_OPENAI_VERSION=0.4.0 CREDS_OPENAI_ACCOUNT_VERSION=0.5.0
   export CUT_RELEASE=true PI_VERSION=3.1.4 SNAPSHOT_DATE=20261201 GIT_SHA=test
   export GH_VERSION=2.107.0
   GH_SHA256_AMD64=$(printf '%064d' 1)

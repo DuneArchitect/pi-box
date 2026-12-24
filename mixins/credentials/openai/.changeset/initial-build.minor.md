@@ -1,1 +1,1 @@
-Add the OpenAI Credential Mixin.
+Add the OpenAI API Credential Mixin.
