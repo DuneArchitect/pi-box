@@ -140,6 +140,20 @@ variable "CREDS_OPENCODE_VERSION" {
   }
 }
 
+variable "NETWORK_POLICY_MIXIN_VERSION" {
+  default = ""
+
+  validation {
+    condition = !CUT_RELEASE || NETWORK_POLICY_MIXIN_VERSION != ""
+    error_message = "NETWORK_POLICY_MIXIN_VERSION is required when CUT_RELEASE is set."
+  }
+
+  validation {
+    condition = can(regex(SEMVER_REGEX, NETWORK_POLICY_MIXIN_VERSION))
+    error_message = "NETWORK_POLICY_MIXIN_VERSION must be in format <major>.<minor>.<patch>: 0.0.0"
+  }
+}
+
 variable "VIM_MIXIN_VERSION" {
   default = ""
 
@@ -370,7 +384,7 @@ group "workload-kits" {
 }
 
 group "mixin-kits" {
-  targets = ["creds-openai", "creds-openai-account", "creds-opencode", "github-mixin", "vim-mixin"]
+  targets = ["creds-openai", "creds-openai-account", "creds-opencode", "github-mixin", "network-policy-mixin", "vim-mixin"]
 }
 
 # Multi-platform build and attestation only when using CUT_RELEASE
@@ -492,6 +506,17 @@ target "creds-opencode" {
   annotations = [
     "manifest:org.opencontainers.image.revision=${GIT_SHA}",
     "manifest:org.opencontainers.image.version=${CREDS_OPENCODE_VERSION}",
+  ]
+}
+
+target "network-policy-mixin" {
+  inherits   = ["_common"]
+  context    = "mixins/network-policy"
+  dockerfile = "network-policy-mixin.yaml"
+  tags       = mixin_kit_tags("network-policy-mixin", NETWORK_POLICY_MIXIN_VERSION)
+  annotations = [
+    "manifest:org.opencontainers.image.revision=${GIT_SHA}",
+    "manifest:org.opencontainers.image.version=${NETWORK_POLICY_MIXIN_VERSION}",
   ]
 }
 

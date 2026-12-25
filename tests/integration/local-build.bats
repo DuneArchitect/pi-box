@@ -292,6 +292,19 @@ assert_mixin_kit_descriptor() {
 }
 
 # bats test_tags=mixin-kits
+@test "build network-policy-mixin: contributes only the two runtime GET allowances" {
+  build_showing_steps "$BATS_TEST_TMPDIR" build network-policy-mixin
+
+  assert_image_exists network-policy-mixin
+  assert_mixin_kit_descriptor network-policy-mixin
+
+  local descriptor
+  descriptor=$(image_annotation network-policy-mixin vnd.docker.sandbox.kit.descriptor)
+  run -0 jq -e '.capabilities | length == 1 and (.[0] | .type == "com.docker.sandbox/network-policy@2" and
+    .config == {runtime: {allow: [{hosts: ["docs.docker.com:443", "codeload.github.com:443"], methods: ["GET"]}]}})' <<< "$descriptor"
+}
+
+# bats test_tags=mixin-kits
 @test "build vim-mixin: includes resolved Vim and fzf, OSC 52 support, and no host settings or plugins" {
   capture_vim_mixin_args
   build_showing_steps "$BATS_TEST_TMPDIR" build vim-mixin
