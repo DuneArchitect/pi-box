@@ -5,7 +5,7 @@ displayName: Network Policy Mixin
 author: DuneArchitect
 sourceUrl: https://github.com/DuneArchitect/pi-box
 licenses: [GPL-3.0-or-later]
-version: "0.0.0"
+version: "0.1.0"
 
 capabilities:
   - type: com.docker.sandbox/network-policy@2
