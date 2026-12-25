@@ -291,6 +291,7 @@ assert_mixin_kit_descriptor() {
   assert_mixin_kit_descriptor creds-opencode
 }
 
+# bats test_tags=mixin-kits
 @test "build network-policy-mixin: contributes only the two runtime GET allowances" {
   build_showing_steps "$BATS_TEST_TMPDIR" build network-policy-mixin
 
