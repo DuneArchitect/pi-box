@@ -52,6 +52,7 @@ edit_bake() {
     "pi images/pi pi.yaml pi.yaml pi.dockerfile" \
     "pi-docker images/pi-docker pi-docker.yaml pi-docker.yaml pi-docker.dockerfile" \
     "github-mixin mixins/github github-mixin.yaml github-mixin.yaml github-mixin.dockerfile" \
+    "network-policy-mixin mixins/network-policy network-policy-mixin.yaml network-policy-mixin.yaml -" \
     "vim-mixin mixins/vim vim-mixin.yaml vim-mixin.yaml vim-mixin.dockerfile" \
     "creds-openai mixins/credentials/openai creds-openai.yaml creds-openai.yaml -" \
     "creds-openai-account mixins/credentials/openai-account creds-openai-account.yaml creds-openai-account.yaml -" \
