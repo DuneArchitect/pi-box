@@ -48,16 +48,17 @@ RUN mkdir -p /tmp/fzf /out/usr/local/bin \
 # Vim build stage: compiles Vim for the target platform and stages it under /out
 # (dynamic dependencies are kept to the Debian runtime libraries already present in the Workload Kit Base images)
 FROM dhi.io/debian-base:trixie-dev AS build
+ARG TARGETARCH
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 USER root
 
 # Debian Packages needed to build Vim
 # (apt requires "locked" build cache, it cannot handle concurrent builds)
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+RUN --mount=type=cache,id=apt-trixie-${TARGETARCH},target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,id=apt-lists-trixie-${TARGETARCH},target=/var/lib/apt/lists,sharing=locked \
     apt-get update --error-on=any \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    && DEBIAN_FRONTEND=noninteractive apt-get -o Dir::Cache::archives=/var/cache/apt/buildkit install -y --no-install-recommends \
         build-essential \
         libncurses-dev
 
