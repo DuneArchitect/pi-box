@@ -1,0 +1,70 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: Crystal Mixin
+author: DuneArchitect
+description: Crystal compiler, standard library, and Shards for Debian-based pi-box Workload Kits.
+sourceUrl: https://github.com/DuneArchitect/pi-box
+licenses: [Apache-2.0]
+version: "0.0.0"
+dockerfile: ./crystal-mixin.dockerfile
+
+args:
+  crystalVersion:
+    required: true
+    pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+    description: Latest stable Crystal release selected at build time
+    buildArg: CRYSTAL_VERSION
+  crystalPackageIteration:
+    required: true
+    pattern: '^[1-9][0-9]*$'
+    description: Package iteration of the upstream Crystal archives
+    buildArg: CRYSTAL_PACKAGE_ITERATION
+  crystalSha256Amd64:
+    required: true
+    pattern: '^[0-9a-f]{64}$'
+    description: SHA-256 digest of the bundled Crystal Linux amd64 archive
+    buildArg: CRYSTAL_SHA256_AMD64
+  crystalSha256Arm64:
+    required: true
+    pattern: '^[0-9a-f]{64}$'
+    description: SHA-256 digest of the bundled Crystal Linux arm64 archive
+    buildArg: CRYSTAL_SHA256_ARM64
+
+provides: ["crystal@${{ kit.args.crystalVersion }}"]
+
+capabilities:
+  - type: com.docker.sandbox/network-policy@2
+    config:
+      install:
+        allow:
+          - hosts: [deb.debian.org:443]
+            methods: [GET, HEAD]
+            paths: [/debian/**, /debian-security/**]
+          - hosts: [dhi.io:443]
+            methods: [GET, HEAD]
+            paths: [/deb/debian/main/**]
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - description: Install Debian packages needed to link Crystal programs
+          user: "0"
+          env: [http_proxy, https_proxy, no_proxy, HTTP_PROXY, HTTPS_PROXY, NO_PROXY]
+          command: |
+            set -eu
+            apt_dir=$(mktemp -d)
+            trap 'rm -rf "$apt_dir"' 0
+            chmod 0755 "$apt_dir"
+            mkdir "$apt_dir/sources" "$apt_dir/lists"
+            sed 's|http://deb.debian.org/|https://deb.debian.org/|g' \
+              /etc/apt/sources.list.d/debian.sources > "$apt_dir/sources/debian.sources"
+            if [ -f /etc/apt/sources.list.d/dhi.sources ]; then
+              cp /etc/apt/sources.list.d/dhi.sources "$apt_dir/sources/"
+            fi
+            debian_apt() {
+              apt-get -o Dir::Etc::sourcelist=/dev/null \
+                -o Dir::Etc::sourceparts="$apt_dir/sources" \
+                -o Dir::State::lists="$apt_dir/lists" "$@"
+            }
+            debian_apt update --error-on=any
+            DEBIAN_FRONTEND=noninteractive debian_apt install -y --no-install-recommends gcc libc6-dev pkg-config

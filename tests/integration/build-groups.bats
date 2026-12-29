@@ -385,6 +385,10 @@ echo VIM_SHA256=$(printf '%064d' 4)
 echo FZF_VERSION=0.75.0
 echo FZF_SHA256_AMD64=$(printf '%064d' 5)
 echo FZF_SHA256_ARM64=$(printf '%064d' 6)
+echo CRYSTAL_VERSION=1.23.0
+echo CRYSTAL_PACKAGE_ITERATION=2
+echo CRYSTAL_SHA256_AMD64=$(printf '%064d' 7)
+echo CRYSTAL_SHA256_ARM64=$(printf '%064d' 8)
 HOOK
     chmod +x "$hook"
   done < <({ find "$repo/images" "$repo/mixins" -name resolve-args -type f; echo "$repo/mixins/github/resolve-args"; } | sort -u)
@@ -525,7 +529,8 @@ docker buildx bake --load github-mixin"
   run -0 --separate-stderr release build --release
 
   assert_line "docker buildx bake --load --pull --no-cache mixin-kits"
-  assert_equal "$(printf '%s\n' "$output" | tail -n 7)" "docker push -a $PIBOX_REPOSITORY
+  assert_equal "$(printf '%s\n' "$output" | tail -n 8)" "docker push -a $PIBOX_REPOSITORY
+docker push -a $MIXIN_KIT_NAMESPACE/crystal-mixin
 docker push -a $MIXIN_KIT_NAMESPACE/github-mixin
 docker push -a $MIXIN_KIT_NAMESPACE/network-policy-mixin
 docker push -a $MIXIN_KIT_NAMESPACE/vim-mixin
