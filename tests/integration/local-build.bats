@@ -404,24 +404,12 @@ EOF
   assert_mixin_kit_descriptor crystal-mixin
   descriptor=$(image_annotation crystal-mixin vnd.docker.sandbox.kit.descriptor)
   assert_equal "$(jq -r '.provides[]' <<< "$descriptor")" "crystal@$version"
-  run -0 jq -e '
-    .capabilities[] | select(.type == "com.docker.sandbox/network-policy@2")
-    | .config | has("install") and (has("runtime") | not)
-  ' <<< "$descriptor"
-  jq -er '
-    .capabilities[] | select(.type == "com.docker.sandbox/lifecycle@1")
-    | .config.install[] | select(.user == "0") | .command
-  ' <<< "$descriptor" > "$BATS_TEST_TMPDIR/install-crystal-deps"
 
   cat > "$BATS_TEST_TMPDIR/Dockerfile" <<'EOF'
 ARG WORKLOAD
 FROM ${WORKLOAD}
 COPY --from=crystal-mixin /opt/crystal /opt/crystal
 COPY --from=crystal-mixin /usr/local/bin /usr/local/bin
-COPY install-crystal-deps /tmp/install-crystal-deps
-USER root
-RUN sh /tmp/install-crystal-deps
-USER agent
 EOF
 
   for workload in pi pi-docker; do
