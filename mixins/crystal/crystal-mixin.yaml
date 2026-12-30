@@ -1,0 +1,34 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: Crystal Mixin
+author: DuneArchitect
+description: Crystal compiler, standard library, and Shards for Debian-based pi-box Workload Kits.
+sourceUrl: https://github.com/DuneArchitect/pi-box
+licenses: [Apache-2.0]
+version: "0.0.0"
+dockerfile: ./crystal-mixin.dockerfile
+
+args:
+  crystalVersion:
+    required: true
+    pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+    description: Latest stable Crystal release selected at build time
+    buildArg: CRYSTAL_VERSION
+  crystalPackageRevision:
+    required: true
+    pattern: '^[1-9][0-9]*$'
+    description: Package revision of the upstream Crystal archives
+    buildArg: CRYSTAL_PACKAGE_REVISION
+  crystalSha256Amd64:
+    required: true
+    pattern: '^[0-9a-f]{64}$'
+    description: SHA-256 digest of the bundled Crystal Linux amd64 archive
+    buildArg: CRYSTAL_SHA256_AMD64
+  crystalSha256Arm64:
+    required: true
+    pattern: '^[0-9a-f]{64}$'
+    description: SHA-256 digest of the bundled Crystal Linux arm64 archive
+    buildArg: CRYSTAL_SHA256_ARM64
+
+provides: ["crystal@${{ kit.args.crystalVersion }}"]

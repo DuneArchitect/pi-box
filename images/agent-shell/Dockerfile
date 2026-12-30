@@ -9,6 +9,7 @@ FROM ${BASE_IMAGE} AS base
 
 # Redeclare ARGs for use in this STAGE
 ARG BASE_IMAGE
+ARG TARGETARCH
 
 LABEL org.opencontainers.image.title="agent-shell" \
       org.opencontainers.image.description="Minimal Base image for docker sbx kits" \
@@ -20,14 +21,27 @@ SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
 USER root
 
+RUN --mount=type=cache,id=apt-trixie-${TARGETARCH},target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,id=apt-lists-trixie-${TARGETARCH},target=/var/lib/apt/lists,sharing=locked \
+    apt-get update --error-on=any \
+    && DEBIAN_FRONTEND=noninteractive apt-get -o Dir::Cache::archives=/var/cache/apt/buildkit install -y --no-install-recommends \
+        build-essential \
+        libgmp-dev \
+        libssl-dev \
+        libxml2-dev \
+        libyaml-dev \
+        pkg-config \
+        zlib1g-dev \
+    && rm -rf /var/log/apt /var/log/dpkg.log /var/cache/debconf/*-old
+
 # Debian Packages. Rebuilds only when the Base image or this command changes
 # (apt requires "locked" build cache, it cannot handle concurrent builds)
 # - 'set tags=' in vimrc.tiny mitigates CVE-2026-41411 by disabling tag lookup.
 #   Remove once Debian's security tracker marks this fixed for trixie.
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+RUN --mount=type=cache,id=apt-trixie-${TARGETARCH},target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,id=apt-lists-trixie-${TARGETARCH},target=/var/lib/apt/lists,sharing=locked \
     apt-get update --error-on=any \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    && DEBIAN_FRONTEND=noninteractive apt-get -o Dir::Cache::archives=/var/cache/apt/buildkit install -y --no-install-recommends \
         bash \
         bash-completion \
         ca-certificates \

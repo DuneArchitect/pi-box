@@ -51,6 +51,7 @@ edit_bake() {
     "pi-kit-context extensions/pi-kit-context Dockerfile pi-kit-context.yaml -" \
     "pi images/pi pi.yaml pi.yaml pi.dockerfile" \
     "pi-docker images/pi-docker pi-docker.yaml pi-docker.yaml pi-docker.dockerfile" \
+    "crystal-mixin mixins/crystal crystal-mixin.yaml crystal-mixin.yaml crystal-mixin.dockerfile" \
     "github-mixin mixins/github github-mixin.yaml github-mixin.yaml github-mixin.dockerfile" \
     "network-policy-mixin mixins/network-policy network-policy-mixin.yaml network-policy-mixin.yaml -" \
     "vim-mixin mixins/vim vim-mixin.yaml vim-mixin.yaml vim-mixin.dockerfile" \

@@ -23,16 +23,17 @@ FROM scratch AS pi-installer
 ADD --chmod=0644 https://pi.dev/install.sh /install.sh
 
 FROM ${BASE_IMAGE}
+ARG TARGETARCH
 
 USER root
 
 # Debian Packages needed by Pi on top of agent-shell
 # (apt requires "locked" build cache, it cannot handle concurrent builds)
 # (fd-find ships as `fdfind` on Debian; symlinked to `fd` for Pi's tooling)
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+RUN --mount=type=cache,id=apt-trixie-${TARGETARCH},target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,id=apt-lists-trixie-${TARGETARCH},target=/var/lib/apt/lists,sharing=locked \
     apt-get update --error-on=any \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    && DEBIAN_FRONTEND=noninteractive apt-get -o Dir::Cache::archives=/var/cache/apt/buildkit install -y --no-install-recommends \
         fd-find \
         libstdc++6 \
     && mkdir -p /usr/local/bin \

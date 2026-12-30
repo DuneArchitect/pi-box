@@ -4,6 +4,7 @@
 # Builds on agent-shell and adds Docker Engine, the CLI, and the buildx and compose plugins.
 
 FROM dunearchitect/pi-box:agent-shell
+ARG TARGETARCH
 
 LABEL org.opencontainers.image.title="agent-shell-docker" \
       org.opencontainers.image.description="Minimal Base image for sbx agent harnesses with a Docker engine" \
@@ -19,10 +20,10 @@ USER root
 # Docker Engine packages. Rebuilds only when the Base image or this command changes
 # (apt requires "locked" build cache, it cannot handle concurrent builds)
 # - Adds `agent` to the `docker` group so it can use the daemon without sudo
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+RUN --mount=type=cache,id=apt-trixie-${TARGETARCH},target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,id=apt-lists-trixie-${TARGETARCH},target=/var/lib/apt/lists,sharing=locked \
     apt-get update --error-on=any \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    && DEBIAN_FRONTEND=noninteractive apt-get -o Dir::Cache::archives=/var/cache/apt/buildkit install -y --no-install-recommends \
         containerd.io \
         docker-buildx-plugin \
         docker-ce \

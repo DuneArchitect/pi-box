@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+
+release=$(curl -fsSL -H 'Accept: application/vnd.github+json' \
+  https://api.github.com/repos/crystal-lang/crystal/releases/latest) || {
+  echo 'resolve-args: cannot read the latest Crystal release' >&2
+  exit 1
+}
+
+resolved=$(printf '%s\n' "$release" | jq -er '
+  (.tag_name | if type == "string" and test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
+    then . else error("latest Crystal release is not a stable X.Y.Z tag") end) as $version
+  | def bundle($arch):
+      "crystal-\($version)-" as $prefix
+      | "-linux-\($arch)-bundled.tar.gz" as $suffix
+      | [.assets[]? | select(.name | strings | startswith($prefix) and endswith($suffix))
+        | {revision: (.name | ltrimstr($prefix) | rtrimstr($suffix)), digest}
+        | select(.revision | test("^[1-9][0-9]*$"))]
+      | if length != 1 then error("expected one bundled Linux \($arch) archive for Crystal \($version)")
+        else .[0] | .digest |= (
+          if type == "string" and test("^sha256:[0-9a-f]{64}$") then ltrimstr("sha256:")
+          else error("missing or invalid SHA-256 for the Crystal Linux \($arch) archive") end)
+        end;
+  bundle("x86_64") as $amd64
+  | bundle("aarch64") as $arm64
+  | if $amd64.revision != $arm64.revision then error("Crystal Linux archives have different package revisions") else
+      "CRYSTAL_VERSION=\($version)",
+      "CRYSTAL_PACKAGE_REVISION=\($amd64.revision)",
+      "CRYSTAL_SHA256_AMD64=\($amd64.digest)",
+      "CRYSTAL_SHA256_ARM64=\($arm64.digest)"
+    end
+')
+printf '%s\n' "$resolved"

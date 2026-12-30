@@ -300,6 +300,7 @@ build_record_commands() {
 }
 
 write_distinct_mixin_kit_versions() {
+  set_kit_yaml_version "$repo/mixins/crystal/crystal-mixin.yaml" 0.7.0
   set_kit_yaml_version "$repo/mixins/github/github-mixin.yaml" 0.3.0
   set_kit_yaml_version "$repo/mixins/credentials/openai/creds-openai.yaml" 0.4.0
   set_kit_yaml_version "$repo/mixins/credentials/openai-account/creds-openai-account.yaml" 0.5.0

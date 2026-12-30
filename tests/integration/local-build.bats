@@ -16,7 +16,8 @@ teardown() {
     tags=$(local_build_tags && published_tags)
     remove_tags $tags
   fi
-  docker image rm vim-mixin-runtime-agent-shell vim-mixin-runtime-agent-shell-docker > /dev/null 2>&1 || true
+  docker image rm vim-mixin-runtime-agent-shell vim-mixin-runtime-agent-shell-docker \
+    crystal-mixin-runtime-pi crystal-mixin-runtime-pi-docker > /dev/null 2>&1 || true
 }
 
 # bats test_tags=mixin-kits
@@ -387,6 +388,45 @@ EOF
       --build-arg "VIM_VERSION=$vim_version" \
       --build-arg "FZF_VERSION=$fzf_version" \
       --file "$dockerfile" "$BATS_TEST_TMPDIR"
+    docker image rm "$tag" > /dev/null
+  done
+}
+
+@test "build crystal-mixin: the agent can compile and run Crystal offline on both Workload Kits" {
+  local resolved=$BATS_FILE_TMPDIR/crystal-mixin.resolved
+  if [[ ! -e $repo/mixins/crystal/resolve-args.real ]]; then
+    capture_resolve_args mixins/crystal "$resolved"
+  fi
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi pi-docker crystal-mixin
+
+  local version descriptor workload tag
+  version=$(resolved_arg "$resolved" CRYSTAL_VERSION)
+  assert_mixin_kit_descriptor crystal-mixin
+  descriptor=$(image_annotation crystal-mixin vnd.docker.sandbox.kit.descriptor)
+  assert_equal "$(jq -r '.provides[]' <<< "$descriptor")" "crystal@$version"
+
+  cat > "$BATS_TEST_TMPDIR/Dockerfile" <<'EOF'
+ARG WORKLOAD
+FROM ${WORKLOAD}
+COPY --from=crystal-mixin /opt/crystal /opt/crystal
+COPY --from=crystal-mixin /usr/local/bin /usr/local/bin
+EOF
+
+  for workload in pi pi-docker; do
+    tag=crystal-mixin-runtime-$workload
+    run -0 --separate-stderr docker buildx build --load --tag "$tag" \
+      --build-arg "WORKLOAD=$workload" "$BATS_TEST_TMPDIR"
+    run -0 --separate-stderr docker run --rm --network=none --entrypoint sh "$tag" -ec '
+      test "$(id -un)" = agent
+      reported=$(crystal --version)
+      test "$(printf "%s\n" "$reported" | awk "NR == 1 {print \$2}")" = "$1"
+      shards --version
+      cd "$(mktemp -d)"
+      printf "%s\n" '\''puts "Hello from Crystal"'\'' > hello.cr
+      crystal build hello.cr -o hello
+      ./hello
+    ' sh "$version"
+    assert_line 'Hello from Crystal'
     docker image rm "$tag" > /dev/null
   done
 }

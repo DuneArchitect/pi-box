@@ -168,6 +168,51 @@ variable "VIM_MIXIN_VERSION" {
   }
 }
 
+variable "CRYSTAL_MIXIN_VERSION" {
+  default = ""
+
+  validation {
+    condition = (!CUT_RELEASE || CRYSTAL_MIXIN_VERSION != "") && can(regex(SEMVER_REGEX, CRYSTAL_MIXIN_VERSION))
+    error_message = "CRYSTAL_MIXIN_VERSION must be a kit version in X.Y.Z format for a release"
+  }
+}
+
+variable "CRYSTAL_VERSION" {
+  default = ""
+
+  validation {
+    condition = (!CUT_RELEASE || CRYSTAL_VERSION != "") && can(regex(SEMVER_REGEX, CRYSTAL_VERSION))
+    error_message = "CRYSTAL_VERSION must be a stable X.Y.Z release version"
+  }
+}
+
+variable "CRYSTAL_PACKAGE_REVISION" {
+  default = ""
+
+  validation {
+    condition = (!CUT_RELEASE || CRYSTAL_PACKAGE_REVISION != "") && can(regex("^([1-9][0-9]*)?$", CRYSTAL_PACKAGE_REVISION))
+    error_message = "CRYSTAL_PACKAGE_REVISION must be a positive integer"
+  }
+}
+
+variable "CRYSTAL_SHA256_AMD64" {
+  default = ""
+
+  validation {
+    condition = (!CUT_RELEASE || CRYSTAL_SHA256_AMD64 != "") && can(regex("^([0-9a-f]{64})?$", CRYSTAL_SHA256_AMD64))
+    error_message = "CRYSTAL_SHA256_AMD64 must be a 64-character lowercase SHA-256 digest"
+  }
+}
+
+variable "CRYSTAL_SHA256_ARM64" {
+  default = ""
+
+  validation {
+    condition = (!CUT_RELEASE || CRYSTAL_SHA256_ARM64 != "") && can(regex("^([0-9a-f]{64})?$", CRYSTAL_SHA256_ARM64))
+    error_message = "CRYSTAL_SHA256_ARM64 must be a 64-character lowercase SHA-256 digest"
+  }
+}
+
 # Resolved by mixins/vim/resolve-args for each build
 variable "VIM_VERSION" {
   default = ""
@@ -384,7 +429,7 @@ group "workload-kits" {
 }
 
 group "mixin-kits" {
-  targets = ["creds-openai", "creds-openai-account", "creds-opencode", "github-mixin", "network-policy-mixin", "vim-mixin"]
+  targets = ["creds-openai", "creds-openai-account", "creds-opencode", "crystal-mixin", "github-mixin", "network-policy-mixin", "vim-mixin"]
 }
 
 # Multi-platform build and attestation only when using CUT_RELEASE
@@ -458,6 +503,23 @@ target "pi-docker" {
   labels = {
     "org.opencontainers.image.version" = PI_DOCKER_VERSION
   }
+}
+
+target "crystal-mixin" {
+  inherits   = ["_common"]
+  context    = "mixins/crystal"
+  dockerfile = "crystal-mixin.yaml"
+  args = {
+    crystalVersion         = CRYSTAL_VERSION
+    crystalPackageRevision = CRYSTAL_PACKAGE_REVISION
+    crystalSha256Amd64     = CRYSTAL_SHA256_AMD64
+    crystalSha256Arm64     = CRYSTAL_SHA256_ARM64
+  }
+  tags = mixin_kit_tags("crystal-mixin", CRYSTAL_MIXIN_VERSION)
+  annotations = [
+    "manifest:org.opencontainers.image.revision=${GIT_SHA}",
+    "manifest:org.opencontainers.image.version=${CRYSTAL_MIXIN_VERSION}",
+  ]
 }
 
 target "github-mixin" {
