@@ -40,7 +40,7 @@ export_release_variables() {
   export GH_SHA256_AMD64 GH_SHA256_ARM64
   export VIM_VERSION=9.2.1509 VIM_SHA256=$(printf '%064d' 4)
   export FZF_VERSION=0.75.0 FZF_SHA256_AMD64=$(printf '%064d' 5) FZF_SHA256_ARM64=$(printf '%064d' 6)
-  export CRYSTAL_VERSION=1.23.0 CRYSTAL_PACKAGE_ITERATION=2
+  export CRYSTAL_VERSION=1.23.0 CRYSTAL_PACKAGE_REVISION=2
   export CRYSTAL_SHA256_AMD64=$(printf '%064d' 7) CRYSTAL_SHA256_ARM64=$(printf '%064d' 8)
 }
 
@@ -78,7 +78,7 @@ exported_version() {
   run -0 --separate-stderr docker buildx bake --print crystal-mixin
 
   assert_equal "$(jq -r '.target["crystal-mixin"].args.crystalVersion' <<< "$output")" "$CRYSTAL_VERSION"
-  assert_equal "$(jq -r '.target["crystal-mixin"].args.crystalPackageIteration' <<< "$output")" "$CRYSTAL_PACKAGE_ITERATION"
+  assert_equal "$(jq -r '.target["crystal-mixin"].args.crystalPackageRevision' <<< "$output")" "$CRYSTAL_PACKAGE_REVISION"
   assert_equal "$(jq -r '.target["crystal-mixin"].args.crystalSha256Amd64' <<< "$output")" "$CRYSTAL_SHA256_AMD64"
   assert_equal "$(jq -r '.target["crystal-mixin"].args.crystalSha256Arm64' <<< "$output")" "$CRYSTAL_SHA256_ARM64"
 }

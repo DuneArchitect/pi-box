@@ -186,12 +186,12 @@ variable "CRYSTAL_VERSION" {
   }
 }
 
-variable "CRYSTAL_PACKAGE_ITERATION" {
+variable "CRYSTAL_PACKAGE_REVISION" {
   default = ""
 
   validation {
-    condition = (!CUT_RELEASE || CRYSTAL_PACKAGE_ITERATION != "") && can(regex("^([1-9][0-9]*)?$", CRYSTAL_PACKAGE_ITERATION))
-    error_message = "CRYSTAL_PACKAGE_ITERATION must be a positive integer"
+    condition = (!CUT_RELEASE || CRYSTAL_PACKAGE_REVISION != "") && can(regex("^([1-9][0-9]*)?$", CRYSTAL_PACKAGE_REVISION))
+    error_message = "CRYSTAL_PACKAGE_REVISION must be a positive integer"
   }
 }
 
@@ -510,10 +510,10 @@ target "crystal-mixin" {
   context    = "mixins/crystal"
   dockerfile = "crystal-mixin.yaml"
   args = {
-    crystalVersion          = CRYSTAL_VERSION
-    crystalPackageIteration = CRYSTAL_PACKAGE_ITERATION
-    crystalSha256Amd64       = CRYSTAL_SHA256_AMD64
-    crystalSha256Arm64       = CRYSTAL_SHA256_ARM64
+    crystalVersion         = CRYSTAL_VERSION
+    crystalPackageRevision = CRYSTAL_PACKAGE_REVISION
+    crystalSha256Amd64     = CRYSTAL_SHA256_AMD64
+    crystalSha256Arm64     = CRYSTAL_SHA256_ARM64
   }
   tags = mixin_kit_tags("crystal-mixin", CRYSTAL_MIXIN_VERSION)
   annotations = [

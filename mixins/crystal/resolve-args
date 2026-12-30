@@ -14,8 +14,8 @@ resolved=$(printf '%s\n' "$release" | jq -er '
       "crystal-\($version)-" as $prefix
       | "-linux-\($arch)-bundled.tar.gz" as $suffix
       | [.assets[]? | select(.name | strings | startswith($prefix) and endswith($suffix))
-        | {iteration: (.name | ltrimstr($prefix) | rtrimstr($suffix)), digest}
-        | select(.iteration | test("^[1-9][0-9]*$"))]
+        | {revision: (.name | ltrimstr($prefix) | rtrimstr($suffix)), digest}
+        | select(.revision | test("^[1-9][0-9]*$"))]
       | if length != 1 then error("expected one bundled Linux \($arch) archive for Crystal \($version)")
         else .[0] | .digest |= (
           if type == "string" and test("^sha256:[0-9a-f]{64}$") then ltrimstr("sha256:")
@@ -23,9 +23,9 @@ resolved=$(printf '%s\n' "$release" | jq -er '
         end;
   bundle("x86_64") as $amd64
   | bundle("aarch64") as $arm64
-  | if $amd64.iteration != $arm64.iteration then error("Crystal Linux archives have different package iterations") else
+  | if $amd64.revision != $arm64.revision then error("Crystal Linux archives have different package revisions") else
       "CRYSTAL_VERSION=\($version)",
-      "CRYSTAL_PACKAGE_ITERATION=\($amd64.iteration)",
+      "CRYSTAL_PACKAGE_REVISION=\($amd64.revision)",
       "CRYSTAL_SHA256_AMD64=\($amd64.digest)",
       "CRYSTAL_SHA256_ARM64=\($arm64.digest)"
     end

@@ -15,11 +15,11 @@ args:
     pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
     description: Latest stable Crystal release selected at build time
     buildArg: CRYSTAL_VERSION
-  crystalPackageIteration:
+  crystalPackageRevision:
     required: true
     pattern: '^[1-9][0-9]*$'
-    description: Package iteration of the upstream Crystal archives
-    buildArg: CRYSTAL_PACKAGE_ITERATION
+    description: Package revision of the upstream Crystal archives
+    buildArg: CRYSTAL_PACKAGE_REVISION
   crystalSha256Amd64:
     required: true
     pattern: '^[0-9a-f]{64}$'
