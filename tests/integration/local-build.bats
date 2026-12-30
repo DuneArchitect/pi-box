@@ -293,7 +293,7 @@ assert_mixin_kit_descriptor() {
 }
 
 # bats test_tags=mixin-kits
-@test "build network-policy-mixin: contributes only the two runtime GET allowances" {
+@test "build network-policy-mixin: contributes only the five runtime GET allowances" {
   build_showing_steps "$BATS_TEST_TMPDIR" build network-policy-mixin
 
   assert_image_exists network-policy-mixin
@@ -302,7 +302,13 @@ assert_mixin_kit_descriptor() {
   local descriptor
   descriptor=$(image_annotation network-policy-mixin vnd.docker.sandbox.kit.descriptor)
   run -0 jq -e '.capabilities | length == 1 and (.[0] | .type == "com.docker.sandbox/network-policy@2" and
-    .config == {runtime: {allow: [{hosts: ["docs.docker.com:443", "codeload.github.com:443"], methods: ["GET"]}]}})' <<< "$descriptor"
+    .config == {runtime: {allow: [{hosts: [
+      "docs.docker.com:443",
+      "codeload.github.com:443",
+      "deb.debian.org:443",
+      "dhi.io:443",
+      "release-assets.githubusercontent.com:443"
+    ], methods: ["GET"]}]}})' <<< "$descriptor"
 }
 
 # bats test_tags=mixin-kits

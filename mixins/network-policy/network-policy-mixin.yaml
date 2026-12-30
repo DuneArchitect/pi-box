@@ -12,5 +12,10 @@ capabilities:
     config:
       runtime:
         allow:
-          - hosts: [docs.docker.com:443, codeload.github.com:443]
+          - hosts:
+             - docs.docker.com:443
+             - codeload.github.com:443
+             - deb.debian.org:443
+             - dhi.io:443
+             - release-assets.githubusercontent.com:443
             methods: [GET]
