@@ -6,7 +6,7 @@ author: DuneArchitect
 description: Crystal compiler, standard library, and Shards for Debian-based pi-box Workload Kits.
 sourceUrl: https://github.com/DuneArchitect/pi-box
 licenses: [Apache-2.0]
-version: "0.0.0"
+version: "0.1.0"
 dockerfile: ./crystal-mixin.dockerfile
 
 args:
