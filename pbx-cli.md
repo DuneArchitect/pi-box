@@ -1,6 +1,6 @@
-# Build `pbx`, a host CLI for pi-box
+# Design Plan: `pbx`, a CLI for pi-box
 
-Wrap `sbx` to create, run and reattach to pi-box sandboxes. Keep CLI configuration and sandbox choices outside the [shared Pi agent directory](pbx-agent-directory.md). Never mount them as part of Pi's environment.
+Wrap `sbx` to create, run and reattach to pi-box sandboxes. Keep CLI configuration and sandbox choices outside the shared pbx agent directory. Never mount them as part of Pi's environment.
 
 ## Commands
 
