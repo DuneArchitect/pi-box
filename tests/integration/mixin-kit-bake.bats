@@ -42,6 +42,8 @@ export_release_variables() {
   export FZF_VERSION=0.75.0 FZF_SHA256_AMD64=$(printf '%064d' 5) FZF_SHA256_ARM64=$(printf '%064d' 6)
   export CRYSTAL_VERSION=1.23.0 CRYSTAL_PACKAGE_REVISION=2
   export CRYSTAL_SHA256_AMD64=$(printf '%064d' 7) CRYSTAL_SHA256_ARM64=$(printf '%064d' 8)
+  export PYTHON3_VERSION=3.15.3 PYTHON3_BUILD_TAG=20261215
+  export PYTHON3_SHA256_AMD64=$(printf '%064d' 9) PYTHON3_SHA256_ARM64=$(printf '%064d' 10)
 }
 
 # usage: bake_tags <bake-json> <target>
@@ -81,6 +83,16 @@ exported_version() {
   assert_equal "$(jq -r '.target["crystal-mixin"].args.crystalPackageRevision' <<< "$output")" "$CRYSTAL_PACKAGE_REVISION"
   assert_equal "$(jq -r '.target["crystal-mixin"].args.crystalSha256Amd64' <<< "$output")" "$CRYSTAL_SHA256_AMD64"
   assert_equal "$(jq -r '.target["crystal-mixin"].args.crystalSha256Arm64' <<< "$output")" "$CRYSTAL_SHA256_ARM64"
+}
+
+@test "docker-bake.hcl: python3-mixin receives the resolved CPython version and archives" {
+  run -0 --separate-stderr docker buildx bake --print python3-mixin
+
+  assert_equal "$(jq -r '.target["python3-mixin"].args.python3Version' <<< "$output")" "$PYTHON3_VERSION"
+  assert_equal "$(jq -r '.target["python3-mixin"].args.python3BuildTag' <<< "$output")" "$PYTHON3_BUILD_TAG"
+  assert_equal "$(jq -r '.target["python3-mixin"].args.python3Sha256Amd64' <<< "$output")" "$PYTHON3_SHA256_AMD64"
+  assert_equal "$(jq -r '.target["python3-mixin"].args.python3Sha256Arm64' <<< "$output")" "$PYTHON3_SHA256_ARM64"
+  assert_equal "$(jq -c '.target["python3-mixin"].platforms' <<< "$output")" '["linux/amd64","linux/arm64"]'
 }
 
 @test "docker-bake.hcl: a release resolves github-mixin with the gh build args resolve-args prints" {

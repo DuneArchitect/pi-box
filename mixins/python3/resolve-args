@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+
+release=$(curl -fsSL -H 'Accept: application/vnd.github+json' \
+  https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest) || {
+  echo 'resolve-args: cannot read the latest python-build-standalone release' >&2
+  exit 1
+}
+
+resolved=$(printf '%s\n' "$release" | jq -er '
+  (.tag_name | if type == "string" and test("^[0-9]{8}$")
+    then . else error("unexpected python-build-standalone release tag") end) as $tag
+  | [.assets[]? | .digest as $digest | .name | strings | capture(
+      "^cpython-(?<version>3\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*))\\+" + $tag +
+      "-(?<arch>x86_64|aarch64)-unknown-linux-gnu-install_only_stripped\\.tar\\.gz$"
+    ) | . + {digest: $digest}] as $bundles
+  | ($bundles | max_by(.version | split(".") | map(tonumber)) | .version
+    // error("no stable CPython 3 Linux archives in release \($tag)")) as $version
+  | def digest($arch):
+      [$bundles[] | select(.version == $version and .arch == $arch)]
+      | if length != 1 then error("expected one Linux \($arch) archive for Python \($version)")
+        else .[0].digest | if type == "string" and test("^sha256:[0-9a-f]{64}$")
+          then ltrimstr("sha256:")
+          else error("missing or invalid SHA-256 for the Python Linux \($arch) archive") end
+        end;
+  digest("x86_64") as $amd64
+  | digest("aarch64") as $arm64
+  | "PYTHON3_VERSION=\($version)",
+    "PYTHON3_BUILD_TAG=\($tag)",
+    "PYTHON3_SHA256_AMD64=\($amd64)",
+    "PYTHON3_SHA256_ARM64=\($arm64)"
+')
+printf '%s\n' "$resolved"

@@ -213,6 +213,51 @@ variable "CRYSTAL_SHA256_ARM64" {
   }
 }
 
+variable "PYTHON3_MIXIN_VERSION" {
+  default = ""
+
+  validation {
+    condition = (!CUT_RELEASE || PYTHON3_MIXIN_VERSION != "") && can(regex(SEMVER_REGEX, PYTHON3_MIXIN_VERSION))
+    error_message = "PYTHON3_MIXIN_VERSION must be a kit version in X.Y.Z format for a release"
+  }
+}
+
+variable "PYTHON3_VERSION" {
+  default = ""
+
+  validation {
+    condition = (!CUT_RELEASE || PYTHON3_VERSION != "") && can(regex("^(3[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*))?$", PYTHON3_VERSION))
+    error_message = "PYTHON3_VERSION must be a stable CPython 3 release version"
+  }
+}
+
+variable "PYTHON3_BUILD_TAG" {
+  default = ""
+
+  validation {
+    condition = (!CUT_RELEASE || PYTHON3_BUILD_TAG != "") && can(regex("^([0-9]{8})?$", PYTHON3_BUILD_TAG))
+    error_message = "PYTHON3_BUILD_TAG must be an eight-digit release tag"
+  }
+}
+
+variable "PYTHON3_SHA256_AMD64" {
+  default = ""
+
+  validation {
+    condition = (!CUT_RELEASE || PYTHON3_SHA256_AMD64 != "") && can(regex("^([0-9a-f]{64})?$", PYTHON3_SHA256_AMD64))
+    error_message = "PYTHON3_SHA256_AMD64 must be a 64-character lowercase SHA-256 digest"
+  }
+}
+
+variable "PYTHON3_SHA256_ARM64" {
+  default = ""
+
+  validation {
+    condition = (!CUT_RELEASE || PYTHON3_SHA256_ARM64 != "") && can(regex("^([0-9a-f]{64})?$", PYTHON3_SHA256_ARM64))
+    error_message = "PYTHON3_SHA256_ARM64 must be a 64-character lowercase SHA-256 digest"
+  }
+}
+
 # Resolved by mixins/vim/resolve-args for each build
 variable "VIM_VERSION" {
   default = ""
@@ -429,7 +474,7 @@ group "workload-kits" {
 }
 
 group "mixin-kits" {
-  targets = ["creds-openai", "creds-openai-account", "creds-opencode", "crystal-mixin", "github-mixin", "network-policy-mixin", "vim-mixin"]
+  targets = ["creds-openai", "creds-openai-account", "creds-opencode", "crystal-mixin", "github-mixin", "network-policy-mixin", "python3-mixin", "vim-mixin"]
 }
 
 # Multi-platform build and attestation only when using CUT_RELEASE
@@ -579,6 +624,23 @@ target "network-policy-mixin" {
   annotations = [
     "manifest:org.opencontainers.image.revision=${GIT_SHA}",
     "manifest:org.opencontainers.image.version=${NETWORK_POLICY_MIXIN_VERSION}",
+  ]
+}
+
+target "python3-mixin" {
+  inherits   = ["_common"]
+  context    = "mixins/python3"
+  dockerfile = "python3-mixin.yaml"
+  args = {
+    python3Version     = PYTHON3_VERSION
+    python3BuildTag    = PYTHON3_BUILD_TAG
+    python3Sha256Amd64 = PYTHON3_SHA256_AMD64
+    python3Sha256Arm64 = PYTHON3_SHA256_ARM64
+  }
+  tags = mixin_kit_tags("python3-mixin", PYTHON3_MIXIN_VERSION)
+  annotations = [
+    "manifest:org.opencontainers.image.revision=${GIT_SHA}",
+    "manifest:org.opencontainers.image.version=${PYTHON3_MIXIN_VERSION}",
   ]
 }
 

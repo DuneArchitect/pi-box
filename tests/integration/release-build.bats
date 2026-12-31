@@ -84,10 +84,11 @@ released_images() {
 
 # bats test_tags=mixin-kits
 @test "build --release: ends by printing a push command for every published repository" {
-  assert_equal "$(tail -n 8 "$BATS_FILE_TMPDIR/stdout")" "docker push -a $PIBOX_REPOSITORY
+  assert_equal "$(tail -n 9 "$BATS_FILE_TMPDIR/stdout")" "docker push -a $PIBOX_REPOSITORY
 docker push -a $MIXIN_KIT_NAMESPACE/crystal-mixin
 docker push -a $MIXIN_KIT_NAMESPACE/github-mixin
 docker push -a $MIXIN_KIT_NAMESPACE/network-policy-mixin
+docker push -a $MIXIN_KIT_NAMESPACE/python3-mixin
 docker push -a $MIXIN_KIT_NAMESPACE/vim-mixin
 docker push -a $MIXIN_KIT_NAMESPACE/creds-openai-account
 docker push -a $MIXIN_KIT_NAMESPACE/creds-openai
