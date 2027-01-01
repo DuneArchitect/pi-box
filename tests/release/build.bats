@@ -44,8 +44,16 @@ write_resolve_args() {
   assert_error unknown-image nope
 }
 
-@test "build --release: naming an image as well is a usage error" {
-  run -2 --separate-stderr release build --release agent-shell
+@test "build --release: a named image must be a Mixin Kit image" {
+  for image in agent-shell pi; do
+    run -2 --separate-stderr release build --release "$image"
+
+    assert_error release-with-images "$image"
+  done
+}
+
+@test "build --release: accepts at most one Mixin Kit image" {
+  run -2 --separate-stderr release build --release python3-mixin vim-mixin
 
   assert_error release-with-images --release
 }
@@ -91,6 +99,16 @@ write_resolve_args() {
 
   assert_error pending-changesets
   assert_stderr_contains "images/agent-shell/.changeset/refresh.patch.md"
+}
+
+@test "build --release: refuses a named Mixin Kit with pending changesets" {
+  release add python3-mixin --patch --description "Refresh Python"
+  commit_and_push "Add a Python changeset"
+
+  run -1 --separate-stderr release build --release python3-mixin
+
+  assert_error pending-changesets
+  assert_stderr_contains "mixins/python3/.changeset/refresh-python.patch.md"
 }
 
 @test "build: a local build runs off main without an origin" {

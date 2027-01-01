@@ -39,9 +39,9 @@ usage() {
   cat <<'EOF'
 usage: bin/release <command> [args]
 
-  build [image | --release]     Build images for local, or with
-                                --release build all images for
-                                publishing.
+  build [image...]              Build images for local use.
+  build --release [mixin-image] Build all images or one Mixin Kit image
+                                for publishing.
   add <image>                   Write a changeset for an image.
     --patch|--minor|--major
     [--description <text>]
@@ -58,18 +58,20 @@ EOF
 # prints: build help
 help_build() {
   cat <<'EOF'
-usage: bin/release build [--release | image...]
+usage: bin/release build [image...]
+       bin/release build --release [mixin-image]
 
 Build images and load them into the local image store. With no image named,
-or with --release, builds every image. Naming a Workload Kit builds every Base
-image first, then builds the kit on the Base images just built. Mixin Kits
-build last, on no Base image.
+builds every image. Naming a Workload Kit builds every Base image first, then
+builds the kit on the Base images just built. Mixin Kits build last, on no
+Base image. With --release, name at most one Mixin Kit image.
 
   --release   Release build: linux/amd64 and linux/arm64, SBOM and provenance,
               fresh upstream content, and the version and snapshot tags.
               Requires main up-to-date with origin/main, a clean working tree,
-              no pending changesets, no local tags in any published repository,
-              and the Docker containerd store.
+              and the Docker containerd store. Blocks on pending changesets
+              and local tags in published repositories for the images being built.
+              Example: bin/release build --release python3-mixin
 
   -h, --help  Show this help.
 EOF
@@ -450,7 +452,8 @@ EOF
 # usage: pending_changesets
 # prints: '<image_directory>/.changeset/<name>.md' paths, one per line
 pending_changesets() {
-  for image in $(images); do
+  [ $# -gt 0 ] || set -- $(images)
+  for image; do
     dir=$(image_dir "$image")
     for changeset in "$root/$dir"/.changeset/*.md; do
       if [ -f "$changeset" ]; then
@@ -614,8 +617,17 @@ cmd_build() {
     esac
   done
 
-  if $release && [ $# -gt 0 ]; then
-    usage_error release-with-images --release "Builds every image; no other arguments accepted"
+  release_mixin=
+  if $release; then
+    case $# in
+      0) ;;
+      1)
+        is_mixin_kit "$1" \
+          || usage_error release-with-images "$1" "Only a Mixin Kit image can be named with --release"
+        release_mixin=$1
+        ;;
+      *) usage_error release-with-images --release "Name at most one Mixin Kit image" ;;
+    esac
   fi
 
   # Ensure `docker buildx bake` runs from repo root where docker-bake.hcl sits
@@ -626,7 +638,7 @@ cmd_build() {
     require_clean_tree
     require_synced_main "bin/release build --release" # command arg used for error output
     # Validate no pending changesets
-    pending=$(pending_changesets)
+    pending=$(pending_changesets "$@")
     if [ -n "$pending" ]; then
       die pending-changesets "" "Pending changesets must cut a release before building with --release; run 'bin/release cut' on a 'release/*' branch and merge first:
 $pending"
@@ -641,8 +653,13 @@ $pending"
     esac
     # Ensure no hanging tags in any published repository,
     # reporting every repository that has them before exiting
+    if [ -n "$release_mixin" ]; then
+      release_repositories=$(published_repository "$release_mixin")
+    else
+      release_repositories=$(published_repositories)
+    fi
     stale_tags_found=false
-    for published in $(published_repositories); do
+    for published in $release_repositories; do
       tags=$(docker image ls --format '{{.Repository}}:{{.Tag}}' "$published")
       [ -n "$tags" ] || continue
       stale_tags_found=true
@@ -657,14 +674,15 @@ docker image rm $(echo $tags)
   fi
 
   # export bake version variables
-  for image in $(images); do
+  for image in ${release_mixin:-$(images)}; do
     version=$(version_of "$image")
     export "$(bake_version_variable "$image")=$version"
   done
   GIT_SHA=$(git rev-parse HEAD)
   SNAPSHOT_DATE=$(date -u +%Y%m%d)
   CUT_RELEASE=$release
-  export GIT_SHA SNAPSHOT_DATE CUT_RELEASE
+  RELEASE_MIXIN=$release_mixin
+  export GIT_SHA SNAPSHOT_DATE CUT_RELEASE RELEASE_MIXIN
 
   # Separate base_images, workload_kits, and mixin_kits
   command -v jq >/dev/null || die missing-dependency jq "Needed by bin/release build to read the groups in docker-bake.hcl"
@@ -673,7 +691,12 @@ docker image rm $(echo $tags)
   mixin_kits=$(bake_group_targets mixin-kits)
 
   # Validate images exist in docker-bake.hcl groups
-  if [ $# -eq 0 ]; then
+  if [ -n "$release_mixin" ]; then
+    case " $(echo $mixin_kits) " in
+      *" $release_mixin "*) ;;
+      *) die ungrouped-images "$release_mixin" 'Mixin Kit image must be in the "mixin-kits" group in docker-bake.hcl' ;;
+    esac
+  elif [ $# -eq 0 ]; then
     ungrouped=
     for image in $(images); do
       case " $(echo $base_images $workload_kits $mixin_kits) " in
@@ -751,7 +774,7 @@ docker image rm $(echo $tags)
     # Confirm every image was built before printing push commands:
     # a Mixin Kit by its latest tag in its own repository,
     # any other image by its image-name tag in dunearchitect/pi-box
-    for image in $(images); do
+    for image in ${release_mixin:-$(images)}; do
       if is_mixin_kit "$image"; then
         built_ref=$(published_repository "$image"):latest
       else
@@ -761,7 +784,7 @@ docker image rm $(echo $tags)
         || die image-not-built "$image" "Was not built, so it cannot be pushed; check its target in docker-bake.hcl"
     done
     printf '\nBuild success. To publish, run:\n'
-    printf 'docker push -a %s\n' $(published_repositories)
+    printf 'docker push -a %s\n' $release_repositories
   fi
 }
 
@@ -1032,6 +1055,7 @@ EOF
     export "$(bake_digest_variable "$image")=$placeholder_digest" # pins Workload Kits as a release does
   done
   CUT_RELEASE=true
+  RELEASE_MIXIN=
   # Placeholders for build args set by resolve-args hooks, which CUT_RELEASE requires;
   # check runs no hook, so it needs no network but needs placeholder values.
   # These values are set by images/pi/resolve-args, required here for "check" to run minimally
@@ -1054,7 +1078,7 @@ EOF
   PYTHON3_SHA256_ARM64=${placeholder_digest#sha256:}
   SNAPSHOT_DATE=20000101
   GIT_SHA=check # the revision label would otherwise differ between the two commits
-  export CUT_RELEASE PI_VERSION GH_VERSION GH_SHA256_AMD64 GH_SHA256_ARM64 \
+  export CUT_RELEASE RELEASE_MIXIN PI_VERSION GH_VERSION GH_SHA256_AMD64 GH_SHA256_ARM64 \
     VIM_VERSION VIM_SHA256 FZF_VERSION FZF_SHA256_AMD64 FZF_SHA256_ARM64 \
     CRYSTAL_VERSION CRYSTAL_PACKAGE_REVISION CRYSTAL_SHA256_AMD64 CRYSTAL_SHA256_ARM64 \
     PYTHON3_VERSION PYTHON3_BUILD_TAG PYTHON3_SHA256_AMD64 PYTHON3_SHA256_ARM64 \

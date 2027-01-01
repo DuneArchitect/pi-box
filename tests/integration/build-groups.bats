@@ -68,7 +68,11 @@ case $* in
     [ -z "${PIBOX_STUB_BAKE_FAILS-}" ] || case " $* " in *" $PIBOX_STUB_BAKE_FAILS "*) exit 1 ;; esac
     env | grep '_DIGEST=' | sort || true
     shift 2 # drop `buildx bake`, leaving the options and targets
-    "$PIBOX_REAL_DOCKER" buildx bake --print "$@" \
+    printed=$("$PIBOX_REAL_DOCKER" buildx bake --print "$@") || exit 1
+    if [ -n "${PIBOX_STUB_BAKE_JSON-}" ]; then
+      printf '%s\n' "$printed" > "$PIBOX_STUB_BAKE_JSON"
+    fi
+    printf '%s\n' "$printed" \
       | jq -r '.target[].args // {} | (.baseImage // empty | "baseImage=" + .), (.piKitContextImage // empty | "piKitContextImage=" + .)'
     exit 0
     ;;
@@ -523,6 +527,53 @@ docker buildx bake --load github-mixin"
   assert_error ungrouped-images
   assert_stderr_contains github-mixin
   refute_output --partial "docker buildx bake"
+}
+
+# bats test_tags=mixin-kits
+@test "build --release python3-mixin: builds and verifies only the named Mixin Kit image" {
+  make_head_repo_with_stub_hooks
+  awk '/^echo PYTHON3_/' "$repo/mixins/python3/resolve-args" > "$BATS_TEST_TMPDIR/python-args"
+  {
+    printf '#!/bin/sh\nprintf "%%s\\n" mixins/python3 >> "%s"\n' "$hook_log"
+    cat "$BATS_TEST_TMPDIR/python-args"
+  } > "$repo/mixins/python3/resolve-args"
+  set_kit_yaml_version "$repo/mixins/python3/python3-mixin.yaml" 0.8.0
+  write_changeset agent-shell refresh.patch.md "Refresh CA bundle"
+  commit_and_push "Stub the Python hook and add an unrelated changeset"
+  export PIBOX_STUB_LOCAL_TAG=$PIBOX_REPOSITORY:agent-shell
+  export PIBOX_STUB_BAKE_JSON=$BATS_TEST_TMPDIR/bake.json
+
+  run -0 --separate-stderr release build --release python3-mixin
+
+  local repository=$MIXIN_KIT_NAMESPACE/python3-mixin
+  assert_equal "$(bakes)" 'docker buildx bake --load --pull --no-cache python3-mixin'
+  assert_equal "$(<"$hook_log")" mixins/python3
+  assert_equal "$(grep '^image ' "$PIBOX_STUB_LOG")" "image ls --format {{.Repository}}:{{.Tag}} $repository
+image inspect $repository:latest"
+  assert_equal "$(printf '%s\n' "$output" | grep '^docker push ')" "docker push -a $repository"
+  refute grep -q '^push' "$PIBOX_STUB_LOG"
+  jq -e --arg repository "$repository" '
+    (.target | keys) == ["python3-mixin"]
+    and (.target["python3-mixin"] | .args.python3Version == "3.15.3"
+      and .platforms == ["linux/amd64", "linux/arm64"]
+      and (.attest | sort_by(.type)) == [{type: "provenance", mode: "max"}, {type: "sbom"}]
+      and .tags[:2] == [$repository + ":latest", $repository + ":0.8.0"]
+      and (.tags[2] | startswith($repository + ":0.8.0_") and test("_[0-9]{8}$")))
+  ' "$PIBOX_STUB_BAKE_JSON"
+}
+
+# bats test_tags=mixin-kits
+@test "build --release python3-mixin: refuses stale tags in the selected repository" {
+  make_head_repo_with_stub_hooks
+  commit_and_push "Stub every resolve-args hook"
+  local repository=$MIXIN_KIT_NAMESPACE/python3-mixin
+  export PIBOX_STUB_LOCAL_TAG=$repository:latest
+
+  run -1 --separate-stderr release build --release python3-mixin
+
+  assert_error local-tags-exist "$repository"
+  assert_stderr_contains "docker image rm $PIBOX_STUB_LOCAL_TAG"
+  refute_output --partial 'docker buildx bake'
 }
 
 # bats test_tags=mixin-kits

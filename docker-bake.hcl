@@ -5,6 +5,10 @@ variable "CUT_RELEASE" {
   default = false
 }
 
+variable "RELEASE_MIXIN" {
+  default = ""
+}
+
 variable "SEMVER_REGEX" {
   default = "^((0|[1-9]\\d*)[.](0|[1-9]\\d*)[.](0|[1-9]\\d*))?$"
 }
@@ -18,7 +22,7 @@ variable "AGENT_SHELL_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || AGENT_SHELL_VERSION != ""
+    condition = !CUT_RELEASE || RELEASE_MIXIN != "" || AGENT_SHELL_VERSION != ""
     error_message = "AGENT_SHELL_VERSION is required when CUT_RELEASE is set."
   }
 
@@ -32,7 +36,7 @@ variable "AGENT_SHELL_DOCKER_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || AGENT_SHELL_DOCKER_VERSION != ""
+    condition = !CUT_RELEASE || RELEASE_MIXIN != "" || AGENT_SHELL_DOCKER_VERSION != ""
     error_message = "AGENT_SHELL_DOCKER_VERSION is required when CUT_RELEASE is set."
   }
 
@@ -46,7 +50,7 @@ variable "PI_KIT_CONTEXT_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || PI_KIT_CONTEXT_VERSION != ""
+    condition = !CUT_RELEASE || RELEASE_MIXIN != "" || PI_KIT_CONTEXT_VERSION != ""
     error_message = "PI_KIT_CONTEXT_VERSION is required when CUT_RELEASE is set."
   }
 
@@ -60,7 +64,7 @@ variable "PI_KIT_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || PI_KIT_VERSION != ""
+    condition = !CUT_RELEASE || RELEASE_MIXIN != "" || PI_KIT_VERSION != ""
     error_message = "PI_KIT_VERSION is required when CUT_RELEASE is set."
   }
 
@@ -74,7 +78,7 @@ variable "PI_DOCKER_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || PI_DOCKER_VERSION != ""
+    condition = !CUT_RELEASE || RELEASE_MIXIN != "" || PI_DOCKER_VERSION != ""
     error_message = "PI_DOCKER_VERSION is required when CUT_RELEASE is set."
   }
 
@@ -88,7 +92,7 @@ variable "GITHUB_MIXIN_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || GITHUB_MIXIN_VERSION != ""
+    condition = !CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "github-mixin") || GITHUB_MIXIN_VERSION != ""
     error_message = "GITHUB_MIXIN_VERSION is required when CUT_RELEASE is set."
   }
 
@@ -102,7 +106,7 @@ variable "CREDS_OPENAI_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || CREDS_OPENAI_VERSION != ""
+    condition = !CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "creds-openai") || CREDS_OPENAI_VERSION != ""
     error_message = "CREDS_OPENAI_VERSION is required when CUT_RELEASE is set."
   }
 
@@ -116,7 +120,7 @@ variable "CREDS_OPENAI_ACCOUNT_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || CREDS_OPENAI_ACCOUNT_VERSION != ""
+    condition = !CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "creds-openai-account") || CREDS_OPENAI_ACCOUNT_VERSION != ""
     error_message = "CREDS_OPENAI_ACCOUNT_VERSION is required when CUT_RELEASE is set."
   }
 
@@ -130,7 +134,7 @@ variable "CREDS_OPENCODE_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || CREDS_OPENCODE_VERSION != ""
+    condition = !CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "creds-opencode") || CREDS_OPENCODE_VERSION != ""
     error_message = "CREDS_OPENCODE_VERSION is required when CUT_RELEASE is set."
   }
 
@@ -144,7 +148,7 @@ variable "NETWORK_POLICY_MIXIN_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || NETWORK_POLICY_MIXIN_VERSION != ""
+    condition = !CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "network-policy-mixin") || NETWORK_POLICY_MIXIN_VERSION != ""
     error_message = "NETWORK_POLICY_MIXIN_VERSION is required when CUT_RELEASE is set."
   }
 
@@ -158,7 +162,7 @@ variable "VIM_MIXIN_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || VIM_MIXIN_VERSION != ""
+    condition = !CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "vim-mixin") || VIM_MIXIN_VERSION != ""
     error_message = "VIM_MIXIN_VERSION is required when CUT_RELEASE is set."
   }
 
@@ -172,7 +176,7 @@ variable "CRYSTAL_MIXIN_VERSION" {
   default = ""
 
   validation {
-    condition = (!CUT_RELEASE || CRYSTAL_MIXIN_VERSION != "") && can(regex(SEMVER_REGEX, CRYSTAL_MIXIN_VERSION))
+    condition = (!CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "crystal-mixin") || CRYSTAL_MIXIN_VERSION != "") && can(regex(SEMVER_REGEX, CRYSTAL_MIXIN_VERSION))
     error_message = "CRYSTAL_MIXIN_VERSION must be a kit version in X.Y.Z format for a release"
   }
 }
@@ -181,7 +185,7 @@ variable "CRYSTAL_VERSION" {
   default = ""
 
   validation {
-    condition = (!CUT_RELEASE || CRYSTAL_VERSION != "") && can(regex(SEMVER_REGEX, CRYSTAL_VERSION))
+    condition = (!CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "crystal-mixin") || CRYSTAL_VERSION != "") && can(regex(SEMVER_REGEX, CRYSTAL_VERSION))
     error_message = "CRYSTAL_VERSION must be a stable X.Y.Z release version"
   }
 }
@@ -190,7 +194,7 @@ variable "CRYSTAL_PACKAGE_REVISION" {
   default = ""
 
   validation {
-    condition = (!CUT_RELEASE || CRYSTAL_PACKAGE_REVISION != "") && can(regex("^([1-9][0-9]*)?$", CRYSTAL_PACKAGE_REVISION))
+    condition = (!CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "crystal-mixin") || CRYSTAL_PACKAGE_REVISION != "") && can(regex("^([1-9][0-9]*)?$", CRYSTAL_PACKAGE_REVISION))
     error_message = "CRYSTAL_PACKAGE_REVISION must be a positive integer"
   }
 }
@@ -199,7 +203,7 @@ variable "CRYSTAL_SHA256_AMD64" {
   default = ""
 
   validation {
-    condition = (!CUT_RELEASE || CRYSTAL_SHA256_AMD64 != "") && can(regex("^([0-9a-f]{64})?$", CRYSTAL_SHA256_AMD64))
+    condition = (!CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "crystal-mixin") || CRYSTAL_SHA256_AMD64 != "") && can(regex("^([0-9a-f]{64})?$", CRYSTAL_SHA256_AMD64))
     error_message = "CRYSTAL_SHA256_AMD64 must be a 64-character lowercase SHA-256 digest"
   }
 }
@@ -208,7 +212,7 @@ variable "CRYSTAL_SHA256_ARM64" {
   default = ""
 
   validation {
-    condition = (!CUT_RELEASE || CRYSTAL_SHA256_ARM64 != "") && can(regex("^([0-9a-f]{64})?$", CRYSTAL_SHA256_ARM64))
+    condition = (!CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "crystal-mixin") || CRYSTAL_SHA256_ARM64 != "") && can(regex("^([0-9a-f]{64})?$", CRYSTAL_SHA256_ARM64))
     error_message = "CRYSTAL_SHA256_ARM64 must be a 64-character lowercase SHA-256 digest"
   }
 }
@@ -217,7 +221,7 @@ variable "PYTHON3_MIXIN_VERSION" {
   default = ""
 
   validation {
-    condition = (!CUT_RELEASE || PYTHON3_MIXIN_VERSION != "") && can(regex(SEMVER_REGEX, PYTHON3_MIXIN_VERSION))
+    condition = (!CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "python3-mixin") || PYTHON3_MIXIN_VERSION != "") && can(regex(SEMVER_REGEX, PYTHON3_MIXIN_VERSION))
     error_message = "PYTHON3_MIXIN_VERSION must be a kit version in X.Y.Z format for a release"
   }
 }
@@ -226,7 +230,7 @@ variable "PYTHON3_VERSION" {
   default = ""
 
   validation {
-    condition = (!CUT_RELEASE || PYTHON3_VERSION != "") && can(regex("^(3[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*))?$", PYTHON3_VERSION))
+    condition = (!CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "python3-mixin") || PYTHON3_VERSION != "") && can(regex("^(3[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*))?$", PYTHON3_VERSION))
     error_message = "PYTHON3_VERSION must be a stable CPython 3 release version"
   }
 }
@@ -235,7 +239,7 @@ variable "PYTHON3_BUILD_TAG" {
   default = ""
 
   validation {
-    condition = (!CUT_RELEASE || PYTHON3_BUILD_TAG != "") && can(regex("^([0-9]{8})?$", PYTHON3_BUILD_TAG))
+    condition = (!CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "python3-mixin") || PYTHON3_BUILD_TAG != "") && can(regex("^([0-9]{8})?$", PYTHON3_BUILD_TAG))
     error_message = "PYTHON3_BUILD_TAG must be an eight-digit release tag"
   }
 }
@@ -244,7 +248,7 @@ variable "PYTHON3_SHA256_AMD64" {
   default = ""
 
   validation {
-    condition = (!CUT_RELEASE || PYTHON3_SHA256_AMD64 != "") && can(regex("^([0-9a-f]{64})?$", PYTHON3_SHA256_AMD64))
+    condition = (!CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "python3-mixin") || PYTHON3_SHA256_AMD64 != "") && can(regex("^([0-9a-f]{64})?$", PYTHON3_SHA256_AMD64))
     error_message = "PYTHON3_SHA256_AMD64 must be a 64-character lowercase SHA-256 digest"
   }
 }
@@ -253,7 +257,7 @@ variable "PYTHON3_SHA256_ARM64" {
   default = ""
 
   validation {
-    condition = (!CUT_RELEASE || PYTHON3_SHA256_ARM64 != "") && can(regex("^([0-9a-f]{64})?$", PYTHON3_SHA256_ARM64))
+    condition = (!CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "python3-mixin") || PYTHON3_SHA256_ARM64 != "") && can(regex("^([0-9a-f]{64})?$", PYTHON3_SHA256_ARM64))
     error_message = "PYTHON3_SHA256_ARM64 must be a 64-character lowercase SHA-256 digest"
   }
 }
@@ -263,7 +267,7 @@ variable "VIM_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || VIM_VERSION != ""
+    condition = !CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "vim-mixin") || VIM_VERSION != ""
     error_message = "VIM_VERSION is required when CUT_RELEASE is set."
   }
 
@@ -277,7 +281,7 @@ variable "VIM_SHA256" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || VIM_SHA256 != ""
+    condition = !CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "vim-mixin") || VIM_SHA256 != ""
     error_message = "VIM_SHA256 is required when CUT_RELEASE is set."
   }
 
@@ -291,7 +295,7 @@ variable "FZF_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || FZF_VERSION != ""
+    condition = !CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "vim-mixin") || FZF_VERSION != ""
     error_message = "FZF_VERSION is required when CUT_RELEASE is set."
   }
 
@@ -305,7 +309,7 @@ variable "FZF_SHA256_AMD64" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || FZF_SHA256_AMD64 != ""
+    condition = !CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "vim-mixin") || FZF_SHA256_AMD64 != ""
     error_message = "FZF_SHA256_AMD64 is required when CUT_RELEASE is set."
   }
 
@@ -319,7 +323,7 @@ variable "FZF_SHA256_ARM64" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || FZF_SHA256_ARM64 != ""
+    condition = !CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "vim-mixin") || FZF_SHA256_ARM64 != ""
     error_message = "FZF_SHA256_ARM64 is required when CUT_RELEASE is set."
   }
 
@@ -333,7 +337,7 @@ variable "PI_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || PI_VERSION != ""
+    condition = !CUT_RELEASE || RELEASE_MIXIN != "" || PI_VERSION != ""
     error_message = "PI_VERSION is required when CUT_RELEASE is set."
   }
 
@@ -347,7 +351,7 @@ variable "GH_VERSION" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || GH_VERSION != ""
+    condition = !CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "github-mixin") || GH_VERSION != ""
     error_message = "GH_VERSION is required when CUT_RELEASE is set."
   }
 
@@ -361,7 +365,7 @@ variable "GH_SHA256_AMD64" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || GH_SHA256_AMD64 != ""
+    condition = !CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "github-mixin") || GH_SHA256_AMD64 != ""
     error_message = "GH_SHA256_AMD64 is required when CUT_RELEASE is set."
   }
 
@@ -375,7 +379,7 @@ variable "GH_SHA256_ARM64" {
   default = ""
 
   validation {
-    condition = !CUT_RELEASE || GH_SHA256_ARM64 != ""
+    condition = !CUT_RELEASE || (RELEASE_MIXIN != "" && RELEASE_MIXIN != "github-mixin") || GH_SHA256_ARM64 != ""
     error_message = "GH_SHA256_ARM64 is required when CUT_RELEASE is set."
   }
 
