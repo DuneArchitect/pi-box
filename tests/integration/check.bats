@@ -54,6 +54,7 @@ edit_bake() {
     "crystal-mixin mixins/crystal crystal-mixin.yaml crystal-mixin.yaml crystal-mixin.dockerfile" \
     "github-mixin mixins/github github-mixin.yaml github-mixin.yaml github-mixin.dockerfile" \
     "network-policy-mixin mixins/network-policy network-policy-mixin.yaml network-policy-mixin.yaml -" \
+    "python3-mixin mixins/python3 python3-mixin.yaml python3-mixin.yaml python3-mixin.dockerfile" \
     "vim-mixin mixins/vim vim-mixin.yaml vim-mixin.yaml vim-mixin.dockerfile" \
     "creds-openai mixins/credentials/openai creds-openai.yaml creds-openai.yaml -" \
     "creds-openai-account mixins/credentials/openai-account creds-openai-account.yaml creds-openai-account.yaml -" \

@@ -17,7 +17,8 @@ teardown() {
     remove_tags $tags
   fi
   docker image rm vim-mixin-runtime-agent-shell vim-mixin-runtime-agent-shell-docker \
-    crystal-mixin-runtime-pi crystal-mixin-runtime-pi-docker > /dev/null 2>&1 || true
+    crystal-mixin-runtime-pi crystal-mixin-runtime-pi-docker \
+    python3-mixin-runtime-pi python3-mixin-runtime-pi-docker > /dev/null 2>&1 || true
 }
 
 # bats test_tags=mixin-kits
@@ -433,6 +434,44 @@ EOF
       ./hello
     ' sh "$version"
     assert_line 'Hello from Crystal'
+    docker image rm "$tag" > /dev/null
+  done
+}
+
+@test "build python3-mixin: the agent can run CPython, pip, and venv offline on both Workload Kits" {
+  local resolved=$BATS_FILE_TMPDIR/python3-mixin.resolved
+  if [[ ! -e $repo/mixins/python3/resolve-args.real ]]; then
+    capture_resolve_args mixins/python3 "$resolved"
+  fi
+  build_showing_steps "$BATS_TEST_TMPDIR" build pi pi-docker python3-mixin
+
+  local version descriptor workload tag
+  version=$(resolved_arg "$resolved" PYTHON3_VERSION)
+  assert_mixin_kit_descriptor python3-mixin
+  descriptor=$(image_annotation python3-mixin vnd.docker.sandbox.kit.descriptor)
+  assert_equal "$(jq -r '.provides[]' <<< "$descriptor")" "python3@$version"
+
+  cat > "$BATS_TEST_TMPDIR/Dockerfile" <<'EOF'
+ARG WORKLOAD
+FROM ${WORKLOAD}
+COPY --from=python3-mixin /opt/python3 /opt/python3
+COPY --from=python3-mixin /usr/local/bin /usr/local/bin
+EOF
+
+  for workload in pi pi-docker; do
+    tag=python3-mixin-runtime-$workload
+    run -0 --separate-stderr docker buildx build --load --tag "$tag" \
+      --build-arg "WORKLOAD=$workload" "$BATS_TEST_TMPDIR"
+    run -0 --separate-stderr docker run --rm --network=none --entrypoint sh "$tag" -ec '
+      test "$(id -un)" = agent
+      test "$(python3 --version)" = "Python $1"
+      cd "$(mktemp -d)"
+      touch pip.py
+      pip3 --version | grep -q "^pip .* from /opt/python3/"
+      python3 -m venv .venv
+      .venv/bin/pip3 --version
+      .venv/bin/python -c "import sqlite3, ssl, sys; assert sys.prefix != sys.base_prefix"
+    ' sh "$version"
     docker image rm "$tag" > /dev/null
   done
 }
