@@ -95,6 +95,13 @@ exported_version() {
   assert_equal "$(jq -c '.target["python3-mixin"].platforms' <<< "$output")" '["linux/amd64","linux/arm64"]'
 }
 
+@test "docker-bake.hcl: a release of python3-mixin still requires its resolved CPython version" {
+  run --separate-stderr env RELEASE_MIXIN=python3-mixin PYTHON3_VERSION= docker buildx bake --print python3-mixin
+
+  assert_failure
+  assert_stderr_contains 'PYTHON3_VERSION must be a stable CPython 3 release version'
+}
+
 @test "docker-bake.hcl: a release resolves github-mixin with the gh build args resolve-args prints" {
   run -0 --separate-stderr docker buildx bake --print github-mixin
 
