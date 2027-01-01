@@ -64,14 +64,14 @@ usage: bin/release build [image...]
 Build images and load them into the local image store. With no image named,
 builds every image. Naming a Workload Kit builds every Base image first, then
 builds the kit on the Base images just built. Mixin Kits build last, on no
-Base image. With --release, name at most one Mixin Kit image.
+Base image. --release builds all images, or one named Mixin Kit image.
 
   --release   Release build: linux/amd64 and linux/arm64, SBOM and provenance,
               fresh upstream content, and the version and snapshot tags.
               Requires main up-to-date with origin/main, a clean working tree,
               and the Docker containerd store. Blocks on pending changesets
               and local tags in published repositories for the images being built.
-              Example: bin/release build --release python3-mixin
+              Example: bin/release build --release github-mixin
 
   -h, --help  Show this help.
 EOF
@@ -452,8 +452,9 @@ EOF
 # usage: pending_changesets
 # prints: '<image_directory>/.changeset/<name>.md' paths, one per line
 pending_changesets() {
+  # if received no args, set args to $(images)
   [ $# -gt 0 ] || set -- $(images)
-  for image; do
+  for image in "$@"; do
     dir=$(image_dir "$image")
     for changeset in "$root/$dir"/.changeset/*.md; do
       if [ -f "$changeset" ]; then
