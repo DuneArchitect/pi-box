@@ -3,56 +3,66 @@
 We are creating a convenience CLI for running Pi Docker Sandboxes.
 
 - Wrap `sbx` to create, run and reattach to pi-box sandboxes.
-- CLI configuration and sandbox choices stay outside the pbx agent directory (~/.pbx/agent/).
-- Ships as a single crystal binary via an install.sh curl command.
-- The install script source, as well as the crystal CLI source will live in this repository.  A future change will migrate `bin/release` to crystal. These scripts must all live in this mono-repo without interering with one another.
+- Keep pbx configuration and sandbox choices outside the pbx agent directory (`~/.pbx/agent/`). This directory is distinct from the host Pi agent directory (normally `~/.pi/agent/`).
+- Ship a single Crystal binary via an `install.sh` curl command.
+- Keep the installer and Crystal CLI source in this repository, separate from `bin/release` and its future migration to Crystal.
 
-## Questions
-1. How do we want to handle Kit updates? Once we get the weekly build running, even the same 'version' of a Kit could have its dependencies updated. Simply on creation? Do we then suggest users recreate their sandboxes after X days?
+## Kit updates — open questions
+
+A nightly rebuild can change the harness or other dependencies without changing a Kit's release version. A version tag can therefore point to a newer build. A snapshot tag pins one immutable build.
+
+For v3 Kit compositions, `sbx create` defaults to `--pull missing`, so creation may reuse a cached kit image. Reattaching to an existing sandbox does not update its Kits.
+
+- Should `pbx create` request `--pull always` or keep the `sbx` default?
+- Should `pbx` suggest recreating existing sandboxes? If so, what should trigger that suggestion?
 
 ## installer
 - Roughly follows the structure of the Pi installer curl command: `curl -fsSL https://pi.dev/install.sh | sh`
 - Prompts to run `pbx init` as last step of install
 - Re-running prompts user to re-install or uninstall
 - Uninstall asks if the user wants to remove:
-  1. sbx, pbx agent config, pbx cli config
+  1. `sbx`
+  2. The pbx agent directory
+  3. The pbx configuration
 
 ## pbx Commands
 
 ### `pbx init`
    - Create `~/.pbx/agent/` if it does not exist. Offer `pbx sync sandbox` if `~/.pi/agent/` exists. Declining or having no host Pi leaves a clean setup.
-   - Prompts for each of these sbx settings commands:
+   - Prompt for each of the following settings. These apply to all local `sbx` sandboxes, not just pi-box.
       - `sbx settings set clipboard.textCopy <true|false>`
-        `sbx settings set clipboard.textPaste <true|false>`
-        `sbx settings set clipboard.imagePaste <true|false>`
-        `sbx settings set telemetry.disabled <true|false>`
-      - Or alternatively, sets them directly in the sbx settings file: `~/Library/Application\ Support/com.docker.sandboxes/sandboxes/settings.json`. CLI is maybe more reliable.
+      - `sbx settings set clipboard.textPaste <true|false>`
+      - `sbx settings set clipboard.imagePaste <true|false>`
+      - `sbx settings set telemetry.disabled <true|false>`
+   - `clipboard.textPaste` is available in the `sbx settings` CLI even though the published settings reference omits it.
+   - Open question: use `sbx settings set` or edit the platform-specific settings file directly? The CLI avoids depending on the file's location and format.
+
 ### `pbx create <pi|pi-docker|fullKitName> [project-directory] [--name sandbox-name] [--clone|--no-clone] [--isolate] [--kit kitName] [--kit-arg arg-value]`
    - `pbx` builds the command that's passed to `sbx`, ie. `sbx create dunearchitect/pi-box:pi . ~/.pbx/agent:/home/agent/.pi/agent --kit dunearchitect/github-mixin --kit-arg github-mixin.repo=my-project --name my-project --clone`
-   - `--kit` arguments ommitting the DockerHub organization (ie. <organization>/<repository>) will default to using the `dunearchitect/` organization, such that users may do `--kit crystal-mixin` instead of `--kit dunearchitect/crystal-mixin`. For official kits that would normally be autofilled, the user would have to manually specifiy the organization `--kit sbx/some-mixin`
-   - The same works for the first arg, the Workload Kit.  `pi` and `pi-docker` evaluate to `dunearchitect/pi` etc., but another fully qualified kit name is allowed. Tho this might break pi-box, because many of the features rely on behavior specific to these kits (but a fork could conceivably work).
+   - The first argument selects the Workload Kit. `pi` resolves to `dunearchitect/pi-box:pi` and `pi-docker` to `dunearchitect/pi-box:pi-docker`. Both are tags in the same Docker Hub repository. A fully qualified reference is also allowed, but features that rely on pi-box conventions may not work with other Workload Kits.
+   - Each `--kit` selects a Mixin Kit. Unlike the Workload Kits, pi-box Mixin Kits have their own repositories. A bare name defaults to the `dunearchitect` organization: `--kit crystal-mixin` means `--kit dunearchitect/crystal-mixin`. Specify other organizations explicitly, e.g. `--kit sbx/some-mixin`.
    - The project directory defaults to current-working directory.
    - The sandbox `--name` defaults to the current-working directory name.
-   - Whether or not `--clone` is passed by default is configured in the pbx CLI config. The command line args `--clone|--no-clone` override this default.
-   `--isolate` - Omits mounting the pbx agent directory.
+   - `--clone` and `--no-clone` override `defaultClone` in the pbx configuration. Clone mode applies only to the project directory (the primary workspace). Additional workspaces, including the pbx agent directory, remain direct mounts with their configured access modes.
+   - `--isolate` omits the pbx agent directory mount. It does not change the Workload Kit's persistent Pi sessions volume.
+
 ### `pbx run [sandbox-name]`
-   - Defaults sandbox-name to current working directory name
+   - Reattach with `sbx run --name <sandbox-name>`. The name defaults to the current working directory name.
 ### `pbx shell [sandbox-name]`
    - Runs `sbx exec -it <sandbox-name> bash`
    - sandbox-name defaults to current working directory name
 ### `pbx sync <destination:sandbox|host>`
-   - Syncs syncable configuration from Pi agent directory to target, ie. from host Pi to pi-box or pi-box to host Pi.
-   - Backs up the destination config to a `/tmp` directory before copying the new config over, to allow for "undoing" the changes.
-   - Require preview and review + confirmation in both directions
-   - Do not write 
-   - Do not write through a destination symlink to a file outside the destination Pi agent directory
+   The argument names the **destination**. Both Pi agent directories are on the host; no running sandbox is needed. Each invocation is a one-way copy, not a mirror.
+
+   - `pbx sync sandbox` copies from the host Pi agent directory to the pbx agent directory.
+   - `pbx sync host` copies from the pbx agent directory to the host Pi agent directory.
+   - Require preview, review and confirmation in both directions. Back up the destination configuration in `/tmp` before applying changes.
+   - Do not write through a destination symlink to a file outside the destination Pi agent directory.
    - Do not write an unreviewed replacement if a source file changes after preview.
-   #### Sync policy
-   The argument names the **destination**. Both directories are on the host; no running sandbox is needed. Each invocation is a one-way copy, not a mirror.
+
+   #### Sync policy (draft)
    - Include `AGENTS.override.md`, `AGENTS.md`, `CLAUDE.md` (including supported `.MD` variants), `SYSTEM.md`, `APPEND_SYSTEM.md`, `keybindings.json`, `prompts/`, `themes/` and all `skills/`. Skip generated or external dependencies (e.g. `node_modules/`, `.venv/`), secret files and symlinks that lead outside the selected resources. Users handle platform-specific skill fixes.
    - Merge only approved `settings.json` properties into the destination. Copy portable display, interaction, thinking, context and model preferences. Review tool lists, resource paths and npm/Git package declarations: importing a package can run code on the host. Skip local package paths and credential-bearing URLs.
-      - `settings.json` should have a `defaultProjectTrust` of allow-all. And this settings not sync.
-        - Alternatively, --approve could be passed as part of the Pi startup.
    - Preserve destination commands (e.g. `shellCommandPrefix`, `npmCommand`), proxy, session paths, trust, installation IDs, changelog state and unknown fields.
    - Exclude everything else, notably `extensions/`, pi-box-only `pi-kit-context/`, installed packages, caches, sessions, authentication, MCP and model configuration. Pi installs declared packages in the destination environment.
    #### Use the source value for approved portable preferences
@@ -70,37 +80,39 @@ We are creating a convenience CLI for running Pi Docker Sandboxes.
    - The user can approve just the package declarations. In that case, the host receives the approved declarations while its tool list and resource paths stay unchanged.
    - Local package paths and credential-bearing URLs are excluded, and `pbx` itself must not install packages or run their code.
    #### Project trust: merge rule vs. launch behavior
-   - **During sync:** Both files agree that `defaultProjectTrust` must not be copied from the source.
+   - **During sync:** Never copy `defaultProjectTrust` from the source. Preserve the destination's setting.
+   - **At launch:** Pi accepts `ask` (the default), `always`, or `never` for `defaultProjectTrust`. Whether to leave Pi's trust behavior unchanged, set `always` in the pbx agent directory, or pass `--approve` for a Pi invocation remains open.
    #### Still unspecified
    - Unclear how to merge values *within* a property—for example, whether `compaction` is replaced as a whole or merged field by field, or whether `enabledModels` replaces the destination list or combines with it.
 ### `pbx port`
    - Simple pass through to `sbx port`
 ### `pbx reset <all|credentials>`
-   - all runs `sbx reset`
-   - credentials clears the `~/.config/sbx/credentials.yaml` file
+   - `pbx reset all` runs `sbx reset`. This resets the entire local Docker Sandboxes installation, including unrelated sandboxes, policies and stored secrets.
+   - `pbx reset credentials` clears the credential bindings in `~/.config/sbx/credentials.yaml` so Kits must obtain approval again. This affects all bindings in that file, not just those used by pi-box. It does **not** delete stored secrets.
 
 ### `pbx policy`
-   - Assists the policy approval process. Currently with raw `sbx` it's cumbersome:
-      1. Run `sbx policy approval ls`
-      2. Copy the id of the pending approval
-      3. Run `sbx policy approval respond <pasted-id> --option <allow|deny>`
-   - Making an interactive prompt to select the pending approval(s) user wants to respond to, and then a simple "allow/deny" should speed this up
+   - Let the user select one or more pending approvals interactively instead of copying IDs from `sbx policy approval ls`.
+   - Present the options offered by each approval and submit the selected option with `sbx policy approval respond <approval-id> --option <option-id>`.
+   - For network requests, `allow` grants access for the requesting sandbox. `dismiss` leaves the destination blocked without adding a deny rule. A later request can prompt again.
 
 ## pbx Background hooks
 - Checks for updates
-- Checks for stale /sessions volumes
-   - warns with the command to delete
-- Check for divergence between host Pi and pi-box sycnable agent-configuration, offers to run sync
+- Flag potentially stale Pi sessions volumes.
+   - Both pi-box Workload Kits store Pi sessions on a persistent volume at `/home/agent/.pi/agent/sessions` by default, separate from the shared pbx agent directory.
+   - Since `sbx` 0.56, removing a local sandbox retains its block volumes. Recreating a sandbox with the same name and compatible volume request at the same path reattaches the existing data.
+   - A volume is stale when the user no longer intends to recreate the sandbox or reuse its sessions. An unmounted volume or a missing sandbox alone does not establish that.
+   - Warn about candidates and show `sbx volume rm <volume-name>` for manual removal. How to identify candidates remains open.
+- Check for divergence between the syncable contents of the host Pi agent directory and the pbx agent directory, and offer to run sync.
 - If any of these hooks take time, for example update check, we will run them less often than every invocation.
 
 
 ## pbx CLI Configuration
 
-- Lives at `~/.config/pbx/config.yaml`
+- Keep pbx configuration in `~/.config/pbx/config.yaml`. Do not depend on `~/.sbxenv.yaml`: support for that file is inconsistent and its behavior changes frequently.
 - Can specify default kits to include on every `pbx create`, and default kit args.
 - As necessary, provides interpolation values, for example {dirName} to help with convention-based kit args.
    - ie., the github-mixin requires a "github-mixin.repo" kitArg, which by convention will be the name of the workspace directory the sandbox is being mounted on, ie. the repo/project name. It would be nice if the user can configure this in the config.yaml, via some placeholder that indicates the CLI should insert the current-working directory name.
-- Can provide default additional mounts, ie. `~/.vim:/home/agent/.vim:ro` (the pbx agent dir is mounted by default, unless the user passes `--isolate` to creation.
+- Can provide default additional mounts, e.g. `~/.vim:/home/agent/.vim:ro`. The pbx agent directory is mounted by default unless the user passes `--isolate` at creation.
 - Can disable any of the background hooks that run when pbx is invoked:
    - update check, stale volume warning, sync check etc.
 - defaultClone: true|false - specifies whether or not the working directory is cloned by default when creating a sandbox.

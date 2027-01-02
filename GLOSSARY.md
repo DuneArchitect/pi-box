@@ -19,7 +19,7 @@ The coding agent program a Workload Kit runs, such as Pi. It is versioned indepe
 _Avoid_: Agent (ambiguous with the `agent` user), workload
 
 **Pi agent directory**:
-The directory holding a user's Pi settings, skills, extensions, and context files, shared by every sandbox that runs Pi.
+The directory holding a user's Pi settings, skills, extensions, and context files.
 _Avoid_: Agent config, agent dir
 
 **Mixin Kit**:
@@ -49,6 +49,28 @@ _Avoid_: Kit context extension, context plugin, prompt extension
 **Kit descriptor**:
 The YAML file that declares a Docker Sandbox Kit's kind (workload, mixin, or set), capabilities, and requirements. It is published in the kit image's manifest, and is usually paired with a Dockerfile that builds the kit's content. Base images are not Kits; their image-named YAML file is used only to keep track of the image version.
 _Avoid_: Kit spec, spec.yaml, manifest, kit config
+
+### Running pi-box
+
+**Host Pi agent directory**:
+The Pi agent directory used by Pi running directly on the host.
+_Avoid_: Host config
+
+**pi-box agent directory**:
+The Pi agent directory kept on the host and shared by default across pi-box sandboxes. It is separate from the host Pi agent directory.
+_Avoid_: pi-box config, pbx configuration
+
+**pbx config**:
+The user's settings for the `pbx` CLI, separate from Pi's own settings and the pi-box agent directory.
+_Avoid_: pbx agent config, pi-box config
+
+**Credential binding**:
+An approval specifying which domains may receive a service's API key or OAuth token. It is distinct from the stored secret.
+_Avoid_: Credential, stored secret
+
+**Stale volume**:
+A retained volume whose sandbox the user no longer intends to recreate and whose data they no longer intend to reuse.
+_Avoid_: Unmounted volume
 
 ### Images
 
